@@ -1,0 +1,27 @@
+# Log
+
+- **2026-11-03** — Reviewed project consistency (OVERVIEW.md vs research/landscape.md vs the committed OVERVIEW): found conflicting Project B framings, conflicting step ③ choice (ray casting vs "unlikely"), CalNN misplaced under step ②, and lost content (sim has no images, spine + one-swap plan, null test, risks). Discussed supervisor's "real first, then simulation": recommended a shared core verified by an analytic null test, then record real data early (long-lead, reusable), then full simulation with error injection. No decision recorded yet.
+- **2026-11-03** — Scoping grill, rounds 1–5: settled B framing, order of work, pye3d for Świrski + refraction, own simulator, detectors, step ③ scope and 6 Nov milestone ([DECISIONS.md](DECISIONS.md)); OVERVIEW updated. Open: camera specs → scene camera choice, rig design, target distances.
+- **2026-11-04** — Camera identified only as generic "VGA USB Camera" (05a3:9210); added `tools/camview.py` live viewer to check filter, lens and resolution.
+- **2026-11-04** — IR camera is camera 0 (needs focusing); added live EllSeg overlay to `tools/camview.py` (`--ellseg`, ~16 ms/frame on MPS).
+- **2026-11-04** — Live EllSeg test on the IR camera: good close-up, poor at distance, LPW weights worse, ~12.5 fps, colour score ~4.5 ([research note](research/2026-11-04-ir-camera-ellseg-live-test.md)).
+- **2026-11-07** — Added printable targets (`tools/make_targets.py`: AprilTags 170/80 mm, 9x6 checkerboard) and live tag detection (`t`) in camview for the scene-camera test.
+- **2026-11-07** — Rig round: adjustable scene-camera offset, camera layout, targets, revised week plan ([DECISIONS.md](DECISIONS.md) 21–27).
+- **2026-11-07** — Round 8: wider target grid, camera offset by design + calipers, tilt-only deviation experiment, tag test Tue morning ([DECISIONS.md](DECISIONS.md) 28–31). Friday plan pending.
+- **2026-11-07** — Grill finished (decision 32: Friday plan); next: PRDs for review, then issues.
+- **2026-11-07** — Wrote PRDs 01–04 for review ([docs/prd](docs/prd/README.md)); rig diagram published (https://claude.ai/artifact/9sBYujHzKuZPLpdbV3k4HL). Issues wait for PRD review.
+- **2026-11-10** — IR camera 2 confirmed as scene camera (supervisor agrees); lower resolution gives ~30 fps; rig designed today, printed/built tomorrow ([DECISIONS.md](DECISIONS.md) 33–35).
+- **2026-11-10** — Agreed review order: (1) rig diagram feedback, (2) settle open PRD questions, (3) user reads PRDs, (4) PRD feedback, (5) grill on feedback; issues only after that.
+- **2026-11-11** — Corrected: tag test not done yet (Thu/Fri); no fixed b positions, scene camera re-levelled and b measured per session (decision 36); dates removed from PRDs.
+- **2026-11-11** — Settled principal-point switch and pye3d bias reporting (decisions 37–38); wrote [research/checkerboards-and-apriltags.md](research/checkerboards-and-apriltags.md).
+- **2026-11-11** — PRD 01 approved after plain-language rewrite. Clarified: checkerboard = lens calibration (once); AprilTags = target ID + position during recording (not calibration).
+- **2026-11-11** — Tag test gets a tape-measure check; recording layout (b): head fixed, boards swapped at floor marks (decisions 39–40).
+- **2026-11-11** — Recording order close-to-far (decision 41); PRD 02 rewritten in plain language.
+- **2026-11-12** — PRD 02 review: lens calibrated once, ~10–20 views, kappa-first order (1 m → 0.5 → 2 → 3), tag test one-time, guided steps for subject + helper, solo trial at 1 m, full-res recording (decisions 42–48). Live gaze view idea parked for PRD 03.
+- **2026-11-12** — Spoken instructions, Space = next, Enter = repeat (decision 49). PRD 02 has no open questions left.
+- **2026-11-12** — Live gaze view → own PRD 05 (decision 50). Rewriting PRDs 03–04 in plain language.
+- **2026-11-12** — PRD 03 approved; both depths computed, "assume 1 m" main (decision 51); rig-measurement precision parked (52). Tag decode test ahead of calibration.
+- **2026-11-12** — Tags 0–4 decode (decision 53); rig v1 built; PRD 04 approved (54). Next: grill on PRDs, then issues.
+- **2026-11-12** — Tags shaky beyond 1 m, re-test Fri (55); rig v1 as built (56); issues as thin paths, Friday = solo 1 m with error (57–58); gaze-dot video in PRD 03 (59); pye3d needs Eigen (60). Meeting note: [docs/meetings/2026-11-13-supervisor.md](docs/meetings/2026-11-13-supervisor.md).
+- **2026-11-12** — pye3d builds on Python 3.13 arm64 with eigen@3 ([ADR 0001](docs/adr/0001-build-pye3d-from-source.md)); gaze dots green/red (61); GitHub issues (62); tilts measured per session (63); tilt experiment 40/50° parked (64).
+- **2026-11-12** — PRDs split into GitHub issues [#1–#11](https://github.com/marcusaandahl/eye-tracker/issues); #1–#4 labelled `friday`. .gitignore updated for push.

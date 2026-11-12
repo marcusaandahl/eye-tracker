@@ -1,0 +1,19 @@
+# local only
+.archive/
+.DS_Store
+
+# recordings and camera captures (large, personal data)
+data/
+tools/captures/
+
+# Python / uv
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+_skbuild/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
