@@ -36,7 +36,7 @@ One shared code package (`core`) that both projects use. It holds:
   - **Warm-up.** pye3d finds the eyeball centre by combining ellipses from many different gaze directions, and waits about 5 seconds before trusting its estimate (from pye3d's code). So every recording, real or simulated, starts with some looking around.
 - **Coordinate systems:** every position is in millimetres, either from the eye camera (as pye3d uses it) or from the scene camera. The rig measurements convert between the two. Axis directions are written down in an ADR.
 - **How error is measured:** by default, the angle *seen from the scene camera* between where we think the person looked and where the target really is. This is how the parallax papers report it. The angle seen from the eye is also computed for comparison. Written down in an ADR.
-- **The null test:** choose an eyeball position, a 12 mm eyeball radius (the same value pye3d assumes) and a set of gaze directions. Compute exactly what pupil ellipse a perfect camera would see for each. Give those ellipses to pye3d with refraction off.
+- **The null test:** choose an eyeball position, the pupil centre 10.39 mm from the eyeball centre (pye3d's fixed value; it equals √(12² − 6²), apparently a 12 mm eyeball with the pupil inset — check in issue #1) and a set of gaze directions. Compute exactly what pupil ellipse a perfect camera would see for each. Give those ellipses to pye3d with refraction off.
   - **Pass:** gaze error and eyeball-centre error are tiny. The starting threshold is 0.1°, adjusted after the first run and written down.
   - **If pye3d adds a small error even here** (for example from its internal smoothing), that error is reported, not hidden. It becomes the lowest possible error in the error budget.
 

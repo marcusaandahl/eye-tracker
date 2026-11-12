@@ -1,3 +1,5 @@
+> **Note (2026-11-12):** written before the scoping decisions. Where it disagrees with DECISIONS.md or the PRDs, those win.
+
 ## The chain
 
 An eye tracker answers *where is this person looking?* in three steps. Each step takes what the

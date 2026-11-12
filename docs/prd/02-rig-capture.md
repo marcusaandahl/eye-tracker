@@ -10,7 +10,7 @@ That needs four things that don't exist yet:
 - a **recording script** that saves everything, labelled.
 
 ## Solution
-1. **The rig:** a chin rest and a rigid frame holding both IR cameras (see the [rig diagram](https://claude.ai/artifact/9sBYujHzKuZPLpdbV3k4HL)).
+1. **The rig:** a chin rest and a rigid frame holding both IR cameras (see the [rig diagram](https://claude.ai/artifact/9sBYujHzKuZPLpdbV3k4HL), source in [docs/rig.html](../rig.html)).
 2. **Lens calibration:** photograph a printed checkerboard, and software works out each camera's lens properties. Background: [research/checkerboards-and-apriltags.md](../../research/checkerboards-and-apriltags.md).
 3. **Targets:** 36 printed AprilTags on boards and a wall. Each tag tells the scene camera *which* target it is and *where* it is.
 4. **A recording script:** guides you through the targets and saves both cameras' video, labelled per target.

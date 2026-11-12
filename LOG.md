@@ -25,3 +25,5 @@
 - **2026-11-12** — Tags shaky beyond 1 m, re-test Fri (55); rig v1 as built (56); issues as thin paths, Friday = solo 1 m with error (57–58); gaze-dot video in PRD 03 (59); pye3d needs Eigen (60). Meeting note: [docs/meetings/2026-11-13-supervisor.md](docs/meetings/2026-11-13-supervisor.md).
 - **2026-11-12** — pye3d builds on Python 3.13 arm64 with eigen@3 ([ADR 0001](docs/adr/0001-build-pye3d-from-source.md)); gaze dots green/red (61); GitHub issues (62); tilts measured per session (63); tilt experiment 40/50° parked (64).
 - **2026-11-12** — PRDs split into GitHub issues [#1–#11](https://github.com/marcusaandahl/eye-tracker/issues); #1–#4 labelled `friday`. .gitignore updated for push.
+- **2026-11-12** — Handoff for a new session: pye3d/EllSeg facts in [research/pye3d-and-ellseg-notes.md](research/pye3d-and-ellseg-notes.md), rig diagram source in docs/rig.html, landscape.md flagged as pre-decisions.
+- **2026-11-12** — Found pye3d's eye constant is 10.39 mm (eyeball centre → pupil centre), not 12 mm; PRD 01 null test and notes corrected.
