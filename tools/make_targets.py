@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["opencv-python>=4.10", "pillow>=10"]
 # ///
-"""Generate printable A4 targets: AprilTags (tag36h11) and a calibration checkerboard.
+"""Generate printable A4 targets: AprilTags (tag36h11) and calibration checkerboards.
 
 Run:  uv run tools/make_targets.py      -> tools/targets/*.pdf
 
@@ -87,6 +87,52 @@ def checkerboard_page(inner: tuple[int, int] = (9, 6), square_mm: float = 25) ->
     return img
 
 
+def small_checkerboards_page(inner: tuple[int, int] = (9, 6), squares_mm=(2, 3, 4)) -> Image.Image:
+    """Three small boards for the eye camera (~5 cm away; DECISIONS 76). Try which one
+    the camera sees sharp and whole, cut it out and glue it flat to card or glass."""
+    img = page()
+    d = ImageDraw.Draw(img)
+    nx, ny = inner[0] + 1, inner[1] + 1
+    y = 20.0
+    for sq in squares_mm:
+        x0 = (A4_MM[0] - nx * sq) / 2
+        for r in range(ny):
+            for c in range(nx):
+                if (r + c) % 2 == 0:
+                    x, yy = x0 + c * sq, y + r * sq
+                    d.rectangle([mm(x), mm(yy), mm(x + sq) - 1, mm(yy + sq) - 1], fill=0)
+        d.text((mm(x0), mm(y + ny * sq + 2)),
+               f"{inner[0]}x{inner[1]} inner corners, {sq:g} mm squares ({nx * sq:g} x {ny * sq:g} mm)",
+               fill=0, font=font(3))
+        y += ny * sq + 22
+    scale_bar(img, 55, y)
+    return img
+
+
+def single_small_checkerboard_page(inner: tuple[int, int] = (9, 6), square_mm: float = 4) -> Image.Image:
+    """One small board in the middle of the page, with a horizontal AND a vertical
+    100 mm bar, so you can check the print is scaled the same both ways."""
+    img = page()
+    d = ImageDraw.Draw(img)
+    nx, ny = inner[0] + 1, inner[1] + 1
+    x0, y0 = (A4_MM[0] - nx * square_mm) / 2, 60.0
+    for r in range(ny):
+        for c in range(nx):
+            if (r + c) % 2 == 0:
+                x, y = x0 + c * square_mm, y0 + r * square_mm
+                d.rectangle([mm(x), mm(y), mm(x + square_mm) - 1, mm(y + square_mm) - 1], fill=0)
+    d.text((mm(x0), mm(y0 + ny * square_mm + 3)),
+           f"{inner[0]}x{inner[1]} inner corners, {square_mm:g} mm squares - glue flat, keep a white border",
+           fill=0, font=font(3))
+    scale_bar(img, 55, 150)
+    vx, vy = mm(30), mm(110)  # vertical bar, same ticks
+    d.rectangle([vx, vy, vx + mm(1.5), vy + mm(100)], fill=0)
+    for t in range(0, 101, 10):
+        d.line([vx - mm(2), vy + mm(t), vx + mm(1.5), vy + mm(t)], fill=0, width=3)
+    d.text((vx + mm(4), vy + mm(48)), "100 mm", fill=0, font=font(3.5))
+    return img
+
+
 def save_pdf(img: Image.Image, name: str) -> None:
     OUT.mkdir(exist_ok=True)
     path = OUT / name
@@ -97,4 +143,6 @@ def save_pdf(img: Image.Image, name: str) -> None:
 if __name__ == "__main__":
     save_pdf(tags_page([0], 170, 1), "tag_large_170mm_id0.pdf")          # for 2-3 m
     save_pdf(tags_page([1, 2, 3, 4], 80, 2), "tags_medium_80mm_id1-4.pdf")  # for 0.5-1.5 m
-    save_pdf(checkerboard_page(), "checkerboard_9x6_25mm.pdf")              # intrinsics calibration
+    save_pdf(checkerboard_page(), "checkerboard_9x6_25mm.pdf")              # scene camera lens calibration
+    save_pdf(small_checkerboards_page(), "checkerboards_9x6_2-3-4mm.pdf")   # eye camera lens calibration (~5 cm)
+    save_pdf(single_small_checkerboard_page(), "checkerboard_9x6_4mm.pdf")  # eye camera, 4 mm board only

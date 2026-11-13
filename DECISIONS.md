@@ -102,3 +102,15 @@ Project decisions. Technical decisions go in `docs/adr/`.
 72. **Future: sensors on the cameras** (inclinometers, and TBD sensors for the 3D position) so the rig measures itself: [#13](https://github.com/marcusaandahl/eye-tracker/issues/13). Parked.
 73. **Report-worthy findings live in [research/findings.md](research/findings.md)**, numbered F1, F2, …
 74. **pye3d's confidence thresholds are open to re-evaluation:** use EllSeg's ellipses as much as is reasonable, rather than accepting pye3d's defaults (0.98 / 0.8 / 0.7; findings F4).
+
+## 2026-11-13 — Issue #2 round (Q20–Q25)
+
+75. **Issue #2 is tested at three seams:** `calibrate` (synthetic views from a known lens), `find_corners` (a drawn, warped checkerboard), `is_new_view` (hand-made poses). The live camera loop is run by hand on the rig.
+76. **Eye-camera board:** one A4 page with three 9×6 boards at 2, 3 and 4 mm squares, each with a scale bar; use the one the eye camera sees sharp and whole, glued flat to card or glass.
+77. **Grabbing:** automatic when the whole board is found, sharp and new enough; Space forces a grab, Enter finishes; stops at 20 views.
+78. **Self-check:** each run calibrates on all views and on each half separately, and prints how far apart the halves' `K` are.
+79. **Calibration results live in the repo** (`calibration/<camera>.json`, with date and resolution); the grabbed frames in `data/calibration/<camera>/<date>/` (gitignored), so calibration can be re-run.
+80. **Camera index 0 is always the eye camera, 1 the scene camera.** Scripts default to these.
+81. **`calibrate-lens` guides tilting:** live tilt readout and a checklist (≥ 3 views tilted ≥ 30° each way: left, right, top, bottom edge away; all four image corners reached); Enter warns if unfinished; the result prints PASS/FAIL (halves gap < 2 % of fx, reprojection < 0.5 px). First calibrations were unstable (findings F6).
+82. **Recalibration technique:** board fills about ⅓–½ of the image (eye camera: 4 mm board if sharp, else 3 mm held closer), tilts of 30–45° in every direction, all four corners swept.
+83. **An unfinished view checklist means FAIL**, even if the halves agree (Q28). Enter-twice still finishes early, but the result doesn't replace `calibration/`.

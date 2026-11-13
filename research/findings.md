@@ -56,3 +56,29 @@ So if EllSeg's confidence is usually below 0.98, the eyeball centre is fitted fr
 
 ## F5 — OpenCV 5.0 breaks pye3d 0.3.2
 *2026-11-13.* pye3d's Kalman filter passes a flat array to `cv2.KalmanFilter.correct`, which OpenCV 5.0 rejects. Pinned to OpenCV 4.x ([ADR 0001](../docs/adr/0001-build-pye3d-from-source.md)). Minor; a reproducibility note for the methods section.
+
+## F6 — A low reprojection error does not mean a good lens calibration
+*2026-11-13, issue #2, first real calibrations (frames in `data/calibration/*/2026-11-13_*`).*
+
+Both cameras fitted well (reprojection error 0.31 px eye, 0.36 px scene, both under the 0.5 px target), yet the results were unstable:
+- **Scene camera:** the first half of the views gave fx 675 px, the second half 778 px (a 103 px gap; 738 px in the live run). The second half's views were nearly face-on (tilt 2–12°); the first half's were tilted 16–31°.
+- **Eye camera:** dropping a single view moved fx from 782 to 749 px. Tilts were at most 25°, and the board filled only ~¼ of the image (44% of the image covered).
+- **Fixing k3 = 0 did not help** (scene gap 346 px), so the views were the problem, not the lens model.
+
+Why: a face-on board looks the same through a long lens from far away as through a short lens from close up, so only **tilted** views pin down the focal length (Zhang 2000). Strong barrel distortion (k1 ≈ −0.5, wide-angle-like) also needs views near the image edges. The reprojection error only measures how well the fit matches the views it was given. The halves check (DECISIONS 78) is what caught it. For the report: calibration quality must be shown by stability (halves, repeat runs), not by reprojection error alone.
+
+**Follow-up, same day.** With the guided script, the **scene camera passed**: fx 680.9 px, reprojection 0.44 px, halves within 4.5 px, close to the morning's (unstable) 678 px. The **eye camera failed six times**: fx 739–945 px, lens centre wandering by up to 120 px, reprojection 0.5–1.1 px. Per view, face-on views fit to 0.3–0.5 px, and the error grows steadily with tilt (1.3 px at 33°, 1.8 px at 57°). The frames show why: the 3 mm board was **loose paper held in the fingers and visibly bent** when tilted, plus IR-LED glare on the paper. A non-flat board looks like a different lens in every tilted view. Pooling the six runs, dropping steep views, or fixing k3 and fx = fy didn't stabilise it, so the board has to be fixed, not the maths. Lesson for the report: at macro distance the calibration target's flatness dominates.
+
+## F7 — Lens calibrations, and the eye camera's lens centre is ~55 px off
+*2026-11-13, issue #2. Files: `calibration/eye_camera.json`, `calibration/scene_camera.json`; both PASS (ADR 0004).*
+
+| | Eye camera | Scene camera |
+|---|---|---|
+| Board | 4 mm squares, 49 views, 73 % of image | 24 mm squares, 52 views, 81 % of image |
+| fx / fy | 773.8 / 775.8 px | 680.9 / 680.2 px |
+| Lens centre vs middle pixel (320, 240) | −33.1, +43.3 px (54.5 px) | −10.4, +7.1 px (12.6 px) |
+| Reprojection error | 0.436 px | 0.440 px |
+| Halves agree within | 7.4 px | 4.5 px |
+| Distortion (k1, k2, p1, p2, k3) | −0.433, 0.306, 0, 0, −0.189 | −0.459, 0.355, −0.001, −0.002, −0.233 |
+
+Both cameras run at 640×480; that is their full resolution (the script tries larger sizes first). Both lenses have strong barrel distortion (k1 ≈ −0.45), so undistortion is not optional. The eye camera's lens centre is 54.5 px off the middle pixel. pye3d assumes the middle, and in the null test 15 px cost ~1° (`docs/null-test.md`), so the lens-centre correction (DECISIONS 37) matters a lot for this camera. Its effect can be measured with the switch in #4. The scene camera's fx came out at 678 px from the unstable first run and 681 px from this one: close, from completely different views.

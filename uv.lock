@@ -46,6 +46,18 @@ requires-dist = [
 name = "et-real"
 version = "0.1.0"
 source = { editable = "packages/real" }
+dependencies = [
+    { name = "et-core" },
+    { name = "numpy" },
+    { name = "opencv-python" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "et-core", editable = "packages/core" },
+    { name = "numpy" },
+    { name = "opencv-python", specifier = ">=4.10,<5" },
+]
 
 [[package]]
 name = "et-sim"

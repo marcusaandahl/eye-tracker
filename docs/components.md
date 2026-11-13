@@ -25,24 +25,26 @@ flowchart LR
 
     classDef built fill:#d4edda,stroke:#2e7d32,color:#000
     classDef todo fill:#fff3cd,stroke:#b8860b,color:#000
-    class conv,eye,rig,err built
-    class lenscal,undE,undS,ellseg,kappa,xform,tags todo
+    class conv,eye,rig,err,lenscal built
+    class undE,undS,ellseg,kappa,xform,tags todo
 ```
 
-Green = built in `packages/core`, yellow = still to build (issues #2–#4). EllSeg exists in `tools/ellseg` but moves to `packages/real` in #4.
+Green = built (`packages/core`, `packages/real`), yellow = still to build (issues #3–#4). EllSeg exists in `tools/ellseg` but moves to `packages/real` in #4.
 
 ## Cameras
 *Status: hardware, in use.*
 - **In:** nothing (USB). Focus is locked with the camera's screws (DECISIONS 42).
-- **Out:** frames. About 12.5 fps at full resolution and about 30 fps at a lower one. **Full resolution: to confirm in #2** (`tools/camview.py` lists the sizes the camera actually delivers).
+- **Out:** frames at **640×480**, which is full resolution for both cameras (findings F7). Camera index 0 is the eye camera, 1 the scene camera (DECISIONS 80).
 
 ## Lens calibration (OpenCV `calibrateCamera`)
-*Status: issue #2. Stored by `et_core.lens.LensCalibration`.*
-- **In:** ~10–20 views of a checkerboard of known square size, covering the image edges (DECISIONS 43).
+*Status: built and run (issue #2); both cameras PASS (findings F7). `uv run calibrate-lens`; method in [ADR 0004](adr/0004-lens-calibration.md).*
+- **In:** 20 live views of a checkerboard, grabbed automatically when the whole board is sharp and new (moved, resized or tilted), covering the image edges; plus the square size **measured** on the print. Boards: 25 mm for the scene camera, 2/3/4 mm for the eye camera (`tools/make_targets.py`).
 - **Out**, saved as JSON per camera:
   - `K`: the camera matrix. **fx, fy = focal length in pixels** (how strongly the lens magnifies); **cx, cy = lens centre**, the pixel the middle of the lens points at;
   - `distortion` (k1, k2, p1, p2, k3): how much the lens bows straight lines;
-  - `resolution` it was calibrated at; `reprojection_error_px` (how well it fits; aim < 0.5 px).
+  - `resolution` it was calibrated at; `reprojection_error_px` (how well it fits; aim < 0.5 px);
+  - `_info`: date, board, number of views, image coverage, and how far the two halves' `K` differ.
+  - Saved to `calibration/<camera>.json`; the frames to `data/calibration/<camera>/<date>/`.
 
 ## Undistortion (OpenCV)
 *Status: issue #4.*

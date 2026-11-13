@@ -14,4 +14,6 @@
 4. **Rig-measurement precision** (b, eye-to-camera distance) is parked until the plan is done. Agree?
 
 ## Notes
--
+- Supervisor recommended that the error of finding K and not having it is part of the error, and should be taken into account in the budget.
+- Supervisor recommended doing nonlinear distances from 0.5m to 2-3m. He expects the distance error to flatten at 2m+. Let's do 1m as baseline, then 0.5, 0.75, 1.5, 2, 2.5, 3 m.
+- Supervisor is busy friday next week. The week after will have a meeting. Findings can be sent to him as they are ready. I need to send him an email about when he can meet.
