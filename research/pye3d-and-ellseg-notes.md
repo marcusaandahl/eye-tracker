@@ -10,8 +10,12 @@ Collected while writing PRDs 01–04 (Nov 2026). Read before working on `core` o
 - **Output keys:** `circle_3d` (pupil centre + normal = optical axis), `sphere` (eyeball centre, radius), `confidence`, `model_confidence`, `phi`, `theta`, `diameter_3d`, `projected_sphere`, `location`, `ellipse`, `diameter`, `timestamp`. Units are mm in eye-camera coordinates.
 - **Warm-up:** the eyeball model needs varied gaze and only becomes trustworthy after about 5 s.
 - **Error injection (simulator):** `detector.long_term_model.sphere_center` has a setter and can be overwritten, to force a wrong eyeball centre.
-- **Eyeball size:** `pye3d.constants._EYE_RADIUS_DEFAULT` = 10.39 mm (checked in 0.3.2). pye3d uses it as the radius the **pupil centre** moves on. It equals √(12² − 6²), so apparently a 12 mm eyeball with the pupil inset (inferred from the number; confirm in issue #1). Synthetic eyes (null test, simulator) must put the pupil 10.39 mm from the centre, or they start with a built-in error.
-- **Known floor:** pye3d may not reach exactly 0° on perfect ellipses. Any remaining bias is reported as the floor (DECISIONS 38).
+- **Eyeball size:** `pye3d.constants._EYE_RADIUS_DEFAULT` = 10.39 mm (checked in 0.3.2). pye3d uses it as the radius the **pupil centre** moves on. It equals √(12² − 6²), so apparently a 12 mm eyeball with the pupil inset (the 12 mm reading is still inferred from the number). Confirmed in issue #1: pye3d places the pupil centre at `sphere_center + 10.39 × gaze` (`detector_3d._predict_from_kalman_filter`), and the null test with the pupil at 10.39 mm recovers the eyeball centre to 0.0005 mm. Synthetic eyes (null test, simulator) must put the pupil 10.39 mm from the centre, or they start with a built-in error.
+- **OpenCV 5 breaks pye3d:** its Kalman filter passes a flat array to `cv2.KalmanFilter.correct`, which OpenCV 5.0 rejects. `core` pins `opencv-python<5`.
+- **Exactly symmetric ellipses can't be unprojected** (axes exactly along the image axes and centred on a centre line, or a circle at the image centre): see [findings F3](findings.md). `EyeModel` turns aligned ellipses by 1e-6°; a centred circle can't be fixed that way.
+- **Confidence thresholds** (0.98 eyeball model, 0.8 gaze, < 0.7 its own edge search on the image, which crashes without a frame): see [findings F4](findings.md).
+- **Refraction on, on a cornea-free eye:** 4–12° and the eyeball 9.3 mm deeper: see [findings F2](findings.md).
+- **Known floor:** pye3d may not reach exactly 0° on perfect ellipses. Any remaining bias is reported as the floor (DECISIONS 38). Measured with refraction off (issue #1): worst gaze 0.0002°, eyeball centre 0.0005 mm.
 
 ## EllSeg (pretrained, `all` weights)
 - The network is DenseElNet, with input **320×240** grayscale. Frames are letterboxed to that size and the ellipse is mapped back (`tools/ellseg/detector.py`; moves to `packages/real` in issue #4).

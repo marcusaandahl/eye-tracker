@@ -13,9 +13,11 @@ brew install eigen@3
 export CMAKE_ARGS="-DEigen3_DIR=$(brew --prefix eigen@3)/share/eigen3/cmake"
 ```
 
-The `core` package sets this for `uv sync`. pye3d also imports `cv2` without declaring it, so `opencv-python` is a dependency of `core`.
+The root `pyproject.toml` sets this for `uv sync` (`[tool.uv.extra-build-variables]`).
+pye3d also imports `cv2` without declaring it, so `opencv-python` is a dependency of `core`,
+**pinned below 5**: OpenCV 5.0 rejects the flat array pye3d's Kalman filter passes to `KalmanFilter.correct` (found 2026-11-13).
 
 ## Consequences
-- Verified: pye3d 0.3.2 builds and runs a detection on Python 3.13 arm64.
+- Verified: pye3d 0.3.2 builds and runs a detection on Python 3.13 arm64; a clean `uv sync --no-cache` rebuilds it in ~12 s (2026-11-13).
 - A fresh machine needs `brew install eigen@3` before `uv sync`.
 - Rejected: Python 3.11 under Rosetta (slower, and everything else would have to run as Intel too).

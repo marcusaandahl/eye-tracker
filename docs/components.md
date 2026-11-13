@@ -1,0 +1,101 @@
+# Components: what goes in, what comes out
+
+An overview of every component in the pipeline, in the order data flows. Keep it up to date when a component is built or changed. **Status** says whether it exists yet.
+
+```mermaid
+flowchart LR
+    board["Checkerboard"] --> lenscal["Lens calibration<br/>K + distortion, per camera"]
+
+    eyecam["Eye camera"] -->|frames| undE["Undistort"]
+    lenscal -->|"eye camera K, distortion"| undE
+    undE --> ellseg["EllSeg"]
+    ellseg -->|"ellipse + confidence"| conv["Ellipse converter"]
+    conv --> eye["EyeModel<br/>(pye3d)"]
+    lenscal -->|"focal length, lens centre"| eye
+    eye -->|"eyeball centre + optical axis<br/>(eye-camera mm)"| kappa["Kappa"]
+    kappa -->|"visual axis"| xform["Eye camera to<br/>scene camera"]
+    rig["Rig file"] --> xform
+
+    scenecam["Scene camera"] -->|frames| undS["Undistort"]
+    lenscal -->|"scene camera K, distortion"| undS
+    undS --> tags["AprilTag detection"]
+    tags -->|"calibration target"| kappa
+    tags -->|"target position + depth"| err["Error"]
+    xform -->|"eye position + gaze<br/>(scene-camera mm)"| err
+
+    classDef built fill:#d4edda,stroke:#2e7d32,color:#000
+    classDef todo fill:#fff3cd,stroke:#b8860b,color:#000
+    class conv,eye,rig,err built
+    class lenscal,undE,undS,ellseg,kappa,xform,tags todo
+```
+
+Green = built in `packages/core`, yellow = still to build (issues #2–#4). EllSeg exists in `tools/ellseg` but moves to `packages/real` in #4.
+
+## Cameras
+*Status: hardware, in use.*
+- **In:** nothing (USB). Focus is locked with the camera's screws (DECISIONS 42).
+- **Out:** frames. About 12.5 fps at full resolution and about 30 fps at a lower one. **Full resolution: to confirm in #2** (`tools/camview.py` lists the sizes the camera actually delivers).
+
+## Lens calibration (OpenCV `calibrateCamera`)
+*Status: issue #2. Stored by `et_core.lens.LensCalibration`.*
+- **In:** ~10–20 views of a checkerboard of known square size, covering the image edges (DECISIONS 43).
+- **Out**, saved as JSON per camera:
+  - `K`: the camera matrix. **fx, fy = focal length in pixels** (how strongly the lens magnifies); **cx, cy = lens centre**, the pixel the middle of the lens points at;
+  - `distortion` (k1, k2, p1, p2, k3): how much the lens bows straight lines;
+  - `resolution` it was calibrated at; `reprojection_error_px` (how well it fits; aim < 0.5 px).
+
+## Undistortion (OpenCV)
+*Status: issue #4.*
+- **In:** a frame, plus that camera's `K` and `distortion`.
+- **Out:** the frame with straight lines made straight again. Done **always**, before EllSeg and tag detection, because pye3d has no distortion model.
+
+## EllSeg (pupil detector)
+*Status: `tools/ellseg/detector.py`; moves to `packages/real` in issue #4.*
+- **In:** one eye image, grayscale or colour, any size. Internally it is letterboxed to **320×240** (the network's fixed input) and the result is mapped back.
+- **Out:**
+  - `pupil`: the pupil ellipse in the original image's pixels, in OpenCV format `((cx, cy), (w, h), angle)`. It is the **full** ellipse, including the part under the eyelid;
+  - `iris`: the iris ellipse, same format;
+  - `pupil_confidence` (0–1): the network's mean "this is pupil" probability over the pupil pixels;
+  - `seg`: the per-pixel labels (background / iris / pupil); `ms`: time taken.
+- Weights: pretrained `all`, downloaded once to `~/.cache/eye-tracker/ellseg/`.
+
+## Ellipse converter (`et_core.ellipse.Ellipse`)
+*Status: built (issue #1).*
+- **In:** an ellipse from OpenCV/EllSeg (`from_opencv`) or pye3d (`from_pye3d`).
+- **Out:** our one format: centre (x, y) px, full `major` and `minor` axis lengths, `angle` = direction of the major axis in degrees. `to_pye3d()` converts back (minor axis first).
+
+## Eye model: pye3d (`et_core.eye_model.EyeModel`)
+*Status: built (issue #1).*
+- **Set-up, once:**
+  - **focal length** in pixels: pye3d needs it to turn the ellipse's shape into a 3D tilt (we pass the mean of fx and fy from `K`);
+  - **image resolution** (width, height);
+  - **lens centre** (cx, cy from `K`): pye3d itself ignores it and assumes the middle pixel; our wrapper shifts each ellipse to make up for it (`lens_centre_correction`, on by default);
+  - **refraction** on/off: off = Świrski model, on = pye3d's cornea correction.
+- **In, per frame:** the pupil ellipse (from an **undistorted** image), its **confidence** 0–1 (EllSeg's `pupil_confidence`) and a **timestamp** in seconds. pye3d's confidence cut-offs: ≥ 0.98 builds the eyeball model, ≥ 0.8 is used for gaze, < 0.7 makes pye3d search the image itself, which needs the frame (not passed yet). The thresholds are open to change (DECISIONS 74, findings F4).
+- **Out, per frame:** `eyeball_centre_mm` and `gaze_direction` (unit **optical** axis, pointing out of the eye), both in eye-camera mm (ADR 0002); `confidence`, `model_confidence`; `warmed_up` (true after 5 s; pye3d needs varied gaze before its eyeball centre is trustworthy).
+- **Fixed inside pye3d:** the pupil centre sits **10.39 mm** from the eyeball centre.
+
+## Kappa (optical axis → visual axis)
+*Status: issue #4.*
+- **In:** the optical axis while the person looks at the calibration target (centre of the 1 m board), and that target's true position.
+- **Out:** one fixed rotation per person, applied to every later gaze direction.
+
+## Rig file (`et_core.rig.Rig`)
+*Status: built (issue #1). Easier entry: #12.*
+- **In:** measured by hand each session: `scene_camera_position_mm` (calipers, lens tip → lens tip, eye-camera axes) and both camera tilts (phone inclinometer, up = positive). Details in ADR 0002.
+- **Out:** a `rig.json` file. The eye-camera → scene-camera transform is built from it in #4.
+
+## AprilTag detection (OpenCV ArUco, family tag36h11)
+*Status: decoding tried in `tools/camview.py`; pose in issue #4.*
+- **In:** an undistorted scene-camera frame, the scene camera's `K`, and each tag's printed size.
+- **Out:** each visible tag's ID (which target) and its position in scene-camera mm (so its depth).
+
+## Error (`et_core.error`)
+*Status: functions built (issue #1); per-target summary in #4.*
+- **In:** the eye position and gaze direction, the target position and a depth (assume 1 m or known depth), all in scene-camera mm.
+- **Out:** angles in degrees. `error_at_scene_camera` is the main metric, `error_at_eye` the secondary (ADR 0003).
+
+## Synthetic eye (`et_core.synthetic`)
+*Status: built (issue #1); reused by the simulator (PRD 04).*
+- **In:** eyeball centre (mm), gaze direction, a `LensCalibration`; pupil 10.39 mm from the centre, radius 2 mm.
+- **Out:** the exact pupil ellipse a perfect camera would see (no noise, no cornea, no distortion).

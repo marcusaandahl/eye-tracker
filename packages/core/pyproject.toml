@@ -1,0 +1,9 @@
+[project]
+name = "et-core"
+version = "0.1.0"
+requires-python = ">=3.13,<3.14"
+dependencies = ["numpy", "opencv-python>=4.10,<5", "pye3d==0.3.2"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

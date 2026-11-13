@@ -86,3 +86,19 @@ Project decisions. Technical decisions go in `docs/adr/`.
 62. **Issues live on GitHub** (`marcusaandahl/eye-tracker`); `docs/issues/` removed.
 63. **Both camera tilts are measured each session** with a phone inclinometer and saved with the rig measurements.
 64. **Eye-camera tilt experiment parked** until after Friday; candidate angles 40° and 50° (10° steps; 30° doesn't work with EllSeg).
+
+## 2026-11-13 — Issue #1 round (Q11–Q15)
+
+65. **Issue #1 is tested at four seams only:** ellipse converters (round trip), angular error (hand-worked angles), lens-calibration and rig files (save → load), and the pye3d wrapper through the null test (refraction off and on, plus a 15 px lens-centre offset). Undistortion is tested in #4, where images first appear.
+66. **Null-test geometry:** 640×480, focal length 600 px (placeholder until #2), eyeball centre (0, 0, 50) mm, pupil 10.39 mm from it with 2 mm radius, straight ahead 40° from facing the camera; 5 s warm-up at 30 fps over ±20°, then a 3×3 grid at ±15°. Pass: 0.1° gaze, 0.5 mm eyeball centre.
+67. **Error is an angle for now** (at the scene camera main, at the eye secondary; [ADR 0003](docs/adr/0003-angular-error.md)). **Parked, if time:** also report the error of the 3D gaze point itself (where the gaze lands, not just its direction).
+68. **Packages live in `packages/{core,real,sim,analysis}` and import as `et_core`, `et_real`, `et_sim`, `et_analysis`** so they don't clash with other libraries.
+
+## 2026-11-13 — Issue #1 round 2 (Q16–Q18)
+
+69. **Refraction on is not a null test yet.** On a cornea-free eye it gives 4–12° and moves the eyeball 9.3 mm (research/findings.md F2), so issue #1 requires: refraction off passes; refraction on runs, and its bias is printed and pinned by a test. A true refraction-on null test waits for simulator v2. The 4–12° goes in the report.
+70. **Rig measurements:** `scene_camera_position_mm` is measured **lens tip to lens tip** along the eye camera's axes (the optical-centre offset is a known, accepted error); **b is not stored**, it is computed from pye3d's eyeball centre; tilts are up = positive, written into every `rig.json` ([ADR 0002](docs/adr/0002-coordinate-systems.md)). An easier way to enter them: [#12](https://github.com/marcusaandahl/eye-tracker/issues/12).
+71. **Error summary per target and per distance is built in #4**, where real data first exists; #1 keeps only the error functions.
+72. **Future: sensors on the cameras** (inclinometers, and TBD sensors for the 3D position) so the rig measures itself: [#13](https://github.com/marcusaandahl/eye-tracker/issues/13). Parked.
+73. **Report-worthy findings live in [research/findings.md](research/findings.md)**, numbered F1, F2, …
+74. **pye3d's confidence thresholds are open to re-evaluation:** use EllSeg's ellipses as much as is reasonable, rather than accepting pye3d's defaults (0.98 / 0.8 / 0.7; findings F4).

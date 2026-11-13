@@ -1,0 +1,31 @@
+[project]
+name = "eye-tracker"
+version = "0.1.0"
+requires-python = ">=3.13,<3.14"
+dependencies = ["et-core", "et-real", "et-sim", "et-analysis"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+et-core = { workspace = true }
+et-real = { workspace = true }
+et-sim = { workspace = true }
+et-analysis = { workspace = true }
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+# pye3d's C++ part needs Eigen 3.x (ADR 0001): brew install eigen@3
+[tool.uv.extra-build-variables]
+pye3d = { CMAKE_ARGS = "-DEigen3_DIR=/opt/homebrew/opt/eigen@3/share/eigen3/cmake" }
+
+[tool.pytest.ini_options]
+testpaths = ["packages"]
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"

@@ -1,2 +1,14 @@
 # eye-tracker
 
+
+Two MSc projects on gaze-estimation error; see [OVERVIEW.md](OVERVIEW.md).
+
+```sh
+brew install eigen@3   # pye3d needs Eigen 3 (docs/adr/0001)
+uv sync                # Python 3.13 workspace: packages/{core,real,sim,analysis}
+uv run pytest -s       # -s prints the null-test bias
+```
+
+- [docs/components.md](docs/components.md): what each component takes in and gives out
+- [docs/null-test.md](docs/null-test.md): the null test and its three cases, explained
+- [research/findings.md](research/findings.md): results for the reports
