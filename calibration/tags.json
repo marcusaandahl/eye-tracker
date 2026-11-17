@@ -1,0 +1,21 @@
+{
+  "_conventions": "measured_mm = size measured on the print, black edge to black edge; nominal_mm = size asked for in tools/make_targets.py",
+  "prints": [
+    {
+      "ids": [
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17
+      ],
+      "nominal_mm": 80.0,
+      "measured_mm": 76.8,
+      "file": "tools/targets/targets_1m_ids9-17_80mm.pdf"
+    }
+  ]
+}

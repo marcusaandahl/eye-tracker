@@ -1,10 +1,6 @@
-# /// script
-# requires-python = ">=3.11"
-# dependencies = ["opencv-python>=4.10", "pillow>=10"]
-# ///
 """Generate printable A4 targets: AprilTags (tag36h11) and calibration checkerboards.
 
-Run:  uv run tools/make_targets.py      -> tools/targets/*.pdf
+Run:  uv run tools/make_targets.py      -> tools/targets/*.pdf   (uses the workspace: et_real.tags)
 
 Print at 100 % / "actual size" (not "fit to page"). Each page has a 100 mm scale bar:
 measure it after printing; the real tag/square size is what you measure, not what is written.
@@ -14,6 +10,9 @@ from pathlib import Path
 
 import cv2
 from PIL import Image, ImageDraw, ImageFont
+
+from et_real.protocol import Target
+from et_real.tags import tag_image
 
 DPI = 300
 A4_MM = (210, 297)
@@ -133,6 +132,28 @@ def single_small_checkerboard_page(inner: tuple[int, int] = (9, 6), square_mm: f
     return img
 
 
+def target_tag_page(target: Target, side_mm: float = 80) -> Image.Image:
+    """One target per A4 page: the tag with its fixation dot at the centre (DECISIONS 85)."""
+    img = page()
+    d = ImageDraw.Draw(img)
+    x, y = (A4_MM[0] - side_mm) / 2, 60
+    img.paste(Image.fromarray(tag_image(target.tag_id, mm(side_mm), dot=True)), (mm(x), mm(y)))
+    d.text((mm(x - 20), mm(y - 25)), f"{target.distance_m:g} m board - {target.name} (grid position {target.grid_pos})",
+           fill=0, font=font(6))
+    d.text((mm(x - 20), mm(y + side_mm + 6)),
+           f"tag36h11 id {target.tag_id} - {side_mm:g} mm black edge to black edge - look at the dot",
+           fill=0, font=font(3.5))
+    scale_bar(img, 55, y + side_mm + 30)
+    return img
+
+
+def save_pages(pages: list[Image.Image], name: str) -> None:
+    OUT.mkdir(exist_ok=True)
+    path = OUT / name
+    pages[0].save(path, "PDF", resolution=DPI, save_all=True, append_images=pages[1:])
+    print(f"wrote {path}")
+
+
 def save_pdf(img: Image.Image, name: str) -> None:
     OUT.mkdir(exist_ok=True)
     path = OUT / name
@@ -146,3 +167,4 @@ if __name__ == "__main__":
     save_pdf(checkerboard_page(), "checkerboard_9x6_25mm.pdf")              # scene camera lens calibration
     save_pdf(small_checkerboards_page(), "checkerboards_9x6_2-3-4mm.pdf")   # eye camera lens calibration (~5 cm)
     save_pdf(single_small_checkerboard_page(), "checkerboard_9x6_4mm.pdf")  # eye camera, 4 mm board only
+    save_pages([target_tag_page(Target(1.0, pos)) for pos in range(9)], "targets_1m_ids9-17_80mm.pdf")  # 1 m board

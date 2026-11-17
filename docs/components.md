@@ -34,7 +34,7 @@ Green = built (`packages/core`, `packages/real`), yellow = still to build (issue
 ## Cameras
 *Status: hardware, in use.*
 - **In:** nothing (USB). Focus is locked with the camera's screws (DECISIONS 42).
-- **Out:** frames at **640×480**, which is full resolution for both cameras (findings F7). Camera index 0 is the eye camera, 1 the scene camera (DECISIONS 80).
+- **Out:** frames at **640×480**, which is full resolution for both cameras (findings F7). Measured while recording both at once (first session, 2026-11-13): eye camera **31.6 fps**, scene camera **20.9 fps**, no gaps. Camera index 0 is the eye camera, 1 the scene camera (DECISIONS 80).
 
 ## Lens calibration (OpenCV `calibrateCamera`)
 *Status: built and run (issue #2); both cameras PASS (findings F7). `uv run calibrate-lens`; method in [ADR 0004](adr/0004-lens-calibration.md).*
@@ -45,6 +45,11 @@ Green = built (`packages/core`, `packages/real`), yellow = still to build (issue
   - `resolution` it was calibrated at; `reprojection_error_px` (how well it fits; aim < 0.5 px);
   - `_info`: date, board, number of views, image coverage, and how far the two halves' `K` differ.
   - Saved to `calibration/<camera>.json`; the frames to `data/calibration/<camera>/<date>/`.
+
+## Recording (`uv run record-session`)
+*Status: built (issue #3), not yet run on the rig. Format: [ADR 0005](adr/0005-session-format.md).*
+- **In:** both cameras (0 = eye, 1 = scene); the calibration files in `calibration/`: both lens calibrations, the default rig `rig.json` (opened for checking before each session, `--skip-rig` to use it unedited) and `tags.json` (measured tag sizes); subject and eye; the targets with fixation dots (`tools/targets/targets_1m_ids9-17_80mm.pdf`).
+- **Out:** a session folder: lossless video + per-frame times for each camera, `segments.csv` (which target, from when to when), copies of the rig and lens files. Then a printed check, `side_by_side.mp4` (time-matched, expected target in yellow; `uv run export-session`) and playback (`uv run play-session <folder>`).
 
 ## Undistortion (OpenCV)
 *Status: issue #4.*
@@ -84,8 +89,13 @@ Green = built (`packages/core`, `packages/real`), yellow = still to build (issue
 
 ## Rig file (`et_core.rig.Rig`)
 *Status: built (issue #1). Easier entry: #12.*
-- **In:** measured by hand each session: `scene_camera_position_mm` (calipers, lens tip → lens tip, eye-camera axes) and both camera tilts (phone inclinometer, up = positive). Details in ADR 0002.
-- **Out:** a `rig.json` file. The eye-camera → scene-camera transform is built from it in #4.
+- **In:** measured by hand each session: the scene camera's tilt axis from the eye camera's tilt axis (calipers, level rig frame) and both camera tilts (phone inclinometer, up = positive); plus each camera's tilt-axis-to-lens-tip offset, known from the mount design. Details in ADR 0002.
+- **Out:** the default `calibration/rig.json`, copied into each session. The eye-camera → scene-camera transform is built from it in #4.
+
+## Tag sizes (`et_real.tags.TagSizes`)
+*Status: built. File: `calibration/tags.json`.*
+- **In:** each printed batch of tags: IDs, nominal size, size measured on the paper (1 m board: 80 mm printed as 76.8 mm).
+- **Out:** a tag's real size by ID, for tag pose (distance) in #4. Copied into each session.
 
 ## AprilTag detection (OpenCV ArUco, family tag36h11)
 *Status: decoding tried in `tools/camview.py`; pose in issue #4.*

@@ -2,7 +2,7 @@
 name = "eye-tracker"
 version = "0.1.0"
 requires-python = ">=3.13,<3.14"
-dependencies = ["et-core", "et-real", "et-sim", "et-analysis"]
+dependencies = ["et-core", "et-real", "et-sim", "et-analysis", "pillow>=10"]  # pillow: tools/make_targets.py
 
 [dependency-groups]
 dev = ["pytest>=8"]
