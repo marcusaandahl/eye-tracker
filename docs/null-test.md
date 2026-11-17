@@ -95,3 +95,19 @@ Every pupil ellipse is then judged against the wrong centre (test 3b). With the 
 
 ## What the null test leaves out, on purpose
 Real images, EllSeg, noise, lens distortion (all zero here; tested in #4), the cornea, kappa, and the scene camera. They are added back one at a time in later tests. Next: a null test with a known kappa that must recover the **visual** axis (noted on issue #4).
+
+## The visual null test (issue #8)
+The test above checks the eye camera alone. The **visual** null test runs the whole chain on a perfect simulated session (the simulator, #9): eye camera, rig, scene camera, targets at 0.5–3 m. It saves one figure per step, so a failure can be seen, not just read.
+
+```sh
+uv run null-test                 # all 36 targets; --order solo_1m for the 1 m board only
+```
+
+It uses the rig and lens files in `calibration/`, prints PASS/FAIL (limits 0.1°, 0.5 mm), and writes `figures/<session>/`:
+1. `1_eye_camera.png`: the exact pupil ellipse for each target, per board, over a sketch of the eyeball.
+2. `2_eyeball_fit.png`: pye3d's eyeball centre against the truth on every frame, with the warm-up marked.
+3. `3_gaze_rays.png`: eye, both cameras, the targets and the gaze rays, from the side and from above (level rig frame).
+4. `4_gaze_vs_target.png`: each target and its gaze points in the scene camera's image: known depth on the target, "assume 1 m" off it by the parallax.
+
+Result on 17 Nov: 0.00° at every target and an eyeball centre within 7 × 10⁻⁶ mm once the model is ready ([findings F14](../research/findings.md)).
+

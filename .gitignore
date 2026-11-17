@@ -6,6 +6,9 @@
 data/
 tools/captures/
 
+# generated figures (rebuilt by uv run null-test etc.)
+figures/
+
 # Python / uv
 __pycache__/
 *.py[cod]

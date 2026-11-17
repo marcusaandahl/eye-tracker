@@ -133,6 +133,6 @@ Where EllSeg holds the pupil (tag 13, second time), the gaze stays within ~1–1
 ## F14 — Simulator v1: the null session is exact at all 36 targets, and "assume 1 m" costs 4–10° on this rig
 *2026-11-17, issue #9: `uv run simulate-session` (rig and lenses from `calibration/`, eye at (3.1, 1.2, 40.8) mm in the eye camera's frame as pye3d placed it on 13 Nov, kappa 5° / 1.5°), then `process-session --no-refraction`.*
 
-- **Null test:** every target (calibration + 4 × 9) comes out at 0.00° with known depth and at the eye; kappa recovered as +5.00° / +1.50°. pye3d's eyeball centre matches the truth within 0.5 mm on every frame (automatic test). The gaze stage takes ~2 s.
+- **Null test:** every target (calibration + 4 × 9) comes out at 0.00° with known depth and at the eye; kappa recovered as +5.00° / +1.50°. pye3d's eyeball centre matches the truth within 0.5 mm on every frame (automatic test); the visual null test (#8) shows it is within 7 × 10⁻⁶ mm once the model is ready. The gaze stage takes ~2 s.
 - **"Assume 1 m" (parallax):** 0.00° on the 1 m board, but 6.7–10.3° at 0.5 m, 4.1–5.6° at 2 m and 6.3–7.6° at 3 m. With this rig the eye sits ~198 mm from the scene camera's axis (mostly below it: the scene camera is 250 mm above the eye camera in `rig.json`) and 115 mm behind it. Geometry predicts 9.15°, 5.35° and 7.25° at the centre targets of 0.5, 2 and 3 m; the simulator gives exactly that. A head-mounted tracker typically has the scene camera a few cm from the eye, so this offset makes the depth problem far larger than usual.
 

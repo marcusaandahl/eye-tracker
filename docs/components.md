@@ -110,12 +110,17 @@ Green = built (`packages/core`, `packages/real`); everything in the chain is bui
 ## Processing (`uv run process-session`)
 *Status: built (issue #4), [ADR 0006](adr/0006-processing-pipeline.md). The gaze stage is `et_core.gaze`, shared with the simulator (DECISIONS 111).*
 - **In:** a session folder.
-- **Out:** `processed/<run>/`: `gaze.csv`, `results.csv`, `kappa.json`, `settings.json`, `gaze.mp4`; the image stages' `ellipses.csv` and `tags.csv`.
+- **Out:** `processed/<run>/`: `gaze.csv`, `results.csv`, `kappa.json`, `settings.json`, `eyeball.csv` (pye3d's eyeball centre on every kept frame), `gaze.mp4`; the image stages' `ellipses.csv` and `tags.csv`.
 
 ## Simulator (`uv run simulate-session`, `et_sim.simulator`)
 *Status: v1 built (issue #9, DECISIONS 112): no eye images, no cornea, no error knobs yet (#10). Depends on `et_core` only.*
 - **In:** the rig and lens files (default: `calibration/`), the eyeball centre in eye-camera mm, a kappa, the recording order (full or solo 1 m).
 - **Out:** a session folder in `data/sim/` with no video: the session files, the image stages' `ellipses.csv` and `tags.csv` (exact), and `truth.csv` (true eyeball centre, optical axis, line of sight and target per eye frame, scene-camera mm). Processed by `process-session --no-refraction`.
+
+## Visual null test (`uv run null-test`, `et_analysis.null_test`)
+*Status: built (issue #8, DECISIONS 116). See [null-test.md](null-test.md).*
+- **In:** the rig and lens files (default: `calibration/`), the recording order.
+- **Out:** a simulated, processed session in `data/sim/`, PASS/FAIL, and four step figures in `figures/<session>/`.
 
 ## Synthetic eye (`et_core.synthetic`)
 *Status: built (issue #1); reused by the simulator (PRD 04).*

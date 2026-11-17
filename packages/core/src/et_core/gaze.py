@@ -3,7 +3,8 @@ and simulated sessions (PRD 04).
 
   in:  processed/images_undistort-<on|off>/ellipses.csv and tags.csv
        (real: et_real.image_stages from the video; simulated: written by et_sim)
-  out: processed/<run>/: gaze.csv (per frame), results.csv (per target), kappa.json, settings.json
+  out: processed/<run>/: gaze.csv (per frame on a target), results.csv (per target), kappa.json,
+       settings.json, eyeball.csv (pye3d's eyeball centre on every kept frame, warm-up included)
 
   ellipses + tags -> pye3d -> kappa -> rig -> both depths -> errors
 
@@ -176,6 +177,13 @@ def process_gaze(folder: Path, settings: GazeSettings = GazeSettings()) -> GazeR
             row["frames_used"] = n
         results.append(row)
 
+    eyeball_rows = []
+    for row in frames:
+        if row["kept"]:
+            e = geo.rig_to_scene(row["eye_rig"])
+            eyeball_rows.append({"frame": row["frame"], "t": row["t"], "warmed_up": row["warmed_up"],
+                                 "eye_x": e[0], "eye_y": e[1], "eye_z": e[2]})
+    _write_csv(out_dir / "eyeball.csv", eyeball_rows)
     _write_csv(out_dir / "gaze.csv", gaze_rows)
     _write_csv(out_dir / "results.csv", results)
     (out_dir / "kappa.json").write_text(json.dumps({**kappa.as_dict(), "fitted_on_frames": len(cal_rows),

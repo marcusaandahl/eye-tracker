@@ -2,8 +2,15 @@
 name = "et-analysis"
 version = "0.1.0"
 requires-python = ">=3.13,<3.14"
-dependencies = []
+dependencies = ["et-core", "et-sim", "numpy", "matplotlib>=3.9"]
+
+[tool.uv.sources]
+et-core = { workspace = true }
+et-sim = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[project.scripts]
+null-test = "et_analysis.null_test:main"

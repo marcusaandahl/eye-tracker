@@ -20,4 +20,5 @@ uv run record-session --subject S01 --eye right [--skip-rig]         # issue #3
 uv run process-session data/sessions/<session>                       # issue #4
 uv run simulate-session [--order solo_1m]                            # issue #9, then:
 uv run process-session data/sim/<session> --no-refraction
+uv run null-test                                                     # issue #8: figures/<session>/
 ```
