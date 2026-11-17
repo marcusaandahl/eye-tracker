@@ -17,4 +17,6 @@ uv run pytest -s       # -s prints the null-test bias
 uv run calibrate-lens --name eye_camera --square-mm <measured>       # issue #2
 uv run record-session --subject S01 --eye right [--skip-rig]         # issue #3
 uv run process-session data/sessions/<session>                       # issue #4
+uv run simulate-session [--order solo_1m]                            # issue #9, then:
+uv run process-session data/sim/<session> --no-refraction
 ```

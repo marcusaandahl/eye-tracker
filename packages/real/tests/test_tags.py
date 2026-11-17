@@ -3,7 +3,6 @@
 import cv2
 import numpy as np
 import pytest
-
 from et_real.tags import detect_tags, tag_image, visible_tags
 
 RESOLUTION = (640, 480)
@@ -67,7 +66,7 @@ def test_the_dot_flips_no_bits(tag_id):
 
 
 def test_tag_centre_is_where_the_diagonals_cross_not_the_corner_average():
-    from et_real.tags import tag_centre
+    from et_core.tag_geometry import tag_centre
 
     # a 80 mm square, tilted 50° about the vertical, 300 mm away; pinhole f = 600 px, centre (320, 240)
     a = np.radians(50)
@@ -82,7 +81,7 @@ def test_tag_centre_is_where_the_diagonals_cross_not_the_corner_average():
 
 
 def test_tag_sizes_file_gives_each_tags_measured_size_by_id(tmp_path):
-    from et_real.tags import TagPrint, TagSizes
+    from et_core.tag_geometry import TagPrint, TagSizes
 
     sizes = TagSizes([TagPrint(ids=list(range(9, 18)), nominal_mm=80.0, measured_mm=76.8,
                                file="tools/targets/targets_1m_ids9-17_80mm.pdf")])
@@ -111,7 +110,7 @@ def known_tag_pose(size_mm=76.8):
 
 def test_tag_position_from_its_corners_through_the_real_scene_lens_is_within_1mm():
     from et_core.lens import LensCalibration
-    from et_real.tags import tag_position
+    from et_core.tag_geometry import tag_position
 
     lens = LensCalibration.load(SCENE_LENS_PATH)
     _, centre, corners_3d = known_tag_pose()
@@ -139,7 +138,7 @@ def draw_known_tag_scene(lens, tag_id=13, size_mm=76.8):
 
 def test_tag_position_from_a_drawn_and_detected_tag_is_within_1_percent_of_the_distance():
     from et_core.lens import LensCalibration
-    from et_real.tags import tag_position
+    from et_core.tag_geometry import tag_position
 
     lens = LensCalibration.load(SCENE_LENS_PATH)
     img, centre = draw_known_tag_scene(lens)

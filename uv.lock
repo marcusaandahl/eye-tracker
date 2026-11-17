@@ -131,6 +131,16 @@ requires-dist = [
 name = "et-sim"
 version = "0.1.0"
 source = { editable = "packages/sim" }
+dependencies = [
+    { name = "et-core" },
+    { name = "numpy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "et-core", editable = "packages/core" },
+    { name = "numpy" },
+]
 
 [[package]]
 name = "eye-tracker"

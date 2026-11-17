@@ -47,6 +47,20 @@ class Step:
     is_calibration: bool = False
 
 
+RECORDING_DISTANCE_ORDER_M = (1.0, 0.5, 2.0, 3.0)  # DECISIONS 44
+GRID_HALF_ANGLE_DEG = {0.5: 15.0, 1.0: 15.0, 2.0: 15.0, 3.0: 10.0}  # DECISIONS 28
+
+
+def recording_order() -> list[tuple[Target, bool]]:
+    """Every target of a full recording, in order, with whether it is the calibration
+    target: the centre of the 1 m board first, then the 1 m, 0.5 m, 2 m and 3 m grids
+    (DECISIONS 44). The spoken steps for a full recording come with #6."""
+    order = [(Target(CALIBRATION_DISTANCE_M, CALIBRATION_GRID_POS), True)]
+    for d in RECORDING_DISTANCE_ORDER_M:
+        order += [(Target(d, pos), False) for pos in range(9)]
+    return order
+
+
 def solo_1m_protocol() -> list[Step]:
     """Warm-up, the calibration target, then the 9 targets of the 1 m board (DECISIONS 47, 86)."""
     warm_up = Step(

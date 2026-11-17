@@ -2,12 +2,12 @@
 
 import numpy as np
 import pytest
-
 from et_core.lens import LensCalibration
 from et_core.rig import Rig
-from et_real.guide import Segment
-from et_real.session import SessionWriter, check_session, load_session
-from et_real.tags import TagPrint, TagSizes
+from et_core.session import Segment, load_session
+from et_core.tag_geometry import TagPrint, TagSizes
+from et_real.session import SessionWriter, check_session
+from et_real.session import frames as video_frames
 
 RIG = Rig(scene_pivot_from_eye_pivot_mm=(1.0, -40.0, 20.0), eye_camera_tilt_deg=40.0, scene_camera_tilt_deg=-5.0,
           eye_pivot_to_lens_tip_mm=(0.0, 0.0, 15.0), scene_pivot_to_lens_tip_mm=(0.0, 0.0, 15.0))
@@ -41,7 +41,7 @@ def test_session_survives_save_and_load_bit_for_bit(tmp_path):
     s = load_session(tmp_path / "s")
 
     for cam in ("eye", "scene"):
-        loaded = list(s.frames(cam))
+        loaded = list(video_frames(s, cam))
         assert len(loaded) == 20
         assert all(np.array_equal(a, b) for a, b in zip(loaded, frames[cam])), f"{cam} video is not lossless"
     np.testing.assert_allclose(s.timestamps["eye"], times)
@@ -82,4 +82,4 @@ def test_a_session_with_an_old_format_rig_file_still_loads_without_a_rig(tmp_pat
 
     assert s.rig is None
     assert "tilt axis" in s.rig_problem
-    assert len(list(s.frames("eye"))) == 5
+    assert len(list(video_frames(s, "eye"))) == 5

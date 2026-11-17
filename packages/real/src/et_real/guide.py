@@ -8,23 +8,11 @@ the list of recorded segments: which target, from when to when.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
-from et_real.protocol import Step
+from et_core.protocol import Step
+from et_core.session import Segment
 
 Event = tuple[str, str | None]
 NOT_SEEN = "The scene camera can not see that target's tag. Check the board is in view."
-
-
-@dataclass(frozen=True)
-class Segment:
-    step: int
-    tag_id: int | None  # None = warm-up
-    grid_pos: int | None
-    distance_m: float | None
-    is_calibration: bool
-    start: float  # computer clock, s (same clock as the frame timestamps)
-    end: float
 
 
 class Guide:

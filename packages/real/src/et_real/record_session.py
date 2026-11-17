@@ -31,15 +31,17 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-
 from et_core.lens import LensCalibration
+from et_core.protocol import solo_1m_protocol
 from et_core.rig import CONVENTIONS, Rig
+from et_core.session import load_session
+from et_core.tag_geometry import TagSizes
+
 from et_real.calibrate_lens import open_full_resolution
 from et_real.export_session import export_side_by_side
 from et_real.guide import Guide
-from et_real.protocol import solo_1m_protocol
-from et_real.session import SessionWriter, check_session, load_session
-from et_real.tags import TagSizes, detect_tags
+from et_real.session import SessionWriter, check_session, frames
+from et_real.tags import detect_tags
 
 REPO = Path(__file__).resolve().parents[4]
 SESSIONS = REPO / "data" / "sessions"
@@ -255,7 +257,7 @@ def print_check(folder: Path) -> None:
 def play(folder: Path) -> None:
     """Both videos side by side in recorded time, with the step that was being recorded."""
     s = load_session(folder)
-    frames = {cam: s.frames(cam) for cam in ("eye", "scene")}
+    frames = {cam: frames(s, cam) for cam in ("eye", "scene")}
     current = {cam: next(frames[cam], None) for cam in frames}
     idx = {cam: 0 for cam in frames}
     t0 = min(s.timestamps["eye"][0], s.timestamps["scene"][0])

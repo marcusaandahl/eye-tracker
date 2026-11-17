@@ -1,0 +1,176 @@
+"""Simulator v1 (PRD 04, issue #9, DECISIONS 112): a virtual copy of the rig and the
+recording, written as a session that the real processing reads.
+
+    uv run simulate-session                       # full recording, rig + lenses from calibration/
+    uv run process-session data/sim/<session> --no-refraction
+
+It never draws images (DECISIONS 9). It writes what the image stages would have
+written for a perfect eye and perfect cameras, in processed/images_undistort-on/:
+  ellipses.csv  the exact pupil ellipse the eye camera sees, every eye frame
+  tags.csv      the exact corners of the board's tags, every scene frame
+and next to the session files:
+  truth.csv     per eye frame: the true eyeball centre, optical axis, line of sight
+                and the target being looked at, all in scene-camera mm
+
+v1 has no cornea, so it is processed with refraction off (findings F2).
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+
+from et_core.kappa import direction, fick_angles
+from et_core.lens import LensCalibration
+from et_core.protocol import GRID_HALF_ANGLE_DEG, HOLD_S, WARM_UP_S, Target, recording_order, solo_1m_protocol
+from et_core.rig import Rig
+from et_core.rig_geometry import RigGeometry
+from et_core.session import Segment, SessionFilesWriter
+from et_core.synthetic import SyntheticEye
+from et_core.tag_geometry import TagPrint, TagSizes
+
+EYE_FPS, SCENE_FPS = 30.0, 20.0
+GAP_S = 1.0  # between steps: reading the next instruction (already looking at the next target)
+WARM_UP_RANGE_DEG = 20.0  # look-around: random gaze within ± this of straight ahead
+# where pye3d put the eyeball in the 13 Nov session, eye-camera mm (DECISIONS 112); re-measure after moving the eye
+EYE_IN_EYE_CAMERA_MM = (3.1, 1.2, 40.8)
+TAG_MM_PER_M = 80.0  # simulated tags scale with distance: 80 mm on the 1 m board
+IMAGE_RUN = "images_undistort-on"
+ORDERS = ("full", "solo_1m")
+
+# fixed values for tests: rig v1 as measured on 13 Nov, the real lens K's without distortion
+RIG_V1 = Rig(scene_pivot_from_eye_pivot_mm=(29.5, -250.0, 1.684), eye_camera_tilt_deg=40.0, scene_camera_tilt_deg=0.0,
+             eye_pivot_to_lens_tip_mm=(0.0, 0.0, 45.75), scene_pivot_to_lens_tip_mm=(0.0, 0.0, 45.75))
+EYE_LENS = LensCalibration((640, 480), np.array([[773.8, 0, 286.9], [0, 775.8, 283.3], [0, 0, 1]]), np.zeros(5), 0.0)
+SCENE_LENS = LensCalibration((640, 480), np.array([[680.9, 0, 309.6], [0, 680.2, 247.1], [0, 0, 1]]), np.zeros(5), 0.0)
+
+
+def target_in_scene_frame(target: Target) -> np.ndarray:
+    """A flat board facing the scene camera, centred on its view (DECISIONS 112):
+    neighbouring targets d × tan(±15°) apart (±10° at 3 m)."""
+    d = target.distance_m * 1000.0
+    s = d * np.tan(np.radians(GRID_HALF_ANGLE_DEG[target.distance_m]))
+    return np.array([(target.grid_pos % 3 - 1) * s, (target.grid_pos // 3 - 1) * s, d])
+
+
+def _steps(order: str) -> list[tuple[Target | None, bool, float]]:
+    if order == "solo_1m":
+        return [(st.target, st.is_calibration, st.duration_s) for st in solo_1m_protocol()]
+    if order == "full":
+        return [(None, False, WARM_UP_S)] + [(t, cal, HOLD_S) for t, cal in recording_order()]
+    raise ValueError(f"order must be one of {ORDERS}")
+
+
+def simulate_session(folder: Path, order: str = "full", rig: Rig = RIG_V1, eye_lens: LensCalibration = EYE_LENS,
+                     scene_lens: LensCalibration = SCENE_LENS, eye_centre_mm=EYE_IN_EYE_CAMERA_MM,
+                     kappa_deg=(5.0, 1.5), seed: int = 0) -> Path:
+    folder = Path(folder)
+    geo = RigGeometry.from_rig(rig)
+    eye = SyntheticEye(centre_mm=tuple(eye_centre_mm))
+    eye_rig = geo.eye_to_rig(np.asarray(eye_centre_mm, float))
+    rng = np.random.default_rng(seed)
+
+    # timeline: each step = gap + hold, like a recording
+    steps, segments, t = _steps(order), [], 0.0
+    for i, (target, cal, dur) in enumerate(steps):
+        t += GAP_S
+        segments.append(Segment(i, target.tag_id if target else None, target.grid_pos if target else None,
+                                target.distance_m if target else None, cal, t, t + dur))
+        t += dur
+    end = t + GAP_S
+
+    def looking_at(time: float) -> Target | None:
+        """The current step's target, or in a gap the next one's. None = warm-up."""
+        for (target, _, _), seg in zip(steps, segments):
+            if time < seg.end:
+                return target
+        return None
+
+    eye_t = np.arange(0, end, 1 / EYE_FPS)
+    scene_t = np.arange(0, end, 1 / SCENE_FPS) + 0.007  # the cameras aren't in step
+    warm_angles = rng.uniform(-WARM_UP_RANGE_DEG, WARM_UP_RANGE_DEG, size=(len(eye_t), 2))
+    kh, kv = kappa_deg
+    eye_scene = geo.rig_to_scene(eye_rig)
+
+    distances = sorted({t.distance_m for t, _, _ in steps if t is not None})
+    tag_sizes = TagSizes([TagPrint([Target(d, p).tag_id for p in range(9)], TAG_MM_PER_M * d, TAG_MM_PER_M * d,
+                                   "simulated") for d in distances])
+    with SessionFilesWriter(folder, info={"subject": "SIM", "eye": "right", "protocol": order, "simulated": True,
+                                          "kappa_deg": list(kappa_deg), "eye_in_eye_camera_mm": list(eye_centre_mm),
+                                          "clock": "simulated seconds"}) as w:
+        w.save_setup(rig, eye_lens, scene_lens, tag_sizes)
+        w.save_segments(segments)
+        for cam, times in (("eye", eye_t), ("scene", scene_t)):
+            for x in times:
+                w.add_time(cam, x)
+
+    image_dir = folder / "processed" / IMAGE_RUN
+    image_dir.mkdir(parents=True)
+    (image_dir / "info.json").write_text(json.dumps({"undistort": True, "simulated": True}))
+    with (open(image_dir / "ellipses.csv", "w", newline="") as fe, open(folder / "truth.csv", "w", newline="") as ft):
+        ell, truth = csv.writer(fe), csv.writer(ft)
+        ell.writerow(["frame", "t", "found", "cx", "cy", "major", "minor", "angle", "confidence"])
+        truth.writerow(["frame", "t", "looking_at_tag", "eye_x", "eye_y", "eye_z", "optical_x", "optical_y",
+                        "optical_z", "sight_x", "sight_y", "sight_z", "target_x", "target_y", "target_z"])
+        for i, ti in enumerate(eye_t):
+            target = looking_at(ti)
+            if target is None:  # warm-up: varied gaze around straight ahead
+                sight_rig, target_s = direction(*warm_angles[i]), None
+            else:
+                target_s = target_in_scene_frame(target)
+                sight_rig = geo.scene_origin + geo.scene_R @ target_s - eye_rig
+            h, v = fick_angles(sight_rig)
+            optical_rig = direction(h - kh, v - kv)  # the eyeball points kappa away from the line of sight
+            optical_cam = geo.eye_R.T @ optical_rig
+            pupil = np.asarray(eye_centre_mm) + eye.pupil_distance_mm * optical_cam
+            if optical_cam @ -pupil <= 0:  # pupil turned away from the eye camera
+                ell.writerow([i, repr(float(ti)), False, "", "", "", "", "", 0.0])
+            else:
+                e = eye.ellipse(optical_cam, eye_lens)
+                ell.writerow([i, repr(float(ti)), True, *e.center, e.major, e.minor, e.angle, 1.0])
+            sight_s = geo.rig_dir_to_scene(sight_rig / np.linalg.norm(sight_rig))
+            truth.writerow([i, repr(float(ti)), "" if target is None else target.tag_id, *eye_scene,
+                            *geo.rig_dir_to_scene(optical_rig), *sight_s,
+                            *(["", "", ""] if target_s is None else target_s)])
+
+    with open(image_dir / "tags.csv", "w", newline="") as f:
+        out = csv.writer(f)
+        out.writerow(["frame", "t", "tag_id", "x0", "y0", "x1", "y1", "x2", "y2", "x3", "y3"])
+        for i, ti in enumerate(scene_t):
+            target = looking_at(ti)
+            board = target.distance_m if target else 1.0  # the board in place
+            h = TAG_MM_PER_M * board / 2
+            for pos in range(9):
+                c = target_in_scene_frame(Target(board, pos))
+                corners = c + np.array([[-h, -h, 0], [h, -h, 0], [h, h, 0], [-h, h, 0]])
+                px = (scene_lens.K @ (corners / corners[:, 2:]).T).T[:, :2]
+                out.writerow([i, repr(float(ti)), Target(board, pos).tag_id, *px.ravel()])
+    return folder
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--order", choices=ORDERS, default="full")
+    parser.add_argument("--calibration", type=Path, default=Path("calibration"),
+                        help="folder with rig.json, eye_camera.json, scene_camera.json")
+    parser.add_argument("--eye-mm", type=float, nargs=3, default=EYE_IN_EYE_CAMERA_MM,
+                        help="eyeball centre in eye-camera mm (x right, y down, z out of the lens)")
+    parser.add_argument("--kappa", type=float, nargs=2, default=(5.0, 1.5), help="horizontal, vertical (deg)")
+    parser.add_argument("--out", type=Path, default=Path("data/sim"))
+    a = parser.parse_args()
+    cal = a.calibration
+    name = f"{datetime.now():%Y-%m-%d_%H%M%S}_SIM_{a.order.replace('_', '')}"
+    folder = simulate_session(a.out / name, order=a.order, rig=Rig.load(cal / "rig.json"),
+                              eye_lens=LensCalibration.load(cal / "eye_camera.json"),
+                              scene_lens=LensCalibration.load(cal / "scene_camera.json"),
+                              eye_centre_mm=tuple(a.eye_mm), kappa_deg=tuple(a.kappa))
+    print(f"wrote {folder}\nnext: uv run process-session {folder} --no-refraction")
+
+
+if __name__ == "__main__":
+    main()

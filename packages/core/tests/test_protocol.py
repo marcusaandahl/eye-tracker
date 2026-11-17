@@ -1,8 +1,7 @@
 """Issue #3 seam 1: the recording protocol (DECISIONS 84-86)."""
 
 import pytest
-
-from et_real.protocol import solo_1m_protocol, tag_id
+from et_core.protocol import solo_1m_protocol, tag_id
 
 
 @pytest.mark.parametrize(

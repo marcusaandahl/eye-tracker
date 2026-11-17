@@ -9,10 +9,9 @@ measure it after printing; the real tag/square size is what you measure, not wha
 from pathlib import Path
 
 import cv2
-from PIL import Image, ImageDraw, ImageFont
-
-from et_real.protocol import Target
+from et_core.protocol import Target
 from et_real.tags import tag_image
+from PIL import Image, ImageDraw, ImageFont
 
 DPI = 300
 A4_MM = (210, 297)

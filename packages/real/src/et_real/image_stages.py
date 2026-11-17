@@ -17,9 +17,10 @@ import time
 from pathlib import Path
 
 import cv2
-
 from et_core.ellipse import Ellipse
-from et_real.session import load_session
+from et_core.session import load_session
+
+from et_real.session import frames
 from et_real.tags import detect_tags
 from et_real.undistort import Undistorter
 
@@ -44,7 +45,7 @@ def run_image_stages(folder: Path, undistort: bool = True) -> Path:
     with open(out / "ellipses.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["frame", "t", "found", "cx", "cy", "major", "minor", "angle", "confidence"])
-        for i, (frame, t) in enumerate(zip(s.frames("eye"), s.timestamps["eye"])):
+        for i, (frame, t) in enumerate(zip(frames(s, "eye"), s.timestamps["eye"])):
             img = eye_u.image(frame) if eye_u else frame
             r = detector(img)
             if r.pupil is None:
@@ -58,7 +59,7 @@ def run_image_stages(folder: Path, undistort: bool = True) -> Path:
     with open(out / "tags.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["frame", "t", "tag_id", "x0", "y0", "x1", "y1", "x2", "y2", "x3", "y3"])
-        for i, (frame, t) in enumerate(zip(s.frames("scene"), s.timestamps["scene"])):
+        for i, (frame, t) in enumerate(zip(frames(s, "scene"), s.timestamps["scene"])):
             img = scene_u.image(frame) if scene_u else frame
             for tag_id, corners in detect_tags(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)).items():
                 w.writerow([i, repr(float(t)), tag_id, *corners.ravel()])

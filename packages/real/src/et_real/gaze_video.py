@@ -17,10 +17,11 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from et_core.session import load_session
+from et_core.tag_geometry import tag_centre
 
 from et_real.export_session import OUT_FPS, label, open_writer, time_matched_frames
-from et_real.tags import tag_centre
-from et_real.session import load_session
+from et_real.session import frames
 from et_real.undistort import Undistorter
 
 GREEN, RED, YELLOW, ORANGE = (0, 220, 0), (0, 0, 255), (0, 255, 255), (0, 140, 255)
@@ -68,7 +69,7 @@ def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undis
         return tuple(np.round(px.ravel()).astype(int))
 
     out_t, eye_idx, scene_idx = time_matched_frames(s.timestamps["eye"], s.timestamps["scene"], OUT_FPS)
-    streams = {"eye": s.frames("eye"), "scene": s.frames("scene")}
+    streams = {"eye": frames(s, "eye"), "scene": frames(s, "scene")}
     pos, cur = {"eye": -1, "scene": -1}, {}
     path, writer = (out or run_dir / "gaze.mp4"), None
     for t, ie, isc in zip(out_t, eye_idx, scene_idx):

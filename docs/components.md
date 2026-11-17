@@ -92,13 +92,13 @@ Green = built (`packages/core`, `packages/real`); everything in the chain is bui
 - **In:** measured by hand each session: the scene camera's tilt axis from the eye camera's tilt axis (calipers, level rig frame) and both camera tilts (phone inclinometer, up = positive); plus each camera's tilt-axis-to-lens-tip offset, known from the mount design. Details in ADR 0002.
 - **Out:** the default `calibration/rig.json`, copied into each session. The eye-camera → scene-camera transform is built from it in #4.
 
-## Tag sizes (`et_real.tags.TagSizes`)
+## Tag sizes (`et_core.tag_geometry.TagSizes`)
 *Status: built. File: `calibration/tags.json`.*
 - **In:** each printed batch of tags: IDs, nominal size, size measured on the paper (1 m board: 80 mm printed as 76.8 mm).
 - **Out:** a tag's real size by ID, for tag pose (distance) in #4. Copied into each session.
 
 ## AprilTag detection (OpenCV ArUco, family tag36h11)
-*Status: built (issues #3, #4), `et_real.tags`, AprilTag corner refinement (findings F9).*
+*Status: built (issues #3, #4): detection in `et_real.tags` (AprilTag corner refinement, findings F9); centre and 3D position in `et_core.tag_geometry`.*
 - **In:** an undistorted scene-camera frame, the scene camera's `K`, and each tag's printed size.
 - **Out:** each visible tag's ID (which target) and its position in scene-camera mm (so its depth).
 
@@ -108,9 +108,14 @@ Green = built (`packages/core`, `packages/real`); everything in the chain is bui
 - **Out:** angles in degrees. `error_at_scene_camera` is the main metric, `error_at_eye` the secondary (ADR 0003).
 
 ## Processing (`uv run process-session`)
-*Status: built (issue #4), [ADR 0006](adr/0006-processing-pipeline.md).*
+*Status: built (issue #4), [ADR 0006](adr/0006-processing-pipeline.md). The gaze stage is `et_core.gaze`, shared with the simulator (DECISIONS 111).*
 - **In:** a session folder.
 - **Out:** `processed/<run>/`: `gaze.csv`, `results.csv`, `kappa.json`, `settings.json`, `gaze.mp4`; the image stages' `ellipses.csv` and `tags.csv`.
+
+## Simulator (`uv run simulate-session`, `et_sim.simulator`)
+*Status: v1 built (issue #9, DECISIONS 112): no eye images, no cornea, no error knobs yet (#10). Depends on `et_core` only.*
+- **In:** the rig and lens files (default: `calibration/`), the eyeball centre in eye-camera mm, a kappa, the recording order (full or solo 1 m).
+- **Out:** a session folder in `data/sim/` with no video: the session files, the image stages' `ellipses.csv` and `tags.csv` (exact), and `truth.csv` (true eyeball centre, optical axis, line of sight and target per eye frame, scene-camera mm). Processed by `process-session --no-refraction`.
 
 ## Synthetic eye (`et_core.synthetic`)
 *Status: built (issue #1); reused by the simulator (PRD 04).*

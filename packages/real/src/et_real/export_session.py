@@ -19,9 +19,11 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from et_core.session import load_session
+from et_core.tag_geometry import tag_centre
 
-from et_real.session import load_session
-from et_real.tags import detect_tags, tag_centre
+from et_real.session import frames
+from et_real.tags import detect_tags
 
 OUT_FPS = 30.0
 CODECS = ("avc1", "mp4v")  # H.264 if this OpenCV build can, else MPEG-4 part 2
@@ -53,7 +55,7 @@ def label(img: np.ndarray, text: str) -> None:
 
 
 def export_side_by_side(folder: Path) -> Path:
-    from et_real.process import GazeSettings
+    from et_core.gaze import GazeSettings
     default = GazeSettings()
     run_dir = Path(folder) / "processed" / default.run_name
     if (run_dir / "gaze.csv").exists():  # processed: the version with the gaze
@@ -62,7 +64,7 @@ def export_side_by_side(folder: Path) -> Path:
                                 default.undistort, default.min_confidence, out=Path(folder) / "side_by_side.mp4")
     s = load_session(folder)
     out_t, eye_idx, scene_idx = time_matched_frames(s.timestamps["eye"], s.timestamps["scene"], OUT_FPS)
-    streams = {"eye": s.frames("eye"), "scene": s.frames("scene")}
+    streams = {"eye": frames(s, "eye"), "scene": frames(s, "scene")}
     pos = {"eye": -1, "scene": -1}
     current: dict[str, np.ndarray] = {}
     path = Path(folder) / "side_by_side.mp4"

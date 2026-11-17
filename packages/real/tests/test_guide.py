@@ -1,9 +1,8 @@
 """Issue #3 seam 2: the step machine, driven by fake key presses and a fake clock."""
 
 import pytest
-
+from et_core.protocol import solo_1m_protocol
 from et_real.guide import Guide
-from et_real.protocol import solo_1m_protocol
 
 
 def run_through(guide, t=100.0, tag_seen=True):

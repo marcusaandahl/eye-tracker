@@ -2,9 +2,8 @@
 processed by the real pipeline after the image stages, gives ≈ 0° (DECISIONS 98, 104)."""
 
 import pytest
-
-from et_real.process import GazeSettings, process_gaze
-from et_real.synthetic_session import write_synthetic_session
+from et_core.gaze import GazeSettings, process_gaze
+from et_sim.simulator import simulate_session
 
 KAPPA = (5.0, 1.5)
 
@@ -12,7 +11,7 @@ KAPPA = (5.0, 1.5)
 @pytest.fixture(scope="module")
 def processed(tmp_path_factory):
     folder = tmp_path_factory.mktemp("sessions") / "2026-11-17_120000_SYN_solo1m"
-    write_synthetic_session(folder, kappa_deg=KAPPA)
+    simulate_session(folder, order="solo_1m", kappa_deg=KAPPA)
     settings = GazeSettings(refraction=False, lens_centre_correction=True, undistort=True)  # no cornea: off
     return process_gaze(folder, settings)
 
