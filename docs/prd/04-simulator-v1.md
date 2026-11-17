@@ -25,6 +25,15 @@ handles both. Real and simulated results can then go on the same figure.
 - **Eyeball centre in the wrong place** (millimetres, in a chosen direction). Predicted to shrink as targets get further away.
 - **Kappa wrong** (degrees). Predicted to stay the same at every distance.
 
+## Direction (17 Nov): an interactive explorer
+The researcher's vision, which changes how the knobs work:
+- Run a simulation and **show it visually in an HTML page**: the 3D view, the eye camera's view, and the error graphs.
+- **Knobs are sliders on that page.** Moving one changes the simulated gaze and the error graphs **in place**, straight away.
+- **Nothing is overwritten:** moving a knob never changes the session's data on disk.
+- Setting knobs before a simulation (from the command line) is still possible, through the same code.
+
+Agreed in grill round Q81–Q86 (DECISIONS 121–126, [ADR 0007](../adr/0007-interactive-explorer.md)): a local Dash app, `uv run explorer`.
+
 ## User stories
 1. As the researcher, I can describe a simulated session with the same rig measurements as a real one: b, eye-camera tilt, lens calibration, target layout and recording order.
 2. As the researcher, the simulator gives, for every frame, the pupil ellipse plus the true eyeball centre, gaze and target, in the same format as a processed real session.
@@ -32,9 +41,14 @@ handles both. Real and simulated results can then go on the same figure.
 4. As the researcher, I can switch on an eyeball-centre error or a kappa error, of a size I choose, and see its error-vs-distance curve.
 5. As the researcher, I can plot simulated and real error curves on the same axes.
 6. As the researcher, I can look at the simulated eye, cameras, targets and gaze rays in 3D, for checking and for report figures.
+7. As the researcher, I can open a simulated (or real) session in an interactive page that shows the 3D view, the eye camera's view, the error-vs-distance graph and the per-target errors together.
+8. As the researcher, I can move knob sliders on that page and see the gaze rays and every graph change straight away, without any data on disk being changed.
+9. As the researcher, I can save a snapshot of the current knob values and graphs for the report, each in its own new folder.
+10. As the researcher, I can run the same knob settings from the command line for batch runs.
 
 ## Implementation decisions
 - **Same rig, same recording:** the simulated targets, distances, grid angles, calibration target and order follow PRD 02 exactly. The simulator knows where the targets are, so it needs no AprilTags.
+- **Knobs are live sliders in the explorer** (DECISIONS 121–124). Knobs after pye3d (eyeball centre, kappa, rig measurements) update instantly; knobs before pye3d (ellipse noise, eye position) re-run pye3d.
 - **One knob at a time,** each with a size and, where it applies, a direction. More knobs come later in the same form: camera position wrong, lens distortion not corrected, ellipse noise, headset slip.
 - **Warm-up:** simulated sessions also start with a look-around, so pye3d gets the same chance to find the eyeball as in a real recording.
 
