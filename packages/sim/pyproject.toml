@@ -2,7 +2,7 @@
 name = "et-sim"
 version = "0.1.0"
 requires-python = ">=3.13,<3.14"
-dependencies = ["et-core", "numpy"]  # et_core only (DECISIONS 111)
+dependencies = ["et-core", "numpy", "opencv-python>=4.10,<5"]  # et_core only (DECISIONS 111)
 
 [tool.uv.sources]
 et-core = { workspace = true }

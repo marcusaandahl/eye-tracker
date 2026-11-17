@@ -115,7 +115,12 @@ Green = built (`packages/core`, `packages/real`); everything in the chain is bui
 ## Simulator (`uv run simulate-session`, `et_sim.simulator`)
 *Status: v1 built (issue #9, DECISIONS 112): no eye images, no cornea, no error knobs yet (#10). Depends on `et_core` only.*
 - **In:** the rig and lens files (default: `calibration/`), the eyeball centre in eye-camera mm, a kappa, the recording order (full or solo 1 m).
-- **Out:** a session folder in `data/sim/` with no video: the session files, the image stages' `ellipses.csv` and `tags.csv` (exact), and `truth.csv` (true eyeball centre, optical axis, line of sight and target per eye frame, scene-camera mm). Processed by `process-session --no-refraction`.
+- **Out:** a session folder in `data/sim/`, with no video unless `--video` (drawn eye and scene videos for watching, so `process-session` also makes a `gaze.mp4`; DECISIONS 118): the session files, the image stages' `ellipses.csv` and `tags.csv` (exact), and `truth.csv` (true eyeball centre, optical axis, line of sight and target per eye frame, scene-camera mm). Processed by `process-session --no-refraction`.
+
+## 3D view (`uv run view-3d`, `et_analysis.view_3d`)
+*Status: built (issue #11, DECISIONS 117). Also written by `null-test`.*
+- **In:** a processed session. Simulated: the true eye from `truth.csv`. Real (Q76): pye3d's median eyeball centre (`eyeball.csv`), the line of sight at the calibration target (`gaze.csv`) and the optical axis from it minus kappa (`kappa.json`). Plus rig, lenses, tag sizes.
+- **Out:** `figures/<session>/3d_view.html`: interactive (rotate, zoom, a slider through the targets); the toolbar's camera icon saves a report-quality PNG.
 
 ## Visual null test (`uv run null-test`, `et_analysis.null_test`)
 *Status: built (issue #8, DECISIONS 116). See [null-test.md](null-test.md).*

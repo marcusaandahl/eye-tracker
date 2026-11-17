@@ -109,5 +109,7 @@ It uses the rig and lens files in `calibration/`, prints PASS/FAIL (limits 0.1°
 3. `3_gaze_rays.png`: eye, both cameras, the targets and the gaze rays, from the side and from above (level rig frame).
 4. `4_gaze_vs_target.png`: each target and its gaze points in the scene camera's image: known depth on the target, "assume 1 m" off it by the parallax.
 
+It also writes `3d_view.html`, the interactive 3D view (#11): rotate and zoom in the browser, and save a PNG with the camera icon.
+
 Result on 17 Nov: 0.00° at every target and an eyeball centre within 7 × 10⁻⁶ mm once the model is ready ([findings F14](../research/findings.md)).
 

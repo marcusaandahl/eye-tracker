@@ -11,6 +11,7 @@ written for a perfect eye and perfect cameras, in processed/images_undistort-on/
 and next to the session files:
   truth.csv     per eye frame: the true eyeball centre, optical axis, line of sight
                 and the target being looked at, all in scene-camera mm
+With --video it also draws eye.mkv and scene.mkv, for watching only (DECISIONS 118).
 
 v1 has no cornea, so it is processed with refraction off (findings F2).
 """
@@ -33,6 +34,7 @@ from et_core.rig_geometry import RigGeometry
 from et_core.session import Segment, SessionFilesWriter
 from et_core.synthetic import SyntheticEye
 from et_core.tag_geometry import TagPrint, TagSizes
+from et_sim.drawing import VideoFile, eye_image, scene_image
 
 EYE_FPS, SCENE_FPS = 30.0, 20.0
 GAP_S = 1.0  # between steps: reading the next instruction (already looking at the next target)
@@ -68,7 +70,8 @@ def _steps(order: str) -> list[tuple[Target | None, bool, float]]:
 
 def simulate_session(folder: Path, order: str = "full", rig: Rig = RIG_V1, eye_lens: LensCalibration = EYE_LENS,
                      scene_lens: LensCalibration = SCENE_LENS, eye_centre_mm=EYE_IN_EYE_CAMERA_MM,
-                     kappa_deg=(5.0, 1.5), seed: int = 0) -> Path:
+                     kappa_deg=(5.0, 1.5), seed: int = 0, video: bool = False) -> Path:
+    """video: also write drawn eye.mkv and scene.mkv, for watching only (DECISIONS 118)."""
     folder = Path(folder)
     geo = RigGeometry.from_rig(rig)
     eye = SyntheticEye(centre_mm=tuple(eye_centre_mm))
@@ -117,6 +120,7 @@ def simulate_session(folder: Path, order: str = "full", rig: Rig = RIG_V1, eye_l
         ell.writerow(["frame", "t", "found", "cx", "cy", "major", "minor", "angle", "confidence"])
         truth.writerow(["frame", "t", "looking_at_tag", "eye_x", "eye_y", "eye_z", "optical_x", "optical_y",
                         "optical_z", "sight_x", "sight_y", "sight_z", "target_x", "target_y", "target_z"])
+        eye_video = VideoFile(folder / "eye.mkv", eye_lens.resolution) if video else None
         for i, ti in enumerate(eye_t):
             target = looking_at(ti)
             if target is None:  # warm-up: varied gaze around straight ahead
@@ -129,27 +133,39 @@ def simulate_session(folder: Path, order: str = "full", rig: Rig = RIG_V1, eye_l
             optical_cam = geo.eye_R.T @ optical_rig
             pupil = np.asarray(eye_centre_mm) + eye.pupil_distance_mm * optical_cam
             if optical_cam @ -pupil <= 0:  # pupil turned away from the eye camera
+                e = None
                 ell.writerow([i, repr(float(ti)), False, "", "", "", "", "", 0.0])
             else:
                 e = eye.ellipse(optical_cam, eye_lens)
                 ell.writerow([i, repr(float(ti)), True, *e.center, e.major, e.minor, e.angle, 1.0])
+            if eye_video:
+                eye_video.write(eye_image(eye_centre_mm, optical_cam, e, eye_lens))
             sight_s = geo.rig_dir_to_scene(sight_rig / np.linalg.norm(sight_rig))
             truth.writerow([i, repr(float(ti)), "" if target is None else target.tag_id, *eye_scene,
                             *geo.rig_dir_to_scene(optical_rig), *sight_s,
                             *(["", "", ""] if target_s is None else target_s)])
+        if eye_video:
+            eye_video.close()
 
     with open(image_dir / "tags.csv", "w", newline="") as f:
         out = csv.writer(f)
         out.writerow(["frame", "t", "tag_id", "x0", "y0", "x1", "y1", "x2", "y2", "x3", "y3"])
+        scene_video = VideoFile(folder / "scene.mkv", scene_lens.resolution) if video else None
         for i, ti in enumerate(scene_t):
             target = looking_at(ti)
             board = target.distance_m if target else 1.0  # the board in place
             h = TAG_MM_PER_M * board / 2
+            seen = {}
             for pos in range(9):
                 c = target_in_scene_frame(Target(board, pos))
                 corners = c + np.array([[-h, -h, 0], [h, -h, 0], [h, h, 0], [-h, h, 0]])
                 px = (scene_lens.K @ (corners / corners[:, 2:]).T).T[:, :2]
+                seen[Target(board, pos).tag_id] = px
                 out.writerow([i, repr(float(ti)), Target(board, pos).tag_id, *px.ravel()])
+            if scene_video:
+                scene_video.write(scene_image(seen, scene_lens))
+        if scene_video:
+            scene_video.close()
     return folder
 
 
@@ -162,13 +178,15 @@ def main() -> None:
                         help="eyeball centre in eye-camera mm (x right, y down, z out of the lens)")
     parser.add_argument("--kappa", type=float, nargs=2, default=(5.0, 1.5), help="horizontal, vertical (deg)")
     parser.add_argument("--out", type=Path, default=Path("data/sim"))
+    parser.add_argument("--video", action="store_true",
+                        help="also draw eye.mkv and scene.mkv (for watching; gives a gaze.mp4 when processed)")
     a = parser.parse_args()
     cal = a.calibration
     name = f"{datetime.now():%Y-%m-%d_%H%M%S}_SIM_{a.order.replace('_', '')}"
     folder = simulate_session(a.out / name, order=a.order, rig=Rig.load(cal / "rig.json"),
                               eye_lens=LensCalibration.load(cal / "eye_camera.json"),
                               scene_lens=LensCalibration.load(cal / "scene_camera.json"),
-                              eye_centre_mm=tuple(a.eye_mm), kappa_deg=tuple(a.kappa))
+                              eye_centre_mm=tuple(a.eye_mm), kappa_deg=tuple(a.kappa), video=a.video)
     print(f"wrote {folder}\nnext: uv run process-session {folder} --no-refraction")
 
 

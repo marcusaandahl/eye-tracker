@@ -12,6 +12,7 @@ just read:
   3_gaze_rays.png        eye, cameras, targets and gaze rays, side and top view
   4_gaze_vs_target.png   each target and its gaze points (known depth, assume 1 m)
                          in the scene camera's image
+and the interactive 3D view, 3d_view.html (et_analysis.view_3d, issue #11).
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from et_core.lens import LensCalibration  # noqa: E402
 from et_core.rig import Rig  # noqa: E402
 from et_core.rig_geometry import RigGeometry  # noqa: E402
 from et_core.session import Session, load_session  # noqa: E402
+from et_analysis.view_3d import build_3d_view, save_3d_view  # noqa: E402
 from et_sim import simulator  # noqa: E402
 
 STEP_FIGURES = ["1_eye_camera.png", "2_eyeball_fit.png", "3_gaze_rays.png", "4_gaze_vs_target.png"]
@@ -50,6 +52,7 @@ class NullTestResult:
     worst_error_known_depth_deg: float
     worst_error_at_eye_deg: float
     worst_eyeball_centre_mm: float
+    view_3d: Path | None = None
 
 
 def _rows(path: Path) -> list[dict]:
@@ -247,9 +250,10 @@ def run_null_test(sim_root: Path, figures_root: Path, order: str = "full", rig: 
     worst_mm = fig_eyeball_fit(s, _rows(run / "eyeball.csv"), truth, paths[1])
     fig_gaze_rays(s, gaze, truth, paths[2])
     fig_gaze_vs_target(s, gaze, paths[3])
+    view = save_3d_view(build_3d_view(folder, run), out)
     targets = [r for r in result.results if r["tag_id"] is not None]
     return NullTestResult(folder, paths, max(r["error_known_depth_deg"] for r in targets),
-                          max(r["error_at_eye_deg"] for r in targets), worst_mm)
+                          max(r["error_at_eye_deg"] for r in targets), worst_mm, view)
 
 
 def main() -> None:
@@ -266,7 +270,7 @@ def main() -> None:
     print(f"session {r.session}\nworst error: known depth {r.worst_error_known_depth_deg:.4f}°, "
           f"at the eye {r.worst_error_at_eye_deg:.4f}°, eyeball centre {r.worst_eyeball_centre_mm:.4f} mm"
           f"  -> {'PASS' if ok else 'FAIL'} (limits 0.1°, 0.5 mm)")
-    for p in r.figures:
+    for p in [*r.figures, r.view_3d]:
         print(f"  {p}")
 
 

@@ -61,8 +61,9 @@ def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undis
     ellipses = {k: v[0] for k, v in _rows_by(image_dir / "ellipses.csv", "frame").items()}
     tags = _rows_by(image_dir / "tags.csv", "frame")
     gaze = {k: v[0] for k, v in _rows_by(run_dir / "gaze.csv", "frame").items()}
-    eye_u, scene_u = (Undistorter(s.eye_lens), Undistorter(s.scene_lens)) if undistort else (None, None)
-    K, dist = s.scene_lens.K, (np.zeros(5) if undistort else s.scene_lens.distortion)
+    drawn = bool(s.info.get("simulated"))  # simulated videos are drawn already undistorted (DECISIONS 118)
+    eye_u, scene_u = (Undistorter(s.eye_lens), Undistorter(s.scene_lens)) if undistort and not drawn else (None, None)
+    K, dist = s.scene_lens.K, (np.zeros(5) if undistort or drawn else s.scene_lens.distortion)
 
     def to_px(p):
         px, _ = cv2.projectPoints(np.asarray(p, float).reshape(1, 3), np.zeros(3), np.zeros(3), K, dist)
