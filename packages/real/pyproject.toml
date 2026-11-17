@@ -14,6 +14,7 @@ build-backend = "hatchling.build"
 [project.scripts]
 calibrate-lens = "et_real.calibrate_lens:main"
 record-session = "et_real.record_session:main"
+edit-rig = "et_real.record_session:edit_rig_main"
 play-session = "et_real.record_session:play_main"
 export-session = "et_real.export_session:main"
 process-session = "et_real.process:main"

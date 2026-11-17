@@ -1,6 +1,7 @@
 """Guided recording of a session (issue #3): the solo 1 m trial.
 
     uv run record-session --subject S01 --eye right [--skip-rig]
+    uv run edit-rig                 (only update calibration/rig.json, no recording)
 
 Uses the calibration files: calibration/eye_camera.json, scene_camera.json (lens),
 rig.json (default rig, the template for each session) and tags.json (tag sizes
@@ -111,6 +112,35 @@ def _validated(path: Path) -> Rig:
     return rig
 
 
+def edit_rig_file(template: Path = RIG_TEMPLATE) -> Rig:
+    """Open the default rig file in a text editor (creating it with empty values if
+    missing), wait for Enter, and ask again until it is valid (DECISIONS 96, 115)."""
+    template = Path(template)
+    if not template.exists():
+        template.parent.mkdir(parents=True, exist_ok=True)
+        template.write_text(json.dumps({
+            "_conventions": CONVENTIONS, "scene_pivot_from_eye_pivot_mm": [None, None, None],
+            "eye_camera_tilt_deg": None, "scene_camera_tilt_deg": None,
+            "eye_pivot_to_lens_tip_mm": [None, None, None], "scene_pivot_to_lens_tip_mm": [None, None, None],
+            "notes": ""}, indent=2))
+    subprocess.run(["open", "-t", str(template)], check=False)  # open in the default text editor
+    shown = template.relative_to(REPO) if template.is_relative_to(REPO) else template
+    while True:
+        input(f"\nDefault rig file:\n  {shown}\nCheck or update it (re-measure if anything moved), "
+              "SAVE it, then press Enter here... ")
+        try:
+            return _validated(template)
+        except Exception as e:  # noqa: BLE001 - any problem: show it and ask again
+            print(f"  rig.json is not valid yet: {e}")
+
+
+def edit_rig_main() -> None:
+    """`uv run edit-rig`: update the default rig file without recording (#12)."""
+    argparse.ArgumentParser(description=edit_rig_main.__doc__).parse_args()
+    edit_rig_file()
+    print(f"saved {RIG_TEMPLATE}; record-session copies it into each session")
+
+
 def prepare_rig_file(folder: Path, template: Path = RIG_TEMPLATE, skip: bool = False) -> Rig:
     """The default rig file (calibration/rig.json) is the template for every session
     (DECISIONS 96). Normally it is opened in a text editor; when it's saved and Enter is
@@ -125,23 +155,7 @@ def prepare_rig_file(folder: Path, template: Path = RIG_TEMPLATE, skip: bool = F
         except ValueError as e:
             raise SystemExit(f"--skip-rig: {template} is not usable ({e}); run without --skip-rig.") from e
     else:
-        if not template.exists():
-            template.parent.mkdir(parents=True, exist_ok=True)
-            template.write_text(json.dumps({
-                "_conventions": CONVENTIONS, "scene_pivot_from_eye_pivot_mm": [None, None, None],
-                "eye_camera_tilt_deg": None, "scene_camera_tilt_deg": None,
-                "eye_pivot_to_lens_tip_mm": [None, None, None], "scene_pivot_to_lens_tip_mm": [None, None, None],
-                "notes": ""}, indent=2))
-        subprocess.run(["open", "-t", str(template)], check=False)  # open in the default text editor
-        shown = template.relative_to(REPO) if template.is_relative_to(REPO) else template
-        while True:
-            input(f"\nDefault rig file:\n  {shown}\nCheck or update it (re-measure if anything moved), "
-                  "SAVE it, then press Enter here to start... ")
-            try:
-                rig = _validated(template)
-                break
-            except Exception as e:  # noqa: BLE001 - any problem: show it and ask again
-                print(f"  rig.json is not valid yet: {e}")
+        rig = edit_rig_file(template)
     rig.save(folder / "rig.json")
     return rig
 

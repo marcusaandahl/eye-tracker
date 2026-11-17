@@ -50,3 +50,19 @@ def test_skip_rig_with_empty_values_in_the_default_stops_with_a_clear_message(tm
     (tmp_path / "session").mkdir()
     with pytest.raises(SystemExit, match="empty"):
         record_session.prepare_rig_file(tmp_path / "session", template=template, skip=True)
+
+
+def test_edit_rig_creates_a_missing_rig_file_and_asks_until_it_is_valid(tmp_path, monkeypatch):
+    """`uv run edit-rig` (#12, DECISIONS 115): the editing step on its own, no session."""
+    template = tmp_path / "calibration" / "rig.json"
+    opened, saves = [], iter([lambda: None, lambda: RIG.save(template)])  # 1st Enter: still empty; 2nd: filled in
+
+    monkeypatch.setattr(record_session.subprocess, "run", lambda cmd, **_: opened.append(cmd[-1]))
+    monkeypatch.setattr("builtins.input", lambda *_: next(saves)())
+
+    rig = record_session.edit_rig_file(template)
+
+    assert opened == [str(template)]  # opened once in the text editor
+    assert rig == RIG
+    assert Rig.load(template) == RIG
+    assert list(tmp_path.iterdir()) == [tmp_path / "calibration"]  # nothing written anywhere else

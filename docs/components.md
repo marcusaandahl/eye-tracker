@@ -88,7 +88,7 @@ Green = built (`packages/core`, `packages/real`); everything in the chain is bui
 - **Out:** two Fick angles (horizontal, vertical) per person, added to every later optical axis (DECISIONS 100); saved as `kappa.json`.
 
 ## Rig file (`et_core.rig.Rig`)
-*Status: built (issue #1). Easier entry: #12.*
+*Status: built (issue #1). Entered by editing `calibration/rig.json` in a text editor: `uv run edit-rig`, or the first step of `record-session` (#3, #12).*
 - **In:** measured by hand each session: the scene camera's tilt axis from the eye camera's tilt axis (calipers, level rig frame) and both camera tilts (phone inclinometer, up = positive); plus each camera's tilt-axis-to-lens-tip offset, known from the mount design. Details in ADR 0002.
 - **Out:** the default `calibration/rig.json`, copied into each session. The eye-camera → scene-camera transform is built from it in #4.
 
