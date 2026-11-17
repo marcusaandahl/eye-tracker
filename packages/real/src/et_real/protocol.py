@@ -12,7 +12,7 @@ from dataclasses import dataclass
 DISTANCES_M = (0.5, 1.0, 2.0, 3.0)
 CALIBRATION_DISTANCE_M = 1.0
 CALIBRATION_GRID_POS = 4  # centre of the 1 m board -> tag 13
-HOLD_S = 2.0
+HOLD_S = 5.0  # DECISIONS 110 (was 2 s)
 WARM_UP_S = 10.0
 POSITION_NAMES = [
     "top left", "top middle", "top right",

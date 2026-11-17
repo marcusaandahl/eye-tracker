@@ -12,3 +12,9 @@ uv run pytest -s       # -s prints the null-test bias
 - [docs/components.md](docs/components.md): what each component takes in and gives out
 - [docs/null-test.md](docs/null-test.md): the null test and its three cases, explained
 - [research/findings.md](research/findings.md): results for the reports
+
+```sh
+uv run calibrate-lens --name eye_camera --square-mm <measured>       # issue #2
+uv run record-session --subject S01 --eye right [--skip-rig]         # issue #3
+uv run process-session data/sessions/<session>                       # issue #4
+```

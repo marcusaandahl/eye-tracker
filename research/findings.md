@@ -19,7 +19,7 @@ A perfect synthetic eye: no noise, no cornea, pupil 10.39 mm from the eyeball ce
 | 0 | +15 | 0.00005 | 0.00017 |
 | +15 | +15 | 0.00000 | 0.00033 |
 
-**Worst: 0.0002° gaze, 0.0005 mm eyeball centre** (the maxima over the 9 targets, not one fixed value; it varies per target from 0.00000° to 0.00021°). It is also an upper bound on pye3d's own bias, because the synthetic ellipses are fitted in 32-bit floats (`cv2.fitEllipse`), which adds a little of their own. This is pye3d's own bias on perfect data (DECISIONS 38).
+**Worst: 0.0002° gaze, 0.0005 mm eyeball centre** (the maxima over the 9 targets, not one fixed value; it varies per target from 0.00000° to 0.00021°). It is also an upper bound on pye3d's own bias, because the synthetic ellipses are fitted in 32-bit floats (`cv2.fitEllipse`), which adds a little of their own. **Correction (2026-11-17):** pye3d's eyeball fit is only reproducible to ~0.006 mm: changing one input angle by 3 × 10⁻¹⁴ ° (an exact affine transform instead of a plain shift) moved the worst eyeball-centre error from 0.0005 to 0.0057 mm, with the gaze error unchanged (0.0002°). So the floor is ≈ 0.0002° and ≈ 0.006 mm; the 0.0005 mm was a lucky value inside the solver's own numerical noise. This is pye3d's own bias on perfect data (DECISIONS 38).
 
 ## F2 — Refraction on, given a cornea-free eye: 4–12° error
 *2026-11-13, issue #1. Same setup as F1 with `refraction=True`; pinned by `test_refraction_on_keeps_its_measured_bias_on_a_cornea_free_eye`.*
@@ -82,3 +82,50 @@ Why: a face-on board looks the same through a long lens from far away as through
 | Distortion (k1, k2, p1, p2, k3) | −0.433, 0.306, 0, 0, −0.189 | −0.459, 0.355, −0.001, −0.002, −0.233 |
 
 Both cameras run at 640×480; that is their full resolution (the script tries larger sizes first). Both lenses have strong barrel distortion (k1 ≈ −0.45), so undistortion is not optional. The eye camera's lens centre is 54.5 px off the middle pixel. pye3d assumes the middle, and in the null test 15 px cost ~1° (`docs/null-test.md`), so the lens-centre correction (DECISIONS 37) matters a lot for this camera. Its effect can be measured with the switch in #4. The scene camera's fx came out at 678 px from the unstable first run and 681 px from this one: close, from completely different views.
+
+## F8 — EllSeg's confidence would starve pye3d's eyeball model
+*2026-11-17, first solo session (`data/sessions/2026-11-13_141208_S01_solo1m`), every 2nd eye frame, raw (not yet undistorted) frames, EllSeg `all` weights.*
+
+EllSeg finds a pupil in 96 % of frames. Its `pupil_confidence` has median 0.90 (5th–95th percentile 0.56–0.99): 93 % of frames ≥ 0.7, 90 % ≥ 0.8, 51 % ≥ 0.9, **16 % ≥ 0.98**. By step, the share ≥ 0.98 is **0 % during the warm-up**, 89 % for the first calibration target (centre, looked at head-on), 43 % for the second time at the centre, and 0–9 % for the other targets.
+
+pye3d only builds its eyeball model from ellipses with confidence ≥ 0.98 (F4). Passed through unchanged, EllSeg's confidence would leave the warm-up with no eyeball model and fit it almost only from centre-target frames, the opposite of the varied gaze it needs. EllSeg's confidence is the network's average certainty over the pupil pixels, not a calibrated probability that the ellipse is right, so it can't be compared with the 2D-detector confidences pye3d's thresholds were tuned for. Lower confidence away from the centre is expected (a more oblique pupil, more eyelid).
+
+## F9 — OpenCV's default tag corners put a 1 m target 14 mm too far away
+*2026-11-17, issue #4, test `test_tag_position_from_a_drawn_and_detected_tag_is_within_1_percent_of_the_distance` (a 76.8 mm tag drawn at a known pose 1 m away, turned 20°, real scene-lens K).*
+
+A tag's distance comes from its apparent size, and at 1 m the tag is only ~52 px wide, so sub-pixel corner errors become millimetres. Error of the recovered tag centre by OpenCV's corner refinement setting: none (the default) **14.6 mm** (14.1 mm in depth), contour 14.3 mm, sub-pixel 5.2 mm, **AprilTag 2.3 mm**. The detector uses AprilTag refinement. This is part of the error of the "true answer" (target position), alongside the tag test against the tape measure (DECISIONS 39).
+
+## F10 — pye3d assumes square pixels; the eye lens's fx and fy differ by 0.26 %
+*2026-11-17, issue #4. Tests: `test_square_pixel_correction_handles_unequal_focal_lengths` (null test), `test_process.py` (end to end).*
+
+pye3d's camera has a single focal length. The eye camera's calibration has fx 773.8 px and fy 775.8 px (F7). Giving pye3d their average left the null test's eyeball centre **0.32 mm** off and the gaze up to **0.25°** off; in the end-to-end test the error showed up as a fitted kappa 0.09° too high (kappa absorbs it at the calibration target). `EyeModel` now maps each ellipse exactly into a square-pixel camera (stretch y about the lens centre by fx/fy, focal length fx), alongside the lens-centre shift (DECISIONS 106): errors back to the floor (< 0.01 mm, < 0.01°).
+
+## F11 — The processing pipeline is exact on perfect data, including kappa
+*2026-11-17, issue #4, `test_process.py` (acceptance test). Synthetic session in the recording format: rig v1, the real lens matrices (lens centre 55 px off, fx ≠ fy), eye frames at 30 fps, scene at 20 fps, a perfect eye with kappa (5°, 1.5°), the 1 m board at 23 cm spacing, refraction off (no cornea).*
+
+Kappa recovered as (5.000°, 1.5005°). All 10 targets (calibration + 9): error ≤ 0.0002° at known depth, at "assume 1 m" (the targets are at 1 m) and at the eye, 45 frames each after the 0.5 s settling. So everything after the image stages (pye3d wrapper, rig geometry, kappa, depths, errors, timing) adds no error of its own; real-data error comes from the images, the measurements and the eye.
+
+## F12 — First real run: the chain works; the big errors come from EllSeg picking the wrong dark blob
+*2026-11-17, issue #4, `uv run process-session data/sessions/2026-11-13_141208_S01_solo1m` (pye3d with refraction, lens-centre and square-pixel corrections, undistortion on). A pipeline test: the rig was measured after recording and the pivot-to-lens offsets stop at the lens holder (DECISIONS 97), so absolute numbers aren't trustworthy.*
+
+The whole chain runs (EllSeg on 3557 eye frames + tags on 2216 scene frames ~2 min; gaze stage + video ~30 s). Kappa: +0.42° horizontal, +4.85° vertical. Error at known depth, per target (median after 0.5 s): centre (calibration) 2.3°, centre again 2.8°, top row 12.8 / 20.1 / 12.7°, middle row 8.6 / – / 31.8°, bottom row 80.3 / 36.5 / 64.4°. Tags were seen in every scene frame of every target.
+
+Looking at `gaze.mp4`: at the centre target EllSeg's ellipse sits on the pupil (confidence 0.99) and the gaze dot lands inside the tag (1.2° in that frame). At bottom-left (tag 15) EllSeg fits its ellipse to a **dark patch of iris beside the pupil**, with confidence 0.90, so the 0.8 confidence gate (DECISIONS 99) does not catch it, and the gaze lands 81° away. The largest errors are therefore pupil-detection failures, not geometry. A second failure seen in the warm-up: EllSeg's "pupil" ellipse goes round the **whole iris** (confidence 0.95). Both are handled in [#14](https://github.com/marcusaandahl/eye-tracker/issues/14) (Q50). pye3d puts the eyeball 41 mm from the eye camera (std 4.3 mm in depth over the session), plausible for the ~5 cm rig.
+
+## F13 — Gaze moves a lot during a target, mostly because the pupil detection jumps
+*2026-11-17, the user watching `side_by_side.mp4` of the 13 Nov session: "EllSeg is doing terribly overall" and "the gaze point moves a lot when looking". Measured from `ellipses.csv` and `gaze.csv`, per target, after the 0.5 s settle (2 s hold, ~55 eye frames each).*
+
+| Tag | Pupil centre spread, x / y (px, std) | Gaze spread, horiz / vert (°, std) | First vs second half of the hold (°) |
+|---|---|---|---|
+| 13 (calibration) | 5.7 / 3.1 | 2.0 / 2.8 | 2.8 |
+| 9 | 8.2 / 2.0 | 7.1 / 5.5 | 3.8 |
+| 10 | 2.4 / 1.2 | 4.9 / 2.9 | 1.9 |
+| 11 | 2.2 / 1.6 | 3.2 / 2.0 | 5.0 |
+| 12 | 14.9 / 1.3 | 10.5 / 11.4 | 20.8 |
+| 13 | 1.0 / 0.5 | 0.5 / 1.5 | 0.7 |
+| 14 | 20.2 / 5.6 | 15.2 / 7.4 | 9.1 |
+| 15 | 17.1 / 0.9 | 24.7 / 7.0 | 35.7 |
+| 16 | 17.0 / 1.2 | 17.3 / 6.6 | 15.2 |
+| 17 | 4.7 / 1.6 | 3.9 / 2.5 | 2.1 |
+
+Where EllSeg holds the pupil (tag 13, second time), the gaze stays within ~1–1.5°. The big movements line up with the pupil centre jumping 15–20 px sideways (EllSeg switching between the pupil and a dark iris patch, F12). Some movement remains even with a steady pupil centre (tag 10: 2.4 px but 4.9°), so the ellipse's shape noise (flattened ellipses at tags 10–11) also moves the gaze. A longer hold gives more frames for the median but does not remove the cause.

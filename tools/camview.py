@@ -1,7 +1,3 @@
-# /// script
-# requires-python = ">=3.11"
-# dependencies = ["opencv-python>=4.10", "numpy>=1.26", "torch>=2.5"]
-# ///
 """Live camera viewer for checking a camera's specs.
 
 Run:  uv run tools/camview.py [--camera N] [--ellseg] [--weights all]
@@ -163,7 +159,7 @@ def main() -> None:
     use_ellseg, show_mask, use_tags = args.ellseg, False, False
 
     def load_detector():
-        from ellseg import EllSeg  # imported lazily: torch is slow to import
+        from et_real.ellseg import EllSeg  # imported lazily: torch is slow to import
 
         print(f"Loading EllSeg ({args.weights}) ...")
         det = EllSeg(args.weights)

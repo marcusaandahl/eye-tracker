@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 import pytest
 
-from et_real.tags import tag_image, visible_tags
+from et_real.tags import detect_tags, tag_image, visible_tags
 
 RESOLUTION = (640, 480)
 
@@ -93,3 +93,55 @@ def test_tag_sizes_file_gives_each_tags_measured_size_by_id(tmp_path):
     assert back.measured_mm(13) == 76.8
     with pytest.raises(KeyError, match="30"):
         back.measured_mm(30)  # not printed yet
+
+
+SCENE_LENS_PATH = __import__("pathlib").Path(__file__).resolve().parents[3] / "calibration" / "scene_camera.json"
+
+
+def known_tag_pose(size_mm=76.8):
+    """A tag 1 m away, 200 mm right and 100 mm up, turned 20° about the vertical."""
+    a = np.radians(20)
+    R = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
+    centre = np.array([200.0, -100.0, 1000.0])
+    h = size_mm / 2
+    # tag corners in OpenCV/ArUco order (top-left, top-right, bottom-right, bottom-left), tag plane x right, y down
+    corners_3d = np.array([[-h, -h, 0], [h, -h, 0], [h, h, 0], [-h, h, 0]]) @ R.T + centre
+    return R, centre, corners_3d
+
+
+def test_tag_position_from_its_corners_through_the_real_scene_lens_is_within_1mm():
+    from et_core.lens import LensCalibration
+    from et_real.tags import tag_position
+
+    lens = LensCalibration.load(SCENE_LENS_PATH)
+    _, centre, corners_3d = known_tag_pose()
+    px, _ = cv2.projectPoints(corners_3d, np.zeros(3), np.zeros(3), lens.K, lens.distortion)
+    found = tag_position(px.reshape(4, 2), lens.K, lens.distortion, size_mm=76.8)
+    assert np.linalg.norm(found - centre) < 1.0
+
+
+def draw_known_tag_scene(lens, tag_id=13, size_mm=76.8):
+    """An undistorted scene frame with the known tag drawn in it (drawn 4x larger, then shrunk)."""
+    R, centre, _ = known_tag_pose(size_mm)
+    side_px, ss = 400, 4
+    pad = side_px // 4
+    tag = cv2.copyMakeBorder(tag_image(tag_id, side_px), pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=255)
+    mm_per_px = size_mm / side_px
+    # tag-image pixel (u, v) -> tag-plane mm; pixel centres are integers, black edge at -0.5 .. side-0.5
+    off = (0.5 - pad) * mm_per_px - size_mm / 2
+    to_mm = np.array([[mm_per_px, 0, off], [0, mm_per_px, off], [0, 0, 1]])
+    H = lens.K @ np.column_stack([R[:, 0], R[:, 1], centre])  # tag plane -> undistorted image
+    big = np.array([[ss, 0, (ss - 1) / 2], [0, ss, (ss - 1) / 2], [0, 0, 1]])
+    w, h = lens.resolution
+    img = cv2.warpPerspective(tag, big @ H @ to_mm, (w * ss, h * ss), flags=cv2.INTER_LINEAR, borderValue=200)
+    return cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA), centre
+
+
+def test_tag_position_from_a_drawn_and_detected_tag_is_within_1_percent_of_the_distance():
+    from et_core.lens import LensCalibration
+    from et_real.tags import tag_position
+
+    lens = LensCalibration.load(SCENE_LENS_PATH)
+    img, centre = draw_known_tag_scene(lens)
+    found = tag_position(detect_tags(img)[13], lens.K, None, size_mm=76.8)
+    assert np.linalg.norm(found - centre) < 0.01 * centre[2]

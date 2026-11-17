@@ -68,7 +68,7 @@ That needs four things that don't exist yet:
   1. Warm-up: look around for a few seconds, so pye3d can find the eyeball.
   2. The calibration target: the centre of the 1 m board. It comes first so the person's kappa is known before anything else.
   3. The 1 m grid, then 0.5 m, then 2 m, then 3 m (the wall).
-- **Guided steps:** the script tells the subject which target to look at and the helper which board to put up. Each instruction is **spoken aloud** with the Mac's built-in voice (`say`), so the subject never has to look away from the targets, and also shown on screen for the helper. **Space** moves to the next step, **Enter** repeats the current instruction. For each target: look at it, press space, hold the gaze for about 2 seconds.
+- **Guided steps:** the script tells the subject which target to look at and the helper which board to put up. Each instruction is **spoken aloud** with the Mac's built-in voice (`say`), so the subject never has to look away from the targets, and also shown on screen for the helper. **Space** moves to the next step, **Enter** repeats the current instruction. For each target: look at it, press space, hold the gaze for 5 seconds (was 2 s; DECISIONS 110).
 - **Automatic check:** when space is pressed, the script checks that the scene camera sees the expected tag, and warns if not.
 - **Resolution:** record and show the live picture at full resolution (about 12.5 fps). Frames are only shrunk for EllSeg, during processing.
 - **Both cameras** are read by one program, and every frame is stamped with the computer's time when it arrived. That is accurate enough because we record steady fixations, not fast eye movements.

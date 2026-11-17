@@ -2,7 +2,7 @@
 name = "et-real"
 version = "0.1.0"
 requires-python = ">=3.13,<3.14"
-dependencies = ["et-core", "numpy", "opencv-python>=4.10,<5"]
+dependencies = ["et-core", "numpy", "opencv-python>=4.10,<5", "torch>=2.5"]  # torch: EllSeg
 
 [tool.uv.sources]
 et-core = { workspace = true }
@@ -16,3 +16,4 @@ calibrate-lens = "et_real.calibrate_lens:main"
 record-session = "et_real.record_session:main"
 play-session = "et_real.record_session:play_main"
 export-session = "et_real.export_session:main"
+process-session = "et_real.process:main"

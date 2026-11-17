@@ -15,12 +15,15 @@ Collected while writing PRDs 01–04 (Nov 2026). Read before working on `core` o
 - **Exactly symmetric ellipses can't be unprojected** (axes exactly along the image axes and centred on a centre line, or a circle at the image centre): see [findings F3](findings.md). `EyeModel` turns aligned ellipses by 1e-6°; a centred circle can't be fixed that way.
 - **Confidence thresholds** (0.98 eyeball model, 0.8 gaze, < 0.7 its own edge search on the image, which crashes without a frame): see [findings F4](findings.md).
 - **Refraction on, on a cornea-free eye:** 4–12° and the eyeball 9.3 mm deeper: see [findings F2](findings.md).
+- **Square pixels assumed** (one focal length): the eye lens has fx/fy = 773.8/775.8; `EyeModel` stretches y by fx/fy (findings F10).
+- **"INDEX OUT OF BOUNDS: n" printed by pye3d** (`observation.py`, `BinBufferedObservationStorage.add`): an ellipse whose centre lies outside the image grid is left out of the long-term eyeball fit. Harmless; seen with wrong detections near the image edge.
 - **Known floor:** pye3d may not reach exactly 0° on perfect ellipses. Any remaining bias is reported as the floor (DECISIONS 38). Measured with refraction off (issue #1): worst gaze 0.0002°, eyeball centre 0.0005 mm.
 
 ## EllSeg (pretrained, `all` weights)
-- The network is DenseElNet, with input **320×240** grayscale. Frames are letterboxed to that size and the ellipse is mapped back (`tools/ellseg/detector.py`; moves to `packages/real` in issue #4).
+- The network is DenseElNet, with input **320×240** grayscale. Frames are letterboxed to that size and the ellipse is mapped back (`packages/real/src/et_real/ellseg/detector.py`, moved there in issue #4).
 - Weights are downloaded once to `~/.cache/eye-tracker/ellseg/` from a pinned EllSeg commit, with a curl fallback for the SSL certificate error on python.org Python.
 - It predicts the **full** pupil ellipse, including the part under the eyelid. OpenEDS labels only the visible part (relevant for the later EllSeg error model).
+- **Can fit a dark iris patch instead of the pupil** with high confidence (0.90) at some gaze angles (findings F12): confidence alone does not catch it.
 - It only works close-up. With the rig v1 geometry (~5 cm, ~40° tilt) the pupil is stable.
 
 ## Camera

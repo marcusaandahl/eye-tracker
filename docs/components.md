@@ -26,10 +26,10 @@ flowchart LR
     classDef built fill:#d4edda,stroke:#2e7d32,color:#000
     classDef todo fill:#fff3cd,stroke:#b8860b,color:#000
     class conv,eye,rig,err,lenscal built
-    class undE,undS,ellseg,kappa,xform,tags todo
+    class undE,undS,ellseg,kappa,xform,tags built
 ```
 
-Green = built (`packages/core`, `packages/real`), yellow = still to build (issues #3–#4). EllSeg exists in `tools/ellseg` but moves to `packages/real` in #4.
+Green = built (`packages/core`, `packages/real`); everything in the chain is built as of issue #4.
 
 ## Cameras
 *Status: hardware, in use.*
@@ -49,15 +49,15 @@ Green = built (`packages/core`, `packages/real`), yellow = still to build (issue
 ## Recording (`uv run record-session`)
 *Status: built (issue #3), not yet run on the rig. Format: [ADR 0005](adr/0005-session-format.md).*
 - **In:** both cameras (0 = eye, 1 = scene); the calibration files in `calibration/`: both lens calibrations, the default rig `rig.json` (opened for checking before each session, `--skip-rig` to use it unedited) and `tags.json` (measured tag sizes); subject and eye; the targets with fixation dots (`tools/targets/targets_1m_ids9-17_80mm.pdf`).
-- **Out:** a session folder: lossless video + per-frame times for each camera, `segments.csv` (which target, from when to when), copies of the rig and lens files. Then a printed check, `side_by_side.mp4` (time-matched, expected target in yellow; `uv run export-session`) and playback (`uv run play-session <folder>`).
+- **Out:** a session folder: lossless video + per-frame times for each camera, `segments.csv` (which target, from when to when), copies of the rig and lens files. Then a printed check, `side_by_side.mp4` (time-matched, expected target in yellow; once processed, also the pupil ellipse and gaze points, decision 108; `uv run export-session`) and playback (`uv run play-session <folder>`).
 
 ## Undistortion (OpenCV)
-*Status: issue #4.*
+*Status: built (issue #4), `et_real.undistort`; switchable (`--no-undistort`).*
 - **In:** a frame, plus that camera's `K` and `distortion`.
 - **Out:** the frame with straight lines made straight again. Done **always**, before EllSeg and tag detection, because pye3d has no distortion model.
 
 ## EllSeg (pupil detector)
-*Status: `tools/ellseg/detector.py`; moves to `packages/real` in issue #4.*
+*Status: `et_real.ellseg` (moved from `tools/ellseg` in issue #4), run by `et_real.image_stages`. Can fit a dark iris patch instead of the pupil with high confidence (findings F12).*
 - **In:** one eye image, grayscale or colour, any size. Internally it is letterboxed to **320×240** (the network's fixed input) and the result is mapped back.
 - **Out:**
   - `pupil`: the pupil ellipse in the original image's pixels, in OpenCV format `((cx, cy), (w, h), angle)`. It is the **full** ellipse, including the part under the eyelid;
@@ -83,9 +83,9 @@ Green = built (`packages/core`, `packages/real`), yellow = still to build (issue
 - **Fixed inside pye3d:** the pupil centre sits **10.39 mm** from the eyeball centre.
 
 ## Kappa (optical axis → visual axis)
-*Status: issue #4.*
-- **In:** the optical axis while the person looks at the calibration target (centre of the 1 m board), and that target's true position.
-- **Out:** one fixed rotation per person, applied to every later gaze direction.
+*Status: built (issue #4), `et_core.kappa`.*
+- **In:** the optical axes (rig frame) while the person looks at the calibration target (centre of the 1 m board) and the eye → target directions.
+- **Out:** two Fick angles (horizontal, vertical) per person, added to every later optical axis (DECISIONS 100); saved as `kappa.json`.
 
 ## Rig file (`et_core.rig.Rig`)
 *Status: built (issue #1). Easier entry: #12.*
@@ -98,14 +98,19 @@ Green = built (`packages/core`, `packages/real`), yellow = still to build (issue
 - **Out:** a tag's real size by ID, for tag pose (distance) in #4. Copied into each session.
 
 ## AprilTag detection (OpenCV ArUco, family tag36h11)
-*Status: decoding tried in `tools/camview.py`; pose in issue #4.*
+*Status: built (issues #3, #4), `et_real.tags`, AprilTag corner refinement (findings F9).*
 - **In:** an undistorted scene-camera frame, the scene camera's `K`, and each tag's printed size.
 - **Out:** each visible tag's ID (which target) and its position in scene-camera mm (so its depth).
 
 ## Error (`et_core.error`)
-*Status: functions built (issue #1); per-target summary in #4.*
+*Status: built (issues #1, #4): `et_core.error`, per-target median after 0.5 s.*
 - **In:** the eye position and gaze direction, the target position and a depth (assume 1 m or known depth), all in scene-camera mm.
 - **Out:** angles in degrees. `error_at_scene_camera` is the main metric, `error_at_eye` the secondary (ADR 0003).
+
+## Processing (`uv run process-session`)
+*Status: built (issue #4), [ADR 0006](adr/0006-processing-pipeline.md).*
+- **In:** a session folder.
+- **Out:** `processed/<run>/`: `gaze.csv`, `results.csv`, `kappa.json`, `settings.json`, `gaze.mp4`; the image stages' `ellipses.csv` and `tags.csv`.
 
 ## Synthetic eye (`et_core.synthetic`)
 *Status: built (issue #1); reused by the simulator (PRD 04).*

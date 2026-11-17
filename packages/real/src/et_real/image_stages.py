@@ -1,0 +1,70 @@
+"""The image stages of processing (DECISIONS 98, 105): the only stages that read video.
+
+    eye:   undistort -> EllSeg -> processed/images_undistort-<on|off>/ellipses.csv
+    scene: undistort -> tag detection -> processed/images_undistort-<on|off>/tags.csv
+
+Slow (EllSeg on every eye frame), so it runs once per session and setting; the gaze
+stage (et_real.process) reads these files. Ellipses are in our format (centre, full
+major/minor axes, major-axis angle; et_core.ellipse) in the pixels of the image EllSeg
+saw: undistorted if undistortion is on.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import time
+from pathlib import Path
+
+import cv2
+
+from et_core.ellipse import Ellipse
+from et_real.session import load_session
+from et_real.tags import detect_tags
+from et_real.undistort import Undistorter
+
+ELLSEG_WEIGHTS = "all"
+
+
+def image_run_dir(folder: Path, undistort: bool) -> Path:
+    return Path(folder) / "processed" / f"images_undistort-{'on' if undistort else 'off'}"
+
+
+def run_image_stages(folder: Path, undistort: bool = True) -> Path:
+    from et_real.ellseg import EllSeg  # torch is slow to import
+
+    s = load_session(folder)
+    out = image_run_dir(folder, undistort)
+    out.mkdir(parents=True, exist_ok=True)
+    eye_u, scene_u = (Undistorter(s.eye_lens), Undistorter(s.scene_lens)) if undistort else (None, None)
+    started = time.perf_counter()
+
+    detector = EllSeg(ELLSEG_WEIGHTS)
+    n_eye = len(s.timestamps["eye"])
+    with open(out / "ellipses.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["frame", "t", "found", "cx", "cy", "major", "minor", "angle", "confidence"])
+        for i, (frame, t) in enumerate(zip(s.frames("eye"), s.timestamps["eye"])):
+            img = eye_u.image(frame) if eye_u else frame
+            r = detector(img)
+            if r.pupil is None:
+                w.writerow([i, repr(float(t)), False, "", "", "", "", "", 0.0])
+            else:
+                e = Ellipse.from_opencv(r.pupil)
+                w.writerow([i, repr(float(t)), True, *e.center, e.major, e.minor, e.angle, r.pupil_confidence])
+            if i % 500 == 0:
+                print(f"  eye: EllSeg {i}/{n_eye} frames")
+
+    with open(out / "tags.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["frame", "t", "tag_id", "x0", "y0", "x1", "y1", "x2", "y2", "x3", "y3"])
+        for i, (frame, t) in enumerate(zip(s.frames("scene"), s.timestamps["scene"])):
+            img = scene_u.image(frame) if scene_u else frame
+            for tag_id, corners in detect_tags(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)).items():
+                w.writerow([i, repr(float(t)), tag_id, *corners.ravel()])
+
+    (out / "info.json").write_text(json.dumps({
+        "undistort": undistort, "ellseg_weights": ELLSEG_WEIGHTS, "ellseg_device": str(detector.device),
+        "eye_frames": n_eye, "scene_frames": len(s.timestamps["scene"]),
+        "seconds": round(time.perf_counter() - started, 1)}, indent=2))
+    return out

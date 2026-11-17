@@ -74,3 +74,14 @@ def test_lens_centre_correction_handles_an_off_centre_lens():
     gaze_off, centre_off = run_null_test(off_centre, refraction=False, lens_centre_correction=False)
     print(f"\nlens centre 15 px off, correction off: worst gaze {gaze_off:.3f}°, eyeball centre {centre_off:.3f} mm")
     assert gaze_off > 10 * GAZE_LIMIT_DEG or centre_off > 10 * CENTRE_LIMIT_MM
+
+
+def test_square_pixel_correction_handles_unequal_focal_lengths():
+    """pye3d has one focal length; the eye lens has fx 773.8, fy 775.8 px (findings F7, F10)."""
+    lens_ = LensCalibration((640, 480), np.array([[773.8, 0, 320.0], [0, 775.8, 240.0], [0, 0, 1]]), np.zeros(5), 0.0)
+    gaze, centre = run_null_test(lens_, refraction=False)
+    assert gaze < 0.01 and centre < 0.01
+
+    gaze_off, centre_off = run_null_test(lens_, refraction=False, square_pixel_correction=False)
+    print(f"\\nfx/fy 773.8/775.8, square-pixel correction off: worst gaze {gaze_off:.3f}°, eyeball centre {centre_off:.3f} mm")
+    assert centre_off > 0.1

@@ -17,7 +17,11 @@ import cv2
 import numpy as np
 
 DICTIONARY = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11)
-_DETECTOR = cv2.aruco.ArucoDetector(DICTIONARY, cv2.aruco.DetectorParameters())
+_PARAMS = cv2.aruco.DetectorParameters()
+# OpenCV's default does no sub-pixel corner refinement: on a ~52 px tag at 1 m that put the
+# tag 14 mm too far away; AprilTag refinement: 2.3 mm (findings F9).
+_PARAMS.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_APRILTAG
+_DETECTOR = cv2.aruco.ArucoDetector(DICTIONARY, _PARAMS)
 CELLS = 8  # black edge to black edge
 DOT_OUTER_CELLS = 0.4  # white ring
 DOT_INNER_CELLS = 0.2  # black core
@@ -92,3 +96,16 @@ class TagSizes:
     def load(cls, path: Path) -> TagSizes:
         d = json.loads(Path(path).read_text())
         return cls([TagPrint(**p) for p in d["prints"]])
+
+
+def tag_position(corners: np.ndarray, K: np.ndarray, distortion: np.ndarray | None, size_mm: float) -> np.ndarray:
+    """The tag's centre (its fixation dot) in camera mm, from its 4 corners in OpenCV
+    order. `size_mm` must be the MEASURED size (tags.json): distance scales with it.
+    Pass the lens distortion for raw-image corners, None for undistorted-image corners."""
+    h = size_mm / 2
+    tag_plane = np.array([[-h, -h, 0], [h, -h, 0], [h, h, 0], [-h, h, 0]], np.float64)  # x right, y down
+    ok, _, tvec = cv2.solvePnP(tag_plane, np.asarray(corners, np.float64).reshape(4, 1, 2), K, distortion,
+                               flags=cv2.SOLVEPNP_IPPE)
+    if not ok:
+        raise ValueError("tag pose could not be solved")
+    return tvec.ravel()

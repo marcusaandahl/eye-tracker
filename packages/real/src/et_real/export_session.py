@@ -6,7 +6,9 @@ Writes side_by_side.mp4 into the session folder: eye | scene, time-matched on th
 shared clock (each output frame shows each camera's latest frame at that moment),
 with the time and the step being recorded. While a target is recorded, its tag
 is outlined in yellow with its dot marked (the expected gaze point, DECISIONS 61).
-The measured gaze points (green = known depth, red = assume 1 m) are added in #4.
+Once the session is processed (uv run process-session), the default run's gaze is
+drawn too: the pupil ellipse on the eye, and the measured gaze points on the scene
+(green = known depth, red = assume 1 m); see et_real.gaze_video.
 MP4 is lossy and for watching only: the .mkv files stay the originals.
 """
 
@@ -51,6 +53,13 @@ def label(img: np.ndarray, text: str) -> None:
 
 
 def export_side_by_side(folder: Path) -> Path:
+    from et_real.process import GazeSettings
+    default = GazeSettings()
+    run_dir = Path(folder) / "processed" / default.run_name
+    if (run_dir / "gaze.csv").exists():  # processed: the version with the gaze
+        from et_real.gaze_video import write_gaze_video
+        return write_gaze_video(Path(folder), run_dir, Path(folder) / "processed" / default.image_run,
+                                default.undistort, default.min_confidence, out=Path(folder) / "side_by_side.mp4")
     s = load_session(folder)
     out_t, eye_idx, scene_idx = time_matched_frames(s.timestamps["eye"], s.timestamps["scene"], OUT_FPS)
     streams = {"eye": s.frames("eye"), "scene": s.frames("scene")}

@@ -29,3 +29,15 @@ def error_at_scene_camera(eye, gaze_dir, target, depth: float) -> float:
 def error_at_eye(eye, gaze_dir, target) -> float:
     """Secondary metric: angle at the eye between the gaze and eye -> target."""
     return angle_between(gaze_dir, np.asarray(target, float) - np.asarray(eye, float))
+
+
+def per_window_median(times, values, windows: dict, settle_s: float = 0.5) -> dict:
+    """For each window (key -> (start, end), seconds): the median of the values from
+    start + settle_s up to end (the eye is still settling at first), and how many
+    frames that used. NaN with 0 frames if none: reported, not hidden."""
+    t, v = np.asarray(times, float), np.asarray(values, float)
+    out = {}
+    for key, (start, end) in windows.items():
+        m = (t >= start + settle_s) & (t < end) & ~np.isnan(v)
+        out[key] = (float(np.median(v[m])) if m.any() else float("nan"), int(m.sum()))
+    return out
