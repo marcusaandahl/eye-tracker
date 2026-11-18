@@ -1,10 +1,11 @@
 """The interactive explorer (issue #15, ADR 0007, DECISIONS 121–131).
 
-    uv run explorer data/sim/<session>
-    uv run explorer data/sessions/<session> --overlay data/sim/<session>
+    uv run explorer                         the newest session; pick others in the page
+    uv run explorer data/sessions/<session> open this one first
 
-A local Dash app in the browser: knob sliders on the left; the 3D view, the eye
-camera's view, error vs distance and per-target errors. Moving a knob re-runs
+A local Dash app in the browser: a session picker (one main session, any others to
+compare) and knob sliders on the left; the 3D view, the eye camera's view, error vs
+distance and per-target errors. Moving a knob re-runs
 everything after pye3d in memory (et_core.gaze.evaluate); nothing in the session
 folder is written. "Save snapshot" writes the knob values and the graphs to a new
 figures/<session>/explorer/<date_time>/.
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import csv
 import json
+import threading
 from dataclasses import asdict
 from datetime import datetime
 from functools import cache
@@ -26,14 +28,15 @@ import kaleido
 import numpy as np
 import plotly.graph_objects as go
 import plotly.io as pio
-from et_core.gaze import Evaluation, EyeTrack, Knobs, evaluate, track_eye
+from et_core.gaze import Evaluation, EyeTrack, GazeSettings, Knobs, evaluate, track_eye
 from et_core.rig_geometry import RigGeometry
 from plotly.subplots import make_subplots
 
-from et_analysis.view_3d import BOARD_COLOURS, eye_pose, figure_3d
+from et_analysis.view_3d import BOARD_COLOURS, eye_pose, figure_3d, gaze_rays
 
 FIGURES = ["view_3d", "error_vs_distance", "per_target", "eye_camera"]
 REFERENCE_DEG = 0.5  # the ±0.5° band (PRD 04)
+COMPARE_COLOURS = ["#7f7f7f", "#e377c2", "#17becf", "#bcbd22", "#8c564b", "#9467bd"]  # one per compared session
 PNG_SIZE = {"width": 1200, "height": 800, "scale": 2}
 pio.defaults.mathjax = False  # None would fetch MathJax from a CDN, which fails without network
 
@@ -46,6 +49,18 @@ def _truth(folder: Path) -> list[dict] | None:
         return None
     with open(path, newline="") as f:
         return list(csv.DictReader(f))
+
+
+SESSION_ROOTS = ("sessions", "sim")  # under the data folder: real, simulated
+
+
+def list_sessions(data: Path = Path("data")) -> list[Path]:
+    """Every real and simulated session whose image stage has run, newest first
+    (folder names start with the date and time; DECISIONS 134)."""
+    image_run = GazeSettings().image_run
+    found = [p for root in SESSION_ROOTS if (Path(data) / root).is_dir() for p in (Path(data) / root).iterdir()
+             if (p / "processed" / image_run / "ellipses.csv").is_file()]
+    return sorted(found, key=lambda p: p.name, reverse=True)
 
 
 def _target_rows(ev: Evaluation) -> list[dict]:
@@ -79,15 +94,15 @@ def _curve(ev: Evaluation, key: str, name: str, dash=None, colour="#1f77b4") -> 
                                "thickness": 1, "width": 4})
 
 
-def figure_error_vs_distance(ev: Evaluation, overlay: Evaluation | None = None) -> go.Figure:
+def figure_error_vs_distance(ev: Evaluation, compare: list[tuple[str, Evaluation]] = ()) -> go.Figure:
     """Two panels with their own scales: the 'assume 1 m' error (several degrees) would
     otherwise flatten the known-depth curve."""
     fig = make_subplots(1, 2, subplot_titles=[f"{name}" for _, name in PANELS], horizontal_spacing=0.08)
     for col, (key, name) in enumerate(PANELS, start=1):
         fig.add_trace(_curve(ev, key, name, None if col == 1 else "dash"), 1, col)
-        if overlay is not None:  # a simulated session's curves on top (DECISIONS 125)
-            fig.add_trace(_curve(overlay, key, f"simulated {name}", "dot" if col == 1 else "dashdot", "#7f7f7f"),
-                          1, col)
+        for i, (other, other_ev) in enumerate(compare):  # compared sessions (DECISIONS 133)
+            fig.add_trace(_curve(other_ev, key, f"{other}: {name}", None if col == 1 else "dash",
+                                 COMPARE_COLOURS[i % len(COMPARE_COLOURS)]), 1, col)
         fig.add_hrect(y0=0, y1=REFERENCE_DEG, fillcolor="#2ca02c", opacity=0.12, line_width=0, row=1, col=col)
         fig.update_xaxes(title_text="target distance (m)", row=1, col=col)
         fig.update_yaxes(rangemode="tozero", row=1, col=col)
@@ -106,7 +121,7 @@ def figure_per_target(ev: Evaluation) -> go.Figure:
                                    ("error_assume_1m_deg", "assume 1 m", 0.45)):
             fig.add_trace(go.Bar(x=[f"{r['grid_pos']}" for r in rows], y=[r[key] for r in rows],
                                  name=f"{d:g} m {name}", marker_color=BOARD_COLOURS.get(d, "grey"),
-                                 opacity=opacity, showlegend=False,
+                                 opacity=opacity,
                                  hovertemplate=f"{name}<br>grid %{{x}}: %{{y:.2f}}°<extra></extra>"), 1, i)
         fig.update_xaxes(title_text="grid position", row=1, col=i)
     fig.update_yaxes(title_text="error (°): known depth, assume 1 m (pale)", row=1, col=1)
@@ -155,16 +170,21 @@ def figure_eye_camera(track: EyeTrack, ev: Evaluation, knobs: Knobs) -> go.Figur
     return fig
 
 
-def explorer_figures(track: EyeTrack, knobs: Knobs = Knobs(), overlay: EyeTrack | None = None) -> dict[str, go.Figure]:
-    """Every explorer figure for these knobs, in memory (DECISIONS 129). `overlay`: a
-    simulated session, evaluated with the same knobs, drawn on the error graph."""
+def explorer_figures(track: EyeTrack, knobs: Knobs = Knobs(), compare: list[EyeTrack] = ()) -> dict[str, go.Figure]:
+    """Every explorer figure for these knobs, in memory (DECISIONS 129). `compare`: other
+    sessions (real or simulated), evaluated with the same knobs; their curves and rays are
+    added, named '<session>: ...' (DECISIONS 133)."""
     ev = evaluate(track, knobs)
     s = track.session
     eye, optical, sight = eye_pose(s, ev.gaze_rows, ev.eyeball_rows, ev.kappa.as_dict(), _truth(s.folder))
+    others = [(t.session.folder.name, t, evaluate(t, knobs)) for t in compare]
+    view = figure_3d(s, ev.gaze_rows, eye, optical, sight).update_layout(
+        title="3D view: eye, cameras, targets and gaze rays (level rig frame, mm)")
+    for i, (name, t, other_ev) in enumerate(others):
+        view.add_traces(gaze_rays(t.session, other_ev.gaze_rows, f"{name}: ", COMPARE_COLOURS[i % len(COMPARE_COLOURS)]))
     return {
-        "view_3d": figure_3d(s, ev.gaze_rows, eye, optical, sight).update_layout(
-            title="3D view: eye, cameras, targets and gaze rays (level rig frame, mm)"),
-        "error_vs_distance": figure_error_vs_distance(ev, None if overlay is None else evaluate(overlay, knobs)),
+        "view_3d": view,
+        "error_vs_distance": figure_error_vs_distance(ev, [(name, e) for name, _, e in others]),
         "per_target": figure_per_target(ev),
         "eye_camera": figure_eye_camera(track, ev, knobs),
     }
@@ -230,73 +250,87 @@ def knobs_from(values: dict, after_kappa: bool) -> Knobs:
                  scene_camera_tilt_error_deg=v["scenetilt"])
 
 
-def create_app(track: EyeTrack, overlay: EyeTrack | None = None, figures_root: Path = Path("figures")):
-    from dash import Dash, Input, Output, State, dcc, html
+PANEL_TITLES = {"view_3d": "3D view", "eye_camera": "Eye camera", "error_vs_distance": "Error vs distance",
+                "per_target": "Per-target errors"}
 
-    session = track.session.folder.name
-    app = Dash(__name__, title=f"Explorer: {session}")
-    figs = explorer_figures(track, Knobs(), overlay)
+HELP = {
+    "sessions": "Session: the one whose eye, rays and per-target errors are shown, real (data/sessions) or "
+                "simulated (data/sim). Compare with: other sessions drawn on top in their own colour, their error "
+                "curves and gaze rays. A session is run through pye3d the first time it is picked (a few seconds); "
+                "after that, switching is instant. The knobs act on every session shown.",
+    "eyeball": "Moves pye3d's eyeball centre by this much (mm; right, down, forward in the level rig frame). "
+               "By default the kappa fit at the 1 m centre target sees the moved eye, as in a real recording, so "
+               "the error is hidden near 1 m and grows towards 0.5 m and 3 m. Tick 'after the kappa fit' for the "
+               "raw error, which shrinks with distance as offset / distance.",
+    "kappa": "Adds an error to the fitted kappa, the angle between the eye's optical axis and its line of sight. "
+             "Fick angles: a vertical error moves the gaze by that angle everywhere; a horizontal one turns it "
+             "about the vertical axis, so it moves the gaze by the angle times cos(elevation).",
+    "rig": "Pretends the rig was measured wrongly: processing uses a scene camera moved by this much (mm) and "
+           "tilted by this much (deg) from the measured rig. The kappa fit at 1 m hides most of it at 1 m; it "
+           "shows at 0.5, 2 and 3 m.",
+    "view_3d": "The rig, eye and targets in 3D (mm; x right, y forward, z up). Grey sphere: eyeball. Black: pupil "
+               "and optical axis. Red: line of sight at the calibration target. Pyramids: what each camera sees. "
+               "Squares: the targets at their measured size, coloured by board (0.5, 1, 2, 3 m). Lines: the median "
+               "gaze ray to each target, ending at the target's known depth. Simulated sessions show the true eye; "
+               "real ones the eye pye3d measured. The slider under it highlights one target's ray. Drag to rotate.",
+    "eye_camera": "The eye camera's image (undistorted pixels, 0,0 top left). Dots: the pupil centre on every "
+                  "frame used, coloured by board. Black ellipse: the pupil at the calibration target. Red x: the "
+                  "eyeball centre in use, pye3d's plus the eyeball knob.",
+    "error_vs_distance": "Angular error at the scene camera for each board. Dot: the median of the board's "
+                         "targets; bar: lowest to highest target. Left: the gaze point found at the target's known "
+                         "depth (the eye model's own error). Right: the gaze point assumed at 1 m, as a tracker "
+                         "without depth does (adds parallax away from 1 m). Green: within 0.5 deg. Compared "
+                         "sessions are in their own colours.",
+    "per_target": "Each target's error: the median over its 5 s hold, after the first 0.5 s. One plot per "
+                  "board; grid positions 0-8 run row by row from the subject's top left (4 = centre). Dark: "
+                  "known depth; pale: assume 1 m.",
+}
 
-    def slider(knob_id):
-        label, lo, hi, step = KNOB_SLIDERS[knob_id]
-        return html.Div([html.Label(label, style={"fontSize": "13px"}),
-                         dcc.Slider(id=knob_id, min=lo, max=hi, step=step, value=0.0, marks={lo: f"{lo:g}", 0: "0",
-                                    hi: f"{hi:g}"}, tooltip={"placement": "bottom", "always_visible": False})],
-                        style={"marginBottom": "10px"})
+PAGE = """<!DOCTYPE html>
+<html><head>{%metas%}<title>{%title%}</title>{%favicon%}{%css%}<style>/*CSS*/</style></head>
+<body>{%app_entry%}<footer>{%config%}{%scripts%}{%renderer%}</footer></body></html>"""
 
-    def graph(name, height):
-        return dcc.Graph(id=name, figure=figs[name], style={"height": height},
-                         config={"toImageButtonOptions": {"format": "png", "filename": name, "scale": 3}})
+CSS = """
+body { margin: 0; font-family: sans-serif; background: #f4f4f4; }
+.page { display: flex; align-items: flex-start; }
+.controls { width: 320px; flex: none; padding: 10px; box-sizing: border-box; position: sticky; top: 0;
+            background: #fff; border-right: 1px solid #ddd; min-height: 100vh; }
+.main { flex: 1; min-width: 0; }
+.panels { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; }
+.panel { flex: 1 1 480px; min-width: 0; background: #fff; border: 1px solid #ddd; border-radius: 6px;
+         padding: 4px 8px; box-sizing: border-box; }
+.panel.wide, .panel:not([open]) { flex-basis: 100%; }
+summary { cursor: pointer; font-weight: bold; font-size: 14px; padding: 4px 0; }
+.group { border-bottom: 1px solid #eee; padding: 4px 0 8px; }
+.group summary { font-size: 13px; }
+.legend-switch { font-size: 12px; color: #555; }
+.help { display: inline-block; width: 16px; height: 16px; border-radius: 50%; background: #888; color: #fff;
+        font-size: 11px; line-height: 16px; text-align: center; cursor: help; position: relative;
+        margin-left: 6px; font-weight: bold; }
+.help:hover::after { content: attr(data-help); position: absolute; top: 22px; left: -8px; width: 300px;
+        background: #222; color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 12px;
+        font-weight: normal; line-height: 1.4; z-index: 1000; text-align: left; white-space: normal; }
+.help.right:hover::after { left: auto; right: -8px; }
+"""
 
-    knob_panel = html.Div([
-        html.H3(session, style={"fontSize": "15px", "wordBreak": "break-all"}),
-        html.P("Knobs act after pye3d, in memory; the session folder is only read.", style={"fontSize": "12px"}),
-        *[slider(k) for k in KNOB_SLIDERS],
-        dcc.Checklist(id="eyeball_after_kappa", options=[{"label": " eyeball offset after the kappa fit (raw error)",
-                                                          "value": "after"}], value=[],
-                      style={"fontSize": "13px", "marginBottom": "12px"}),
-        html.Button("Reset knobs", id="reset", style={"marginRight": "8px"}),
-        html.Button("Save snapshot", id="snapshot"),
-        html.Div(id="status", style={"fontSize": "12px", "marginTop": "8px", "wordBreak": "break-all"}),
-    ], style={"width": "300px", "flex": "none", "padding": "12px", "overflowY": "auto", "height": "100vh",
-              "boxSizing": "border-box", "borderRight": "1px solid #ddd"})
-    main = html.Div([
-        html.Div([html.Div(graph("view_3d", "560px"), style={"flex": "3", "minWidth": 0}),
-                  html.Div(graph("eye_camera", "560px"), style={"flex": "2", "minWidth": 0})],
-                 style={"display": "flex"}),
-        graph("error_vs_distance", "420px"),
-        graph("per_target", "380px"),
-    ], style={"flex": "1", "overflowY": "auto", "height": "100vh", "minWidth": 0})
-    app.layout = html.Div([knob_panel, main], style={"display": "flex", "fontFamily": "sans-serif"})
 
-    knob_inputs = [Input(k, "value") for k in KNOB_SLIDERS] + [Input("eyeball_after_kappa", "value")]
+class Tracks:
+    """pye3d's output per session, run the first time a session is picked and kept
+    in memory (DECISIONS 134). Thread-safe: the page may ask twice at once."""
 
-    @app.callback([Output(name, "figure") for name in FIGURES], knob_inputs)
-    def update(*values):
-        knobs = knobs_from(dict(zip(KNOB_SLIDERS, values[:-1])), "after" in (values[-1] or []))
-        out = explorer_figures(track, knobs, overlay)
-        for f in out.values():
-            f.update_layout(uirevision="keep")  # keep the user's zoom and 3D camera
-        return [out[name] for name in FIGURES]
+    def __init__(self):
+        self._tracks: dict[Path, EyeTrack] = {}
+        self._lock = threading.Lock()
 
-    @app.callback([Output(k, "value") for k in KNOB_SLIDERS] + [Output("eyeball_after_kappa", "value")],
-                  Input("reset", "n_clicks"), prevent_initial_call=True)
-    def reset(_):
-        return [0.0] * len(KNOB_SLIDERS) + [[]]
-
-    @app.callback(Output("status", "children"), Input("snapshot", "n_clicks"),
-                  [State(k, "value") for k in KNOB_SLIDERS] + [State("eyeball_after_kappa", "value")],
-                  prevent_initial_call=True)
-    def snapshot(_, *values):
-        knobs = knobs_from(dict(zip(KNOB_SLIDERS, values[:-1])), "after" in (values[-1] or []))
-        out = save_snapshot(figures_root, session, knobs, explorer_figures(track, knobs, overlay))
-        return f"Saved {out}"
-
-    return app
+    def get(self, folder: Path) -> EyeTrack:
+        folder = Path(folder).resolve()
+        with self._lock:
+            if folder not in self._tracks:
+                self._tracks[folder] = _track(folder)
+            return self._tracks[folder]
 
 
 def _track(folder: Path) -> EyeTrack:
-    from et_core.gaze import GazeSettings
     from et_core.session import load_session
 
     simulated = bool(load_session(folder).info.get("simulated"))
@@ -306,19 +340,124 @@ def _track(folder: Path) -> EyeTrack:
     return track_eye(folder, settings)
 
 
+def _label(folder: Path) -> str:
+    return f"{folder.name} ({'simulated' if folder.parent.name == 'sim' else 'real'})"
+
+
+def create_app(sessions: list[Path], first: Path, tracks: Tracks | None = None,
+               figures_root: Path = Path("figures")):
+    from dash import Dash, Input, Output, State, dcc, html
+
+    tracks = tracks or Tracks()
+    app = Dash(__name__, title="Explorer")
+    options = [{"label": _label(p), "value": str(p)} for p in sessions]
+    figs = explorer_figures(tracks.get(first), Knobs())
+
+    app.index_string = PAGE.replace("/*CSS*/", CSS)
+    small = {"fontSize": "13px"}
+
+    def help_icon(key, right=False):
+        return html.Span("?", id=f"{key}_help", className="help right" if right else "help",
+                         **{"data-help": HELP[key]})
+
+    def slider(knob_id):
+        label, lo, hi, step = KNOB_SLIDERS[knob_id]
+        return html.Div([html.Label(label, style=small),
+                         dcc.Slider(id=knob_id, min=lo, max=hi, step=step, value=0.0, marks={lo: f"{lo:g}", 0: "0",
+                                    hi: f"{hi:g}"}, tooltip={"placement": "bottom", "always_visible": False})],
+                        style={"marginBottom": "6px"})
+
+    def group(key, title, children):
+        return html.Details([html.Summary([title, help_icon(key)]), *children], open=True, className="group")
+
+    controls = html.Div([
+        group("sessions", "Sessions", [
+            html.Label("Session", style=small),
+            dcc.Dropdown(id="main_session", options=options, value=str(first), clearable=False,
+                         style={**small, "marginBottom": "6px"}),
+            html.Label("Compare with", style=small),
+            dcc.Dropdown(id="compare_sessions", options=options, value=[], multi=True,
+                         placeholder="any real or simulated sessions", style=small),
+        ]),
+        group("eyeball", "Knob: eyeball centre", [
+            *[slider(k) for k in ("eyeball_x", "eyeball_y", "eyeball_z")],
+            dcc.Checklist(id="eyeball_after_kappa", options=[{"label": " after the kappa fit (raw error)",
+                                                              "value": "after"}], value=[], style=small),
+        ]),
+        group("kappa", "Knob: kappa", [slider(k) for k in ("kappa_h", "kappa_v")]),
+        group("rig", "Knob: rig measurements", [slider(k) for k in ("scenecam_x", "scenecam_y", "scenecam_z",
+                                                                    "scenetilt")]),
+        html.Div([html.Button("Reset knobs", id="reset", style={"marginRight": "8px"}),
+                  html.Button("Save snapshot", id="snapshot")], style={"marginTop": "10px"}),
+        html.Div(id="status", style={"fontSize": "12px", "marginTop": "8px", "wordBreak": "break-all"}),
+    ], className="controls")
+
+    def panel(name, height, wide=False, right=False):
+        return html.Details([
+            html.Summary([PANEL_TITLES[name], help_icon(name, right)]),
+            dcc.Checklist(id=f"{name}_legend", options=[{"label": " legend", "value": "show"}], value=["show"],
+                          className="legend-switch"),
+            dcc.Graph(id=name, figure=figs[name], style={"height": height}, responsive=True,
+                      config={"toImageButtonOptions": {"format": "png", "filename": name, "scale": 3}}),
+        ], id=f"{name}_panel", open=True, className="panel wide" if wide else "panel")
+
+    graphs = dcc.Loading(html.Div([
+        panel("view_3d", "560px"), panel("eye_camera", "560px", right=True),
+        panel("error_vs_distance", "440px", wide=True), panel("per_target", "400px", wide=True),
+    ], className="panels"), delay_show=300, overlay_style={"visibility": "visible", "opacity": 0.6})
+    app.layout = html.Div([controls, html.Div(graphs, className="main")], className="page")
+
+    def figures_for(main_session, compare, values):
+        knobs = knobs_from(dict(zip(KNOB_SLIDERS, values[:-1])), "after" in (values[-1] or []))
+        others = [tracks.get(Path(c)) for c in (compare or []) if c != main_session]
+        return knobs, explorer_figures(tracks.get(Path(main_session)), knobs, others)
+
+    knob_ids = [(k, "value") for k in KNOB_SLIDERS] + [("eyeball_after_kappa", "value")]
+
+    @app.callback([Output(name, "figure") for name in FIGURES],
+                  [Input("main_session", "value"), Input("compare_sessions", "value")]
+                  + [Input(i, p) for i, p in knob_ids] + [Input(f"{n}_legend", "value") for n in FIGURES])
+    def update(main_session, compare, *values):
+        knob_values, legends = values[:len(knob_ids)], values[len(knob_ids):]
+        _, out = figures_for(main_session, compare, knob_values)
+        for name, shown in zip(FIGURES, legends):
+            # the panel heading is the title; uirevision keeps the user's zoom and 3D camera
+            out[name].update_layout(title=None, showlegend="show" in (shown or []), uirevision="keep",
+                                    margin={"t": 30})
+        return [out[name] for name in FIGURES]
+
+    @app.callback([Output(i, p) for i, p in knob_ids], Input("reset", "n_clicks"), prevent_initial_call=True)
+    def reset(_):
+        return [0.0] * len(KNOB_SLIDERS) + [[]]
+
+    @app.callback(Output("status", "children"), Input("snapshot", "n_clicks"),
+                  [State("main_session", "value"), State("compare_sessions", "value")]
+                  + [State(i, p) for i, p in knob_ids], prevent_initial_call=True)
+    def snapshot(_, main_session, compare, *values):
+        knobs, out = figures_for(main_session, compare, values)
+        return f"Saved {save_snapshot(figures_root, Path(main_session).name, knobs, out)}"
+
+    return app
+
+
 def main() -> None:
     import argparse
-    import threading
     import webbrowser
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("folder", type=Path, help="a session (simulated or real) with its image stage done")
-    parser.add_argument("--overlay", type=Path, help="a simulated session whose curves are drawn on top")
+    parser.add_argument("folder", type=Path, nargs="?", help="the session to open first (default: the newest)")
+    parser.add_argument("--data", type=Path, default=Path("data"), help="where sessions/ and sim/ are")
     parser.add_argument("--port", type=int, default=8050)
     parser.add_argument("--no-browser", action="store_true", help="don't open the browser")
     a = parser.parse_args()
-    print("Running pye3d once (a few seconds)...", flush=True)
-    app = create_app(_track(a.folder), _track(a.overlay) if a.overlay else None)
+    sessions = list_sessions(a.data)
+    if a.folder is not None and a.folder.resolve() not in [p.resolve() for p in sessions]:
+        sessions.insert(0, a.folder)
+    if not sessions:
+        raise SystemExit(f"No sessions with image-stage output in {a.data}/sessions or {a.data}/sim.")
+    first = a.folder or sessions[0]
+    print(f"Running pye3d on {first.name} (a few seconds)...", flush=True)
+    app = create_app(sessions, first)
     url = f"http://127.0.0.1:{a.port}/"
     if not a.no_browser:
         threading.Timer(1.0, webbrowser.open, [url]).start()

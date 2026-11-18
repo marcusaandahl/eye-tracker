@@ -123,9 +123,9 @@ Green = built (`packages/core`, `packages/real`); everything in the chain is bui
 - **Out:** `figures/<session>/3d_view.html`: interactive (rotate, zoom, a slider through the targets); the toolbar's camera icon saves a report-quality PNG.
 
 ## Explorer (`uv run explorer`, `et_analysis.explorer`)
-*Status: built (issue #15, ADR 0007, DECISIONS 121–131).*
-- **In:** a session (simulated or real) whose image stage has run; optionally `--overlay` a simulated session. pye3d runs once at start (`track_eye`).
-- **Out:** a local page (Dash, http://127.0.0.1:8050): knob sliders; the 3D view, the eye camera's pupil centres and eyeball centre, error vs distance (known depth; assume 1 m) and per-target errors. Each knob move re-runs `evaluate` in memory (about 0.5 s simulated, 0.7 s real) and writes nothing. "Save snapshot" writes `knobs.json` and four PNGs to a new `figures/<session>/explorer/<date_time>/`.
+*Status: built (issues #15–16, ADR 0007, DECISIONS 121–134).*
+- **In:** every session in `data/sessions/` and `data/sim/` whose image stage has run; the page opens the newest (or the folder given). One main session plus any others to compare; pye3d runs once per session, the first time it is picked (`Tracks`).
+- **Out:** a local page (Dash, http://127.0.0.1:8050): a session picker and knob sliders; the 3D view (compared sessions' rays in their own colour), the eye camera's pupil centres and eyeball centre, error vs distance (known depth; assume 1 m; compared sessions' curves) and per-target errors. Each knob move re-runs `evaluate` in memory (about 0.5 s simulated, 0.7 s real) and writes nothing. "Save snapshot" writes `knobs.json` and four PNGs to a new `figures/<session>/explorer/<date_time>/`.
 
 ## Visual null test (`uv run null-test`, `et_analysis.null_test`)
 *Status: built (issue #8, DECISIONS 116). See [null-test.md](null-test.md).*

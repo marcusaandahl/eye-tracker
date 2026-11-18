@@ -45,6 +45,7 @@ Agreed in grill round Q81–Q86 (DECISIONS 121–126, [ADR 0007](../adr/0007-int
 8. As the researcher, I can move knob sliders on that page and see the gaze rays and every graph change straight away, without any data on disk being changed.
 9. As the researcher, I can save a snapshot of the current knob values and graphs for the report, each in its own new folder.
 10. As the researcher, I can run the same knob settings from the command line for batch runs.
+11. As the researcher, I can choose in the page which real and simulated sessions to show, and compare several at once, without restarting it (DECISIONS 133).
 
 ## Implementation decisions
 - **Same rig, same recording:** the simulated targets, distances, grid angles, calibration target and order follow PRD 02 exactly. The simulator knows where the targets are, so it needs no AprilTags.
@@ -61,6 +62,7 @@ Agreed in grill round Q81–Q86 (DECISIONS 121–126, [ADR 0007](../adr/0007-int
 - The EllSeg error model.
 - Other depth methods.
 - Checking that errors add up when several knobs are on at once.
+- Running new simulations from the explorer page, and knobs before pye3d (DECISIONS 136): new simulations come from `uv run simulate-session`.
 
 ## Open questions
 - None yet. Revisit once PRD 03 has produced the first real curves.

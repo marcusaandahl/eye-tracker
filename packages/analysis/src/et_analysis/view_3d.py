@@ -119,6 +119,26 @@ def build_3d_view(session_folder: Path, run_dir: Path) -> go.Figure:
     return figure_3d(s, gaze, eye, optical, sight)
 
 
+def gaze_rays(s: Session, gaze: list[dict], prefix: str, colour: str) -> list[go.Scatter3d]:
+    """Another session's median gaze ray per target, named '<prefix>gaze N', one colour,
+    and one legend entry '<prefix>gaze rays' that shows or hides them all (compared
+    sessions in the explorer, DECISIONS 133)."""
+    geo = RigGeometry.from_rig(s.rig)
+    by_tag: dict[int, list[dict]] = {}
+    for r in gaze:
+        by_tag.setdefault(int(r["tag_id"]), []).append(r)
+    out = [go.Scatter3d(x=[None], y=[None], z=[None], mode="lines", name=f"{prefix}gaze rays",
+                        line={"color": colour, "width": 2}, legendgroup=prefix, hoverinfo="skip")]
+    for tag in sorted(by_tag):
+        rows = by_tag[tag]
+        start = geo.scene_origin + geo.scene_R @ np.median([_vec(r, "eye") for r in rows], axis=0)
+        hit = geo.scene_origin + geo.scene_R @ np.median([_vec(r, "known") for r in rows], axis=0)
+        line = _line([start, hit], f"{prefix}gaze {tag}", colour, 2, legend=False)
+        line.update(legendgroup=prefix)
+        out.append(line)
+    return out
+
+
 def figure_3d(s: Session, gaze: list[dict], eye, optical, sight) -> go.Figure:
     """The 3D view from gaze rows in memory (also used by the explorer, DECISIONS 129)."""
     geo = RigGeometry.from_rig(s.rig)

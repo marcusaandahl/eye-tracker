@@ -46,16 +46,19 @@ def test_a_knob_moves_the_rays_and_the_curves_and_the_folder_is_unchanged(sim):
     assert {p: p.stat().st_mtime_ns for p in folder.rglob("*")} == before
 
 
-def test_a_real_session_opens_without_truth_and_takes_a_simulated_overlay(sim, tmp_path):
-    """DECISIONS 125: real sessions open with the same knobs; simulated curves overlay them.
-    'Real' here is a simulated session with truth.csv removed, so the answer is known."""
+def test_a_real_session_opens_without_truth_and_compares_with_any_other_session(sim, tmp_path):
+    """DECISIONS 125, 133: real sessions open with the same knobs; any session can be
+    compared, adding its named curves and rays. 'Real' here is a simulated session with
+    truth.csv removed, so the answer is known."""
     _, sim_track = sim
     real_folder = simulate_session(tmp_path / "2026-11-18_120000_S99_solo1m", order="solo_1m")
     (real_folder / "truth.csv").unlink()
     real = track_eye(real_folder, SETTINGS)
     knobs = Knobs(kappa_error_deg=(0.0, 0.5))
+    other = sim_track.session.folder.name
 
-    figs = explorer_figures(real, knobs, overlay=sim_track)
+    alone = explorer_figures(real, knobs)
+    figs = explorer_figures(real, knobs, compare=[sim_track])
 
     assert {t.name for t in figs["view_3d"].data if t.name.startswith("gaze ")} == {f"gaze {i}" for i in range(9, 18)}
     eye = trace(figs["view_3d"], "eyeball")
@@ -64,11 +67,15 @@ def test_a_real_session_opens_without_truth_and_takes_a_simulated_overlay(sim, t
         assert abs(np.mean(getattr(eye, axis)) - np.mean(getattr(true_eye, axis))) < 0.01
     err = figs["error_vs_distance"]
     assert list(trace(err, "known depth").x) == [1.0]  # solo 1 m: one board
-    overlay = trace(err, "simulated known depth")
-    assert list(overlay.x) == [0.5, 1.0, 2.0, 3.0] and overlay.line.dash == "dot"
+    compared = trace(err, f"{other}: known depth")
+    assert list(compared.x) == [0.5, 1.0, 2.0, 3.0]
     own = curve(explorer_figures(sim_track, knobs)["error_vs_distance"], "known depth")
-    assert np.allclose(np.array(overlay.y, float), own)  # the overlay has the same knobs
-    assert trace(err, "simulated assume 1 m").line.dash == "dashdot"
+    assert np.allclose(np.array(compared.y, float), own)  # the compared session has the same knobs
+    assert trace(err, f"{other}: assume 1 m")
+    assert {t.name for t in figs["view_3d"].data if t.name.startswith(f"{other}: gaze ")} == {
+        f"{other}: gaze {i}" for i in range(36)} | {f"{other}: gaze rays"}  # one legend entry for them all
+    assert not [t for t in alone["error_vs_distance"].data if t.name.startswith(other)]
+    assert not [t for t in alone["view_3d"].data if t.name.startswith(other)]
 
 
 def test_each_snapshot_is_a_new_folder_with_the_knobs_and_a_png_per_graph(sim, tmp_path):
@@ -110,8 +117,9 @@ def test_one_knob_update_on_a_full_session_takes_under_a_second_and_a_half(sim):
     assert max(times) < 1.5
 
 
-def test_uv_run_explorer_serves_a_page_with_every_knob_slider(sim):
-    """DECISIONS 131: the command starts, and the page has every knob and the snapshot button."""
+def test_uv_run_explorer_with_no_folder_serves_the_newest_session_the_picker_and_every_knob(tmp_path):
+    """DECISIONS 131, 133: the command starts on the newest session, and the page has the
+    session picker, every knob and the snapshot button; no session folder is written."""
     import json
     import socket
     import subprocess
@@ -120,11 +128,14 @@ def test_uv_run_explorer_serves_a_page_with_every_knob_slider(sim):
 
     from et_analysis.explorer import KNOB_SLIDERS
 
-    folder, _ = sim
+    data = tmp_path / "data"
+    simulate_session(data / "sim" / "2026-11-17_090000_SIM_solo1m", order="solo_1m")
+    newest = simulate_session(data / "sim" / "2026-11-18_090000_SIM_solo1m", order="solo_1m")
+    before = {p: p.stat().st_mtime_ns for p in data.rglob("*")}
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    proc = subprocess.Popen(["uv", "run", "explorer", str(folder), "--port", str(port), "--no-browser"],
+    proc = subprocess.Popen(["uv", "run", "explorer", "--data", str(data), "--port", str(port), "--no-browser"],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     try:
         layout = None
@@ -136,12 +147,15 @@ def test_uv_run_explorer_serves_a_page_with_every_knob_slider(sim):
                 assert proc.poll() is None, proc.stdout.read().decode()[-2000:]
                 time.sleep(0.5)
         assert layout is not None
-        ids = set()
+        ids, values, helps = set(), {}, {}
 
         def walk(node):
             if isinstance(node, dict):
                 if isinstance(node.get("id"), str):
                     ids.add(node["id"])
+                    values[node["id"]] = node.get("value")
+                    if node.get("data-help"):
+                        helps[node["id"]] = node["data-help"]
                 for v in node.values():
                     walk(v)
             elif isinstance(node, list):
@@ -151,7 +165,50 @@ def test_uv_run_explorer_serves_a_page_with_every_knob_slider(sim):
         walk(json.loads(layout))
         assert set(KNOB_SLIDERS) == {"eyeball_x", "eyeball_y", "eyeball_z", "kappa_h", "kappa_v",
                                      "scenecam_x", "scenecam_y", "scenecam_z", "scenetilt"}
-        assert set(KNOB_SLIDERS) | {"eyeball_after_kappa", "snapshot"} | set(FIGURES) <= ids
+        assert set(KNOB_SLIDERS) | {"eyeball_after_kappa", "snapshot", "main_session", "compare_sessions"} \
+            | set(FIGURES) <= ids
+        assert values["main_session"] == str(newest)
+        # DECISIONS 137: every graph is a panel that closes, with a legend switch and a "?"
+        for name in FIGURES:
+            assert {f"{name}_panel", f"{name}_legend"} <= ids, name
+            assert len(helps.get(f"{name}_help", "")) > 80, name
+        for group in ("sessions", "eyeball", "kappa", "rig"):
+            assert len(helps.get(f"{group}_help", "")) > 80, group
+        assert {p: p.stat().st_mtime_ns for p in data.rglob("*")} == before
     finally:
         proc.terminate()
         proc.wait(timeout=10)
+
+
+# ---- #16: pick and compare sessions in the page (DECISIONS 133–134) ----
+
+def test_the_session_list_holds_real_and_simulated_sessions_with_image_output_newest_first(tmp_path):
+    import shutil
+
+    from et_analysis.explorer import list_sessions
+
+    data = tmp_path / "data"
+    old_sim = simulate_session(data / "sim" / "2026-11-17_120000_SIM_solo1m", order="solo_1m")
+    new_sim = simulate_session(data / "sim" / "2026-11-18_090000_SIM_solo1m", order="solo_1m")
+    real = data / "sessions" / "2026-11-13_141208_S01_solo1m"
+    shutil.copytree(old_sim, real)
+    (real / "truth.csv").unlink()
+    not_processed = data / "sessions" / "2026-11-19_100000_S02_full"
+    not_processed.mkdir(parents=True)
+    (data / "sim" / "notes.txt").write_text("not a session")
+
+    assert list_sessions(data) == [new_sim, old_sim, real]
+
+
+def test_picking_a_session_again_does_not_run_pye3d_again(tmp_path):
+    import time
+
+    from et_analysis.explorer import Tracks
+
+    folder = simulate_session(tmp_path / "data" / "sim" / "2026-11-18_090000_SIM_solo1m", order="solo_1m")
+    tracks = Tracks()
+    first = tracks.get(folder)
+    t = time.perf_counter()
+    again = tracks.get(folder)
+    assert again is first and time.perf_counter() - t < 0.01
+    assert first.settings.refraction is False  # simulated: no cornea (the default run, as view-3d)

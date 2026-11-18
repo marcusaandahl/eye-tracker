@@ -23,6 +23,5 @@ uv run process-session data/sim/<session> --no-refraction [--knob kappa=0.5,0]  
 uv run null-test                                                     # issue #8: figures/<session>/
 uv run view-3d data/sim/<session>                                    # issue #11: figures/<session>/3d_view.html
 uv run view-3d data/sessions/<session>                               # real session: the eye as pye3d measured it
-uv run explorer data/sim/<session>                                   # issue #15: live knobs in the browser
-uv run explorer data/sessions/<session> --overlay data/sim/<session> # real session, simulated curves on top
+uv run explorer [data/sessions/<session>]                            # issues #15-16: live knobs; pick and compare sessions in the page
 ```
