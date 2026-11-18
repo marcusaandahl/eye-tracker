@@ -13,7 +13,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from et_core.gaze import GazeSettings, process_gaze
+from et_core.gaze import KNOB_HELP, GazeSettings, parse_knobs, process_gaze
 
 
 def main() -> None:
@@ -31,10 +31,17 @@ def main() -> None:
     parser.add_argument("--min-confidence", type=float, default=0.8, help="drop EllSeg frames below this")
     parser.add_argument("--redo-images", action="store_true", help="re-run EllSeg and tag detection")
     parser.add_argument("--no-video", action="store_true", help="skip gaze.mp4")
+    parser.add_argument("--knob", action="append", default=[], metavar="NAME=VALUES", help=KNOB_HELP)
+    parser.add_argument("--knob-after-kappa", action="store_true",
+                        help="apply the eyeball knob after the kappa fit (the raw error) instead of before it")
     a = parser.parse_args()
+    try:
+        knobs = parse_knobs(a.knob, a.knob_after_kappa)
+    except ValueError as e:
+        parser.error(str(e))
     settings = GazeSettings(refraction=not a.no_refraction, lens_centre_correction=not a.no_lens_centre,
                             square_pixel_correction=not a.no_square_pixels, undistort=not a.no_undistort,
-                            min_confidence=a.min_confidence)
+                            min_confidence=a.min_confidence, knobs=knobs)
     images = image_run_dir(a.folder, settings.undistort)
     if a.redo_images or not (images / "ellipses.csv").exists():
         print(f"Image stages (undistort {'on' if settings.undistort else 'off'}): EllSeg + tags ...")

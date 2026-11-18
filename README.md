@@ -19,7 +19,7 @@ uv run edit-rig                                                      # issue #12
 uv run record-session --subject S01 --eye right [--skip-rig]         # issue #3
 uv run process-session data/sessions/<session>                       # issue #4
 uv run simulate-session [--order solo_1m] [--video]                  # issue #9 (#11: --video), then:
-uv run process-session data/sim/<session> --no-refraction
+uv run process-session data/sim/<session> --no-refraction [--knob kappa=0.5,0]   # issue #10 knobs
 uv run null-test                                                     # issue #8: figures/<session>/
 uv run view-3d data/sim/<session>                                    # issue #11: figures/<session>/3d_view.html
 uv run view-3d data/sessions/<session>                               # real session: the eye as pye3d measured it

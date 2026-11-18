@@ -136,3 +136,20 @@ Where EllSeg holds the pupil (tag 13, second time), the gaze stays within ~1–1
 - **Null test:** every target (calibration + 4 × 9) comes out at 0.00° with known depth and at the eye; kappa recovered as +5.00° / +1.50°. pye3d's eyeball centre matches the truth within 0.5 mm on every frame (automatic test); the visual null test (#8) shows it is within 7 × 10⁻⁶ mm once the model is ready. The gaze stage takes ~2 s.
 - **"Assume 1 m" (parallax):** 0.00° on the 1 m board, but 6.7–10.3° at 0.5 m, 4.1–5.6° at 2 m and 6.3–7.6° at 3 m. With this rig the eye sits ~198 mm from the scene camera's axis (mostly below it: the scene camera is 250 mm above the eye camera in `rig.json`) and 115 mm behind it. Geometry predicts 9.15°, 5.35° and 7.25° at the centre targets of 0.5, 2 and 3 m; the simulator gives exactly that. A head-mounted tracker typically has the scene camera a few cm from the eye, so this offset makes the depth problem far larger than usual.
 
+## F15 — The first knobs on the simulated full session (issue #10)
+*2026-11-17: a perfect simulated full session (rig and lenses from `calibration/`, eye ~41 mm from the eye camera), one knob at a time, refraction off. Median error at known depth (angle at the scene camera, ADR 0003) of each board's 8 non-calibration targets, in degrees. Each evaluation takes ~350 ms, as the explorer needs (DECISIONS 123).*
+
+| Knob | 0.5 m | 1 m | 2 m | 3 m |
+|---|---|---|---|---|
+| kappa +0.5° horizontal | 0.60 | 0.54 | 0.51 | 0.51 |
+| kappa +0.5° vertical | 0.68 | 0.57 | 0.53 | 0.52 |
+| eyeball 2 mm right, after the kappa fit | 0.21 | 0.11 | 0.05 | 0.04 |
+| eyeball 2 mm right, before the kappa fit | 0.09 | 0.01 | 0.05 | 0.07 |
+| eyeball 2 mm forward, before the kappa fit | 0.06 | 0.03 | 0.02 | 0.02 |
+| scene camera 5 mm higher than measured | 0.22 | 0.01 | 0.13 | 0.17 |
+| scene camera tilt 1° off | 0.15 | 0.04 | 0.06 | 0.06 |
+
+- **A kappa error is constant at the eye, but not exactly 0.5° everywhere.** Kappa is stored as Fick angles (DECISIONS 100), so a horizontal error turns the gaze about the vertical axis and moves it by 0.5° × cos(elevation): 0.44–0.50° at the eye, matching the formula to 0.0001° on every target. A vertical error gives exactly 0.5°. Measured at the scene camera instead of at the eye, the same error looks larger close up (0.60–0.68° at 0.5 m), because the scene camera sits ~20 cm from the eye (F14).
+- **An eyeball-centre error has the shape of the "assume 1 m" parallax once kappa is fitted.** Seen raw (after the kappa fit) it shrinks with distance as offset ÷ distance (within 10 %). In the real pipeline the kappa fit at 1 m absorbs it, so it is ~0 at 1 m and grows towards 0.5 m and 3 m.
+- **Rig measurement errors do the same:** a scene camera 5 mm off in height costs 0.22° at 0.5 m and 0.17° at 3 m, and nothing at 1 m.
+

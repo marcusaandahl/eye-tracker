@@ -108,7 +108,7 @@ Green = built (`packages/core`, `packages/real`); everything in the chain is bui
 - **Out:** angles in degrees. `error_at_scene_camera` is the main metric, `error_at_eye` the secondary (ADR 0003).
 
 ## Processing (`uv run process-session`)
-*Status: built (issue #4), [ADR 0006](adr/0006-processing-pipeline.md). The gaze stage is `et_core.gaze`, shared with the simulator (DECISIONS 111).*
+*Status: built (issue #4), [ADR 0006](adr/0006-processing-pipeline.md). The gaze stage is `et_core.gaze`, shared with the simulator (DECISIONS 111), split into `track_eye` (pye3d, once) and `evaluate` (knobs onwards, ~350 ms, in memory; issue #10). Knobs: `--knob` (findings F15).*
 - **In:** a session folder.
 - **Out:** `processed/<run>/`: `gaze.csv`, `results.csv`, `kappa.json`, `settings.json`, `eyeball.csv` (pye3d's eyeball centre on every kept frame), `gaze.mp4`; the image stages' `ellipses.csv` and `tags.csv`.
 

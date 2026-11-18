@@ -9,12 +9,13 @@ A recording is two videos plus labels (ADR 0005). It has to become an error per 
 - **Stages that save their output** in `<session>/processed/`:
   1. **Image stages** (`et_real.image_stages`, slow, once per undistortion setting): undistort (on the fly, same K) → EllSeg on eye frames → `images_undistort-<on|off>/ellipses.csv`; undistort → AprilTag detection (AprilTag corner refinement, findings F9) → `tags.csv`.
   2. **Gaze stage** (`et_core.gaze`, shared by real and simulated sessions; run by `et_real.process`, ~30 s): EllSeg frames with confidence < 0.8 dropped (counted), the rest to pye3d with confidence 1.0 (findings F8) → eyeball centre + optical axis per frame → rig frame (`RigGeometry`, ADR 0002) → kappa as Fick angles in the rig frame, fitted on the calibration target after 0.5 s → line of sight → scene-camera frame → gaze points at known depth and at 1 m → errors (ADR 0003). Target positions: median tag position over each step, measured tag sizes. Per target: median after 0.5 s.
+  2b. **Split for the knobs** (issue #10, DECISIONS 123): `track_eye` (pye3d + target positions, slow, once) and `evaluate` (kappa onwards, ~350 ms, in memory, writes nothing). `process_gaze` = both + saving. Knobs (errors put in on purpose after pye3d) are a field of `GazeSettings` and add `_knob-...` to the run folder name.
   3. **Video**: `gaze.mp4`, eye (with the pupil ellipse) | scene (yellow target, green known-depth dot, red 1 m dot), time-matched.
 - **Run folder** `processed/<model>_lenscentre-<on|off>_undistort-<on|off>[_squarepx-off]/`: `gaze.csv` (per frame), `results.csv` (per target, with frame, drop and tag counts), `kappa.json`, `settings.json`, `gaze.mp4`.
 - **pye3d's camera assumptions are met by mapping each ellipse exactly** (affine): lens centre to the middle pixel (DECISIONS 37), square pixels (DECISIONS 106).
 - **Synthetic sessions** (`et_real.synthetic_session`) write the image stages' outputs directly, so the gaze stage is tested end to end without images (DECISIONS 9).
 
 ## Consequences
-- Command: `uv run process-session <session> [--no-refraction] [--no-lens-centre] [--no-square-pixels] [--no-undistort] [--min-confidence 0.8] [--redo-images] [--no-video]`.
+- Command: `uv run process-session <session> [--no-refraction] [--no-lens-centre] [--no-square-pixels] [--no-undistort] [--min-confidence 0.8] [--redo-images] [--no-video] [--knob eyeball=X,Y,Z] [--knob kappa=H,V] [--knob scenecam=X,Y,Z] [--knob scenetilt=DEG] [--knob-after-kappa]`.
 - On perfect synthetic data the gaze stage is exact (≤ 0.0002°, findings F11); real-data error comes from images, measurements and the eye.
 - Pupil detection quality is not checked beyond confidence; the first real run shows EllSeg sometimes fits the wrong blob with high confidence (findings F12).
