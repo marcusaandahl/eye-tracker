@@ -22,3 +22,7 @@ A local **Dash** app (`uv run explorer`, opens in the browser). Dash is plotly's
 - Not a single shareable file: report figures come from snapshots and the plotly PNG export.
 - The gaze stage must be split so that everything after pye3d can run in memory, quickly and repeatedly, from saved pye3d output.
 - Real sessions open in the same app: the knobs then show how sensitive a real result is (e.g. the rig 5 mm off), and simulated curves can be overlaid on real ones.
+
+## As built (issue #15, DECISIONS 128–131)
+- `et_analysis.explorer.explorer_figures(track, knobs, overlay)` makes all four figures in memory; Dash only wires the sliders to it. A knob move takes about 0.45 s on a full simulated session and 0.65 s on the real 13 Nov session.
+- PNGs are saved with kaleido (headless Chrome). MathJax is switched off, and one kaleido Chrome is kept running and restarted if its first page load races (a kaleido 1.5 bug).

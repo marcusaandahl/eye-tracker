@@ -131,7 +131,7 @@ class EyeTrack:
 
     session: Session
     settings: GazeSettings
-    frames: list[dict]  # frame, t, kept, and if kept: warmed_up, eye_cam, optical_cam
+    frames: list[dict]  # frame, t, kept, and if kept: warmed_up, eye_cam, optical_cam, ellipse
     targets: dict[int, np.ndarray | None]  # step -> median tag position, scene mm
     tag_seen: dict[int, tuple[int, int]]  # step -> (frames the tag was seen, scene frames)
 
@@ -193,7 +193,7 @@ def track_eye(folder: Path, settings: GazeSettings = GazeSettings()) -> EyeTrack
             e = Ellipse((float(r["cx"]), float(r["cy"])), float(r["major"]), float(r["minor"]), float(r["angle"]))
             est = model.update(e, t, confidence=1.0)
             row |= {"warmed_up": est.warmed_up, "eye_cam": np.asarray(est.eyeball_centre_mm, float),
-                    "optical_cam": np.asarray(est.gaze_direction, float)}
+                    "optical_cam": np.asarray(est.gaze_direction, float), "ellipse": e}
         frames.append(row)
     return EyeTrack(s, settings, frames, targets, tag_seen)
 

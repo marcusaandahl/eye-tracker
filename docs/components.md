@@ -113,7 +113,7 @@ Green = built (`packages/core`, `packages/real`); everything in the chain is bui
 - **Out:** `processed/<run>/`: `gaze.csv`, `results.csv`, `kappa.json`, `settings.json`, `eyeball.csv` (pye3d's eyeball centre on every kept frame), `gaze.mp4`; the image stages' `ellipses.csv` and `tags.csv`.
 
 ## Simulator (`uv run simulate-session`, `et_sim.simulator`)
-*Status: v1 built (issue #9, DECISIONS 112): no eye images, no cornea, no error knobs yet (#10). Depends on `et_core` only.*
+*Status: v1 built (issue #9, DECISIONS 112): no cornea; error knobs after pye3d in #10 (`process-session --knob`, the explorer). Depends on `et_core` only.*
 - **In:** the rig and lens files (default: `calibration/`), the eyeball centre in eye-camera mm, a kappa, the recording order (full or solo 1 m).
 - **Out:** a session folder in `data/sim/`, with no video unless `--video` (drawn eye and scene videos for watching, so `process-session` also makes a `gaze.mp4`; DECISIONS 118): the session files, the image stages' `ellipses.csv` and `tags.csv` (exact), and `truth.csv` (true eyeball centre, optical axis, line of sight and target per eye frame, scene-camera mm). Processed by `process-session --no-refraction`.
 
@@ -121,6 +121,11 @@ Green = built (`packages/core`, `packages/real`); everything in the chain is bui
 *Status: built (issue #11, DECISIONS 117). Also written by `null-test`.*
 - **In:** a processed session. Simulated: the true eye from `truth.csv`. Real (Q76): pye3d's median eyeball centre (`eyeball.csv`), the line of sight at the calibration target (`gaze.csv`) and the optical axis from it minus kappa (`kappa.json`). Plus rig, lenses, tag sizes.
 - **Out:** `figures/<session>/3d_view.html`: interactive (rotate, zoom, a slider through the targets); the toolbar's camera icon saves a report-quality PNG.
+
+## Explorer (`uv run explorer`, `et_analysis.explorer`)
+*Status: built (issue #15, ADR 0007, DECISIONS 121–131).*
+- **In:** a session (simulated or real) whose image stage has run; optionally `--overlay` a simulated session. pye3d runs once at start (`track_eye`).
+- **Out:** a local page (Dash, http://127.0.0.1:8050): knob sliders; the 3D view, the eye camera's pupil centres and eyeball centre, error vs distance (known depth; assume 1 m) and per-target errors. Each knob move re-runs `evaluate` in memory (about 0.5 s simulated, 0.7 s real) and writes nothing. "Save snapshot" writes `knobs.json` and four PNGs to a new `figures/<session>/explorer/<date_time>/`.
 
 ## Visual null test (`uv run null-test`, `et_analysis.null_test`)
 *Status: built (issue #8, DECISIONS 116). See [null-test.md](null-test.md).*

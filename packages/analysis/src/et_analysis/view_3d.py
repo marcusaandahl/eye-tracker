@@ -24,12 +24,11 @@ from pathlib import Path
 
 import numpy as np
 import plotly.graph_objects as go
-
 from et_core.gaze import GazeSettings
 from et_core.kappa import direction, fick_angles
 from et_core.lens import LensCalibration
 from et_core.rig_geometry import RigGeometry
-from et_core.session import load_session
+from et_core.session import Session, load_session
 
 EYE_RADIUS_MM = 12.0
 PUPIL_DISTANCE_MM = 10.39  # pye3d's eyeball centre -> pupil centre
@@ -89,30 +88,43 @@ def _camera(lens: LensCalibration, origin, R, name: str, colour: str) -> go.Scat
     return _line(path, name, colour, width=4)
 
 
+def eye_pose(s: Session, gaze: list[dict], eyeball: list[dict], kappa: dict, truth: list[dict] | None):
+    """Eyeball centre, optical axis and line of sight at the calibration target (level rig frame).
+    Simulated (truth given): the true eye. Real (Q76): what processing measured."""
+    geo = RigGeometry.from_rig(s.rig)
+    cal = next(g for g in s.segments if g.is_calibration)
+    if truth:
+        eye = geo.scene_origin + geo.scene_R @ _vec(truth[0], "eye")
+        t_mid = (cal.start + cal.end) / 2
+        at_cal = min(truth, key=lambda r: abs(float(r["t"]) - t_mid))
+        return eye, geo.scene_R @ _vec(at_cal, "optical"), geo.scene_R @ _vec(at_cal, "sight")
+    ready = [r for r in eyeball if str(r["warmed_up"]) == "True"]
+    eye = geo.scene_origin + geo.scene_R @ np.median([_vec(r, "eye") for r in ready], axis=0)
+    sight = geo.scene_R @ np.median([_vec(r, "sight") for r in gaze if int(r["step"]) == cal.step], axis=0)
+    sight /= np.linalg.norm(sight)
+    h, v = fick_angles(sight)
+    optical = direction(h - float(kappa["horizontal_deg"]), v - float(kappa["vertical_deg"]))  # kappa taken back off
+    return eye, optical, sight
+
+
 def build_3d_view(session_folder: Path, run_dir: Path) -> go.Figure:
+    """From a processed run on disk."""
     s = load_session(session_folder)
+    run_dir = Path(run_dir)
+    truth_file = Path(session_folder) / "truth.csv"
+    gaze = _rows(run_dir / "gaze.csv")
+    eye, optical, sight = eye_pose(s, gaze, _rows(run_dir / "eyeball.csv"),
+                                   json.loads((run_dir / "kappa.json").read_text()),
+                                   _rows(truth_file) if truth_file.exists() else None)
+    return figure_3d(s, gaze, eye, optical, sight)
+
+
+def figure_3d(s: Session, gaze: list[dict], eye, optical, sight) -> go.Figure:
+    """The 3D view from gaze rows in memory (also used by the explorer, DECISIONS 129)."""
     geo = RigGeometry.from_rig(s.rig)
 
     def to_rig(p):
         return geo.scene_origin + geo.scene_R @ p
-
-    gaze = _rows(Path(run_dir) / "gaze.csv")
-    cal = next(g for g in s.segments if g.is_calibration)
-    truth_file = Path(session_folder) / "truth.csv"
-    if truth_file.exists():  # simulated: the true eye
-        truth = _rows(truth_file)
-        eye = to_rig(_vec(truth[0], "eye"))
-        t_mid = (cal.start + cal.end) / 2
-        at_cal = min(truth, key=lambda r: abs(float(r["t"]) - t_mid))
-        optical, sight = geo.scene_R @ _vec(at_cal, "optical"), geo.scene_R @ _vec(at_cal, "sight")
-    else:  # real (Q76): what processing measured
-        ready = [r for r in _rows(Path(run_dir) / "eyeball.csv") if r["warmed_up"] == "True"]
-        eye = to_rig(np.median([_vec(r, "eye") for r in ready], axis=0))
-        sight = geo.scene_R @ np.median([_vec(r, "sight") for r in gaze if int(r["step"]) == cal.step], axis=0)
-        sight /= np.linalg.norm(sight)
-        k = json.loads((Path(run_dir) / "kappa.json").read_text())
-        h, v = fick_angles(sight)
-        optical = direction(h - k["horizontal_deg"], v - k["vertical_deg"])  # kappa taken back off
 
     traces = [
         _sphere(eye, EYE_RADIUS_MM, "eyeball"),
@@ -150,7 +162,7 @@ def build_3d_view(session_folder: Path, run_dir: Path) -> go.Figure:
                       "args": [{"line.width": [8 if i == k else 1 for i in range(len(tags))],
                                 "opacity": [1 if i == k else 0.25 for i in range(len(tags))]}, ray_idx]})
     fig.update_layout(
-        title=f"{Path(session_folder).name}: eye, cameras, targets and gaze rays (level rig frame, mm)",
+        title=f"{s.folder.name}: eye, cameras, targets and gaze rays (level rig frame, mm)",
         scene={"aspectmode": "data", "xaxis_title": "right (mm)", "yaxis_title": "forward (mm)",
                "zaxis_title": "up (mm)"},
         sliders=[{"active": 0, "currentvalue": {"prefix": "gaze ray: "}, "steps": steps}],
