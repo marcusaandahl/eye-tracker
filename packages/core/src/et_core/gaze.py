@@ -35,6 +35,7 @@ from et_core.error import (
 )
 from et_core.eye_model import EyeModel
 from et_core.kappa import Kappa
+from et_core.pupil_checks import failed_check
 from et_core.rig_geometry import RigGeometry
 from et_core.session import Session, load_session
 from et_core.tag_geometry import tag_position
@@ -102,18 +103,23 @@ class GazeSettings:
     lens_centre_correction: bool = True
     square_pixel_correction: bool = True  # DECISIONS 106
     undistort: bool = True  # DECISIONS 105
+    eye_crop: bool = True  # EllSeg on a crop around the eye (DECISIONS 143)
     min_confidence: float = 0.8  # DECISIONS 99
+    check_darker: bool = True  # drop pupils not darker than around them (DECISIONS 145)
+    check_size: bool = True  # drop pupils more than half the iris's width (DECISIONS 145)
     knobs: Knobs = Knobs()  # errors put in on purpose (issue #10)
 
     @property
     def run_name(self) -> str:
         return (f"{'pye3d' if self.refraction else 'swirski'}_lenscentre-{'on' if self.lens_centre_correction else 'off'}"
                 f"_undistort-{'on' if self.undistort else 'off'}"
-                + ("" if self.square_pixel_correction else "_squarepx-off") + self.knobs.name)
+                + ("" if self.square_pixel_correction else "_squarepx-off") + ("" if self.eye_crop else "_crop-off")
+                + ("" if self.check_darker else "_darker-off") + ("" if self.check_size else "_size-off")
+                + self.knobs.name)
 
     @property
     def image_run(self) -> str:
-        return f"images_undistort-{'on' if self.undistort else 'off'}"
+        return f"images_undistort-{'on' if self.undistort else 'off'}" + ("" if self.eye_crop else "_crop-off")
 
 
 @dataclass
@@ -187,8 +193,15 @@ def track_eye(folder: Path, settings: GazeSettings = GazeSettings()) -> EyeTrack
     frames = []
     for r in _read_ellipses(images / "ellipses.csv"):
         t = float(r["t"])
-        kept = r["found"] == "True" and float(r["confidence"]) >= settings.min_confidence
-        row = {"frame": int(r["frame"]), "t": t, "kept": kept}
+        def measure(key):
+            v = r.get(key, "")
+            return None if v in ("", None) else float(v)
+
+        drop = "low_confidence" if r["found"] != "True" else failed_check(
+            float(r["confidence"]), measure("contrast"), measure("size_ratio"), settings.min_confidence,
+            settings.check_darker, settings.check_size)
+        kept = drop is None
+        row = {"frame": int(r["frame"]), "t": t, "kept": kept, "drop": drop}
         if kept:
             e = Ellipse((float(r["cx"]), float(r["cy"])), float(r["major"]), float(r["minor"]), float(r["angle"]))
             est = model.update(e, t, confidence=1.0)
@@ -214,7 +227,7 @@ def evaluate(track: EyeTrack, knobs: Knobs = Knobs()) -> Evaluation:
 
     frames = []
     for f in track.frames:
-        row = {"frame": f["frame"], "t": f["t"], "kept": f["kept"], "seg": step_of(f["t"])}
+        row = {"frame": f["frame"], "t": f["t"], "kept": f["kept"], "drop": f.get("drop"), "seg": step_of(f["t"])}
         if f["kept"]:
             eye_rig = geo.eye_to_rig(f["eye_cam"])
             row |= {"warmed_up": f["warmed_up"], "eye_true_rig": eye_rig, "eye_rig": eye_rig + offset,
@@ -264,7 +277,9 @@ def evaluate(track: EyeTrack, knobs: Knobs = Knobs()) -> Evaluation:
         in_seg = [r for r in frames if r["seg"] is seg]
         row = {"step": seg.step, "tag_id": seg.tag_id, "grid_pos": seg.grid_pos, "distance_m": seg.distance_m,
                "is_calibration": seg.is_calibration, "eye_frames": len(in_seg),
-               "dropped_low_confidence": sum(not r["kept"] for r in in_seg)}
+               "dropped_low_confidence": sum(r["drop"] == "low_confidence" for r in in_seg),
+               "dropped_not_darker": sum(r["drop"] == "not_darker" for r in in_seg),
+               "dropped_too_big": sum(r["drop"] == "too_big" for r in in_seg)}
         if seg.tag_id is not None:
             seen, total = track.tag_seen[seg.step]
             row |= {"tag_seen_frames": seen, "scene_frames": total}

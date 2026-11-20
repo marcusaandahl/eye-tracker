@@ -1,7 +1,8 @@
 """gaze.mp4 for a processed run (DECISIONS 61, 103): side by side, time-matched.
 
   left:  the eye frame EllSeg saw, with its pupil ellipse
-         (green = used, orange = dropped for low confidence, none = no pupil found)
+         (green = used; dropped (DECISIONS 145): orange = low confidence, magenta = not
+         darker than around it, cyan = too big for the iris; none = no pupil found)
   right: the scene frame, with the expected target outlined in yellow and the gaze
          points: green = known depth, red = assume 1 m (an arrow at the edge when
          the point is off the image)
@@ -17,6 +18,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from et_core.pupil_checks import failed_check
 from et_core.session import load_session
 from et_core.tag_geometry import tag_centre
 
@@ -26,6 +28,7 @@ from et_real.session import frames
 from et_real.undistort import Undistorter
 
 GREEN, RED, YELLOW, ORANGE = (0, 220, 0), (0, 0, 255), (0, 255, 255), (0, 140, 255)
+DROP_COLOURS = {None: GREEN, "low_confidence": ORANGE, "not_darker": (255, 0, 255), "too_big": (255, 255, 0)}
 
 
 def _rows_by(path: Path, key: str) -> dict:
@@ -57,7 +60,8 @@ def draw_gaze_point(img: np.ndarray, px: tuple[int, int] | None, colour) -> None
 
 
 def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undistort: bool,
-                     min_confidence: float, out: Path | None = None) -> Path:
+                     min_confidence: float, out: Path | None = None, check_darker: bool = True,
+                     check_size: bool = True) -> Path:
     s = load_session(session_folder)
     ellipses = {k: v[0] for k, v in _rows_by(image_dir / "ellipses.csv", "frame").items()}
     tags = _rows_by(image_dir / "tags.csv", "frame")
@@ -85,10 +89,11 @@ def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undis
         e = ellipses.get(int(ie))
         if e and e["found"] == "True":
             conf = float(e["confidence"])
-            colour = GREEN if conf >= min_confidence else ORANGE
+            measures = [None if e.get(k, "") in ("", None) else float(e[k]) for k in ("contrast", "size_ratio")]
+            drop = failed_check(conf, *measures, min_confidence, check_darker, check_size)
             cv2.ellipse(eye, ((float(e["cx"]), float(e["cy"])), (float(e["major"]), float(e["minor"])),
-                              float(e["angle"])), colour, 2)
-            label(eye, f"pupil confidence {conf:.2f}")
+                              float(e["angle"])), DROP_COLOURS[drop], 2)
+            label(eye, f"pupil confidence {conf:.2f}" + ("" if drop is None else f" - dropped: {drop.replace('_', ' ')}"))
         else:
             label(eye, "no pupil found")
 

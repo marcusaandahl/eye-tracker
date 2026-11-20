@@ -28,7 +28,13 @@ def main() -> None:
     parser.add_argument("--no-lens-centre", action="store_true", help="turn off the lens-centre correction")
     parser.add_argument("--no-square-pixels", action="store_true", help="turn off the square-pixel correction")
     parser.add_argument("--no-undistort", action="store_true", help="skip lens undistortion")
+    parser.add_argument("--no-eye-crop", action="store_true",
+                        help="EllSeg on the whole eye image instead of a crop around the eye (DECISIONS 143)")
     parser.add_argument("--min-confidence", type=float, default=0.8, help="drop EllSeg frames below this")
+    parser.add_argument("--no-check-darker", action="store_true",
+                        help="keep pupils that are not darker than around them (DECISIONS 145)")
+    parser.add_argument("--no-check-size", action="store_true",
+                        help="keep pupils more than half as wide as the iris (DECISIONS 145)")
     parser.add_argument("--redo-images", action="store_true", help="re-run EllSeg and tag detection")
     parser.add_argument("--no-video", action="store_true", help="skip gaze.mp4")
     parser.add_argument("--knob", action="append", default=[], metavar="NAME=VALUES", help=KNOB_HELP)
@@ -41,29 +47,35 @@ def main() -> None:
         parser.error(str(e))
     settings = GazeSettings(refraction=not a.no_refraction, lens_centre_correction=not a.no_lens_centre,
                             square_pixel_correction=not a.no_square_pixels, undistort=not a.no_undistort,
-                            min_confidence=a.min_confidence, knobs=knobs)
-    images = image_run_dir(a.folder, settings.undistort)
+                            eye_crop=not a.no_eye_crop,
+                            min_confidence=a.min_confidence, check_darker=not a.no_check_darker,
+                            check_size=not a.no_check_size, knobs=knobs)
+    images = image_run_dir(a.folder, settings.undistort, settings.eye_crop)
     if a.redo_images or not (images / "ellipses.csv").exists():
         print(f"Image stages (undistort {'on' if settings.undistort else 'off'}): EllSeg + tags ...")
-        run_image_stages(a.folder, settings.undistort)
+        run_image_stages(a.folder, settings.undistort, settings.eye_crop)
     result = process_gaze(a.folder, settings)
     print(f"\nRun {settings.run_name}: kappa {result.kappa.horizontal_deg:+.2f}° horizontal, "
           f"{result.kappa.vertical_deg:+.2f}° vertical")
     print(f"{'step':>4} {'tag':>4} {'error known':>12} {'assume 1 m':>11} {'at eye':>8} {'frames':>7} {'dropped':>8} {'tag seen':>9}")
+    def dropped(r):  # every reason; results.csv has them one by one
+        return r["dropped_low_confidence"] + r["dropped_not_darker"] + r["dropped_too_big"]
+
     for r in result.results:
         if r["tag_id"] is None:
-            print(f"{r['step']:>4} {'warm':>4} {'':>12} {'':>11} {'':>8} {'':>7} {r['dropped_low_confidence']:>4}/{r['eye_frames']:<3}")
+            print(f"{r['step']:>4} {'warm':>4} {'':>12} {'':>11} {'':>8} {'':>7} {dropped(r):>4}/{r['eye_frames']:<3}")
             continue
         def f(x):
             return "   -" if x is None or x != x else f"{x:6.2f}°"
         print(f"{r['step']:>4} {r['tag_id']:>3}{'*' if r['is_calibration'] else ' '} {f(r['error_known_depth_deg']):>12} "
               f"{f(r['error_assume_1m_deg']):>11} {f(r['error_at_eye_deg']):>8} {r['frames_used']:>7} "
-              f"{r['dropped_low_confidence']:>4}/{r['eye_frames']:<3} {r['tag_seen_frames']:>4}/{r['scene_frames']:<3}")
+              f"{dropped(r):>4}/{r['eye_frames']:<3} {r['tag_seen_frames']:>4}/{r['scene_frames']:<3}")
     print("  * calibration target: kappa is fitted to its median direction, so what is left is frame-to-frame scatter")
     print(f"  saved {result.folder}")
     if a.no_video or not (a.folder / "eye.mkv").exists():  # simulated sessions have no video (DECISIONS 112)
         return
-    video = write_gaze_video(a.folder, result.folder, images, settings.undistort, settings.min_confidence)
+    video = write_gaze_video(a.folder, result.folder, images, settings.undistort, settings.min_confidence,
+                             check_darker=settings.check_darker, check_size=settings.check_size)
     print(f"  wrote {video}")
     if settings == GazeSettings():  # the default run also updates the session's watching copy
         shutil.copyfile(video, a.folder / "side_by_side.mp4")

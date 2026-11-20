@@ -153,3 +153,18 @@ Where EllSeg holds the pupil (tag 13, second time), the gaze stays within ~1–1
 - **An eyeball-centre error has the shape of the "assume 1 m" parallax once kappa is fitted.** Seen raw (after the kappa fit) it shrinks with distance as offset ÷ distance (within 10 %). In the real pipeline the kappa fit at 1 m absorbs it, so it is ~0 at 1 m and grows towards 0.5 m and 3 m.
 - **Rig measurement errors do the same:** a scene camera 5 mm off in height costs 0.22° at 0.5 m and 0.17° at 3 m, and nothing at 1 m.
 
+
+## F16 — EllSeg on a crop around the eye: errors from 12.5° to 2.5° (issue #14)
+*2026-11-20, `2026-11-20_102839_S01_solo1m` (1 m board, eye camera at +30°, C525 scene camera at 720p, 3 s holds), `process-session` defaults (pye3d with refraction, undistortion on). Decisions 143–146.*
+
+EllSeg's input is 320×240, so the whole 640×480 eye image used to be halved and the ~13 px pupil became ~6 px. On the whole image EllSeg put the pupil on the wrong place in 2 of 3 test frames (ellipses of 36×50 and 39×79 px around a ~13 px pupil, confidence 0.87–0.92). On a 320×240 crop around the iris, fed at full resolution, all three sat on the pupil at confidence 0.99–1.00, at crop sizes 180, 240 and 320 alike. The crop follows the eye from frame to frame; the whole-image pass ran on 22 of 2546 frames.
+
+| Run | Kappa (h / v) | Median error, 9 board targets | Worst target |
+|---|---|---|---|
+| Whole image (before) | −6.44° / −6.57° | 12.52° | 32.39° (tag 13) |
+| Crop | −2.90° / −0.16° | 2.48° | 5.04° (tag 15) |
+| Crop + checks (default now) | −2.75° / −0.30° | 2.49° | 5.03° (tag 15) |
+
+The calibration target itself went from 17.4° to 0.7° of scatter. **The crop is the fix; the checks are a safety net.** With the crop, the checks (darker inside: ring minus inside ≥ 20 grey levels; pupil ≤ half the iris's width) only fire before the targets: a closed or half-closed eye (the "pupil" on a glint or the lid) and ~30 frames where the crop followed a dark patch of background beside the eye at confidence up to 0.85, which the 0.8 gate let through. On the 1114 target frames the good pupils are far from the thresholds (contrast ≥ 71.9, size ratio ≤ 0.22). Inside-the-iris caught nothing the confidence gate didn't and was dropped. A pupil failing a check now also makes the crop start again from the whole image. The 18 labelled frames (10 good, 8 bad) are in `data/labelled/` (out of git: eye images) and are a test.
+
+What is left is ~2–5° on the board, largest at tags 10 and 15; not yet looked into (eye model, rig, kappa from one target).
