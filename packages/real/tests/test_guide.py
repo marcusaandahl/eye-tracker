@@ -26,9 +26,9 @@ def test_happy_path_records_one_segment_per_step_with_press_time_and_duration():
     assert segs[0].tag_id is None  # warm-up
     assert [s.tag_id for s in segs[1:]] == [13, 9, 10, 11, 12, 13, 14, 15, 16, 17]
     assert segs[1].is_calibration
-    # warm-up pressed at 100 s, 10 s long; calibration pressed at 111 s, 5 s long
+    # warm-up pressed at 100 s, 10 s long; calibration pressed at 111 s, 3 s long
     assert (segs[0].start, segs[0].end) == (pytest.approx(100.0), pytest.approx(110.0))
-    assert (segs[1].start, segs[1].end) == (pytest.approx(111.0), pytest.approx(116.0))
+    assert (segs[1].start, segs[1].end) == (pytest.approx(111.0), pytest.approx(114.0))
 
 
 def test_happy_path_says_each_instruction_and_ticks_after_each_hold():
@@ -70,6 +70,6 @@ def test_space_during_a_hold_and_early_ticks_change_nothing():
     guide = at_calibration_target()
     guide.on_space(20.0, tag_seen=True)
     assert guide.on_space(20.5, tag_seen=True) == []
-    assert guide.tick(24.9) == []
-    guide.tick(25.0)
-    assert (guide.segments[-1].start, guide.segments[-1].end) == (20.0, 25.0)
+    assert guide.tick(22.9) == []
+    guide.tick(23.0)
+    assert (guide.segments[-1].start, guide.segments[-1].end) == (20.0, 23.0)

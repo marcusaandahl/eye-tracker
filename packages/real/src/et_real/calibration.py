@@ -74,6 +74,25 @@ def find_corners(image: np.ndarray, board: Checkerboard) -> np.ndarray | None:
     return corners[::-1].copy() if corners[0].sum() > corners[-1].sum() else corners
 
 
+LIVE_LOOK_WIDTH = 960  # px: the quick look runs on a copy at most this wide
+
+
+def look_for_board(image: np.ndarray, board: Checkerboard) -> np.ndarray | None:
+    """Rough corners (to ~1 px, full-resolution pixels, same order as
+    `find_corners`) or None, fast enough for every frame of a live feed: at
+    1920×1080 the accurate search takes ~200 ms, so this looks on a copy at
+    most LIVE_LOOK_WIDTH wide without the accuracy pass. Keep views with
+    `find_corners`, not with these."""
+    gray = image if image.ndim == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    scale = min(1.0, LIVE_LOOK_WIDTH / gray.shape[1])
+    small = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else gray
+    found, corners = cv2.findChessboardCornersSB(small, board.inner)
+    if not found:
+        return None
+    corners = (corners.reshape(-1, 2).astype(np.float64) + 0.5) / scale - 0.5  # pixel centres are integers
+    return corners[::-1].copy() if corners[0].sum() > corners[-1].sum() else corners
+
+
 # A view is worth keeping if, against EVERY view already kept, it moved, grew
 # or tilted by at least this much (DECISIONS 77).
 MIN_MOVE_FRACTION = 0.10  # of the image width

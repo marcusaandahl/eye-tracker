@@ -34,6 +34,19 @@ class LensCalibration:
             )
         )
 
+    def scaled_to(self, resolution: tuple[int, int]) -> LensCalibration:
+        """The same lens for the camera's smaller (or larger) picture of the SAME view,
+        e.g. the C525 recording at 1280×720 after calibrating at 1920×1080
+        (DECISIONS 141). Only valid when the camera scales its whole picture rather
+        than cropping it, so the shape must stay the same. Distortion works on
+        normalised coordinates, so it does not change."""
+        s = resolution[0] / self.resolution[0]
+        if abs(resolution[1] / self.resolution[1] - s) > 1e-9:
+            raise ValueError(f"{self.resolution} -> {resolution} changes the picture's shape: that is a crop, not a scale")
+        to_new = np.array([[s, 0, (s - 1) / 2], [0, s, (s - 1) / 2], [0, 0, 1]])  # pixel centres are integers
+        return LensCalibration((int(resolution[0]), int(resolution[1])), to_new @ np.asarray(self.K, float),
+                               np.asarray(self.distortion, float).copy(), self.reprojection_error_px * s)
+
     @classmethod
     def load(cls, path: Path) -> LensCalibration:
         d = json.loads(Path(path).read_text())

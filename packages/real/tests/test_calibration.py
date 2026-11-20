@@ -15,6 +15,7 @@ from et_real.calibration import (
     calibrate,
     calibrate_with_halves,
     find_corners,
+    look_for_board,
     is_new_view,
     verdict,
 )
@@ -124,6 +125,28 @@ def test_finds_nothing_when_the_board_is_not_whole_in_view():
     H = TRUE_K @ np.column_stack([R[:, 0], R[:, 1], tvec])
     photo, _ = draw_board_photo(H / H[2, 2])
     assert find_corners(photo, BOARD) is None
+
+
+def big_photo(x_mm):
+    """The tilted-board photo scaled up 3x, like a 1920-wide webcam frame."""
+    rvec, tvec = pose(20, -15, x_mm, 0, 450)
+    R = cv2.Rodrigues(rvec)[0]
+    H = TRUE_K @ np.column_stack([R[:, 0], R[:, 1], tvec])
+    photo, _ = draw_board_photo(H / H[2, 2])
+    return cv2.resize(photo, (RESOLUTION[0] * 3, RESOLUTION[1] * 3), interpolation=cv2.INTER_CUBIC)
+
+
+def test_quick_look_finds_the_board_to_within_a_pixel_in_full_resolution_pixels():
+    """The live loop looks on a small copy every frame (1080p accurate search is
+    ~200 ms); the accurate search runs only on frames it keeps."""
+    photo = big_photo(0)
+    rough = look_for_board(photo, BOARD)
+    assert rough is not None
+    assert np.max(np.linalg.norm(rough - find_corners(photo, BOARD), axis=1)) < 1.0
+
+
+def test_quick_look_finds_nothing_when_the_board_is_not_whole_in_view():
+    assert look_for_board(big_photo(250), BOARD) is None
 
 
 KEPT = project(*pose(0, 0, 0, 0, 450))

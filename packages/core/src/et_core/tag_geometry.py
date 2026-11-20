@@ -32,6 +32,7 @@ class TagPrint:
     nominal_mm: float
     measured_mm: float
     file: str = ""
+    note: str = ""  # how measured_mm was found, if not with calipers
 
 
 @dataclass(frozen=True)

@@ -83,3 +83,21 @@ def test_a_session_with_an_old_format_rig_file_still_loads_without_a_rig(tmp_pat
     assert s.rig is None
     assert "tilt axis" in s.rig_problem
     assert len(list(video_frames(s, "eye"))) == 5
+
+
+def test_play_runs_through_a_recorded_session(tmp_path, monkeypatch):
+    """play-session runs after every recording; a renamed helper once broke it unnoticed."""
+    import cv2
+
+    from et_real.record_session import play
+
+    times = 100.0 + np.arange(10) / 30
+    write_fake_session(tmp_path / "s", times, times + 0.01)
+    shown = []
+    monkeypatch.setattr(cv2, "imshow", lambda name, img: shown.append(img.shape))
+    monkeypatch.setattr(cv2, "waitKey", lambda ms: -1)
+    monkeypatch.setattr(cv2, "destroyAllWindows", lambda: None)
+
+    play(tmp_path / "s")
+
+    assert shown

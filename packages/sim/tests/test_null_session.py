@@ -30,7 +30,7 @@ def test_every_one_of_the_36_targets_comes_out_within_0_1_deg(full):
     for r in targets:
         assert r["error_known_depth_deg"] < 0.1, r
         assert r["error_at_eye_deg"] < 0.1, r
-        assert r["frames_used"] > 100, r  # 5 s holds at 30 fps (DECISIONS 110)
+        assert r["frames_used"] > 60, r  # 3 s holds at 30 fps, less the settling time (DECISIONS 142)
 
 
 def test_kappa_is_recovered(full):

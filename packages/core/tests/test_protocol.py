@@ -29,5 +29,5 @@ def test_each_target_step_names_the_position_and_says_to_press_space():
     assert all("space" in s.text.lower() for s in steps)
 
 
-def test_every_target_is_held_for_5_seconds():  # DECISIONS 110: 2 s was too few frames (findings F13)
-    assert all(s.duration_s == 5.0 for s in solo_1m_protocol()[1:])
+def test_every_target_is_held_for_3_seconds():  # DECISIONS 142 (5 s in DECISIONS 110, 2 s before)
+    assert all(s.duration_s == 3.0 for s in solo_1m_protocol()[1:])

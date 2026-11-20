@@ -16,6 +16,40 @@
       "nominal_mm": 80.0,
       "measured_mm": 76.8,
       "file": "tools/targets/targets_1m_ids9-17_80mm.pdf"
+    },
+    {
+      "ids": [
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26
+      ],
+      "nominal_mm": 170.0,
+      "measured_mm": 163.7,
+      "file": "tools/targets/targets_2m_ids18-26_170mm.pdf",
+      "note": "too big for calipers: 170 x 0.963, from the 100 mm scale bar printed at 96.3 mm (0.5 m tags confirm: 80 x 0.963 = 77.0)"
+    },
+    {
+      "ids": [
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35
+      ],
+      "nominal_mm": 170.0,
+      "measured_mm": 163.7,
+      "file": "tools/targets/targets_3m_ids27-35_170mm.pdf",
+      "note": "too big for calipers: 170 x 0.963, from the 100 mm scale bar printed at 96.3 mm (0.5 m tags confirm: 80 x 0.963 = 77.0)"
     }
   ]
 }

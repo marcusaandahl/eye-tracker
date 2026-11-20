@@ -7,21 +7,21 @@
     "scene_pivot_to_lens_tip_mm": "known from the mount design: scene camera's tilt axis -> its lens tip, in the scene camera's own axes (x right, y down, z out of the lens, as in its image)"
   },
   "scene_pivot_from_eye_pivot_mm": [
-    29.5,
-    -250.0,
-    1.684
+    0.0,
+    -195.7,
+    -4.16
   ],
-  "eye_camera_tilt_deg": 40.0,
+  "eye_camera_tilt_deg": 30.0,
   "scene_camera_tilt_deg": 0.0,
   "eye_pivot_to_lens_tip_mm": [
     0.0,
     0.0,
-    45.75
+    40.25
   ],
   "scene_pivot_to_lens_tip_mm": [
     0.0,
     0.0,
-    45.75
+    0.0
   ],
-  "notes": "Measured 2026-11-17. The 45.75 mm runs from each tilt axis to the END OF THE LENS HOLDER, straight along the viewing direction; the holder-end-to-lens distance (focus-dependent, a few mm) is not included yet and is measured next (to recalibrate)."
+  "notes": "Measured 2026-11-18. Scene camera is a FIXED Logitech C525 (DECISIONS 140): it has no tilt axis, so 'scene pivot' is the centre of the front of its lens (0 mm right, 195.7 mm above, 4.16 mm behind the eye camera's tilt axis) and its pivot-to-lens offset is zero. Eye camera: 45.75 mm from the tilt axis to the lens-holder end, minus 5.5 mm because the lens sits inside the holder = 40.25 mm; tilt +30 deg (re-aimed 20 Nov so the eye is centred; was +40)."
 }

@@ -41,6 +41,7 @@ from et_real.calibration import (
     cells_covered,
     checklist_missing,
     find_corners,
+    look_for_board,
     is_new_view,
     verdict,
 )
@@ -102,7 +103,7 @@ def grab_live(index: int, board: Checkerboard, frames_dir: Path) -> tuple[list[n
         if not ok:
             continue
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        corners = find_corners(gray, board)
+        corners = look_for_board(gray, board)  # rough, every frame; accurate only when kept
         key = cv2.waitKey(1) & 0xFF
         if key in (ord("q"), 27):
             cap.release()
@@ -123,8 +124,9 @@ def grab_live(index: int, board: Checkerboard, frames_dir: Path) -> tuple[list[n
             sharp_enough = not sharp or s >= SHARPNESS_FRACTION * float(np.median(sharp))
             new = is_new_view(corners, kept, board, resolution)
             cv2.drawChessboardCorners(shown, board.inner, corners.astype(np.float32).reshape(-1, 1, 2), True)
-            if key == ord(" ") or (sharp_enough and new):
-                kept.append(corners)
+            accurate = find_corners(gray, board) if key == ord(" ") or (sharp_enough and new) else None
+            if accurate is not None:
+                kept.append(accurate)
                 sharp.append(s)
                 cv2.imwrite(str(frames_dir / f"view_{len(kept):02d}.png"), frame)
                 missing = checklist_missing(kept, board, resolution)

@@ -20,6 +20,7 @@ import numpy as np
 from et_core.session import load_session
 from et_core.tag_geometry import tag_centre
 
+from et_real.display import side_by_side
 from et_real.export_session import OUT_FPS, label, open_writer, time_matched_frames
 from et_real.session import frames
 from et_real.undistort import Undistorter
@@ -106,7 +107,7 @@ def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undis
                 p = [float(g[f"{prefix}_{a}"]) for a in "xyz"]
                 draw_gaze_point(scene, to_px(p) if p[2] > 0 else None, colour)
             step += f"   error: known {float(g["error_known_depth_deg"]):.1f} deg, 1 m {float(g["error_assume_1m_deg"]):.1f} deg"
-        frame = np.hstack([eye, scene])
+        frame = side_by_side(eye, scene)
         cv2.putText(frame, f"t = {t - out_t[0]:6.2f} s   {step}", (650, 470), cv2.FONT_HERSHEY_SIMPLEX, 0.5,
                     (0, 0, 0), 4)
         cv2.putText(frame, f"t = {t - out_t[0]:6.2f} s   {step}", (650, 470), cv2.FONT_HERSHEY_SIMPLEX, 0.5,

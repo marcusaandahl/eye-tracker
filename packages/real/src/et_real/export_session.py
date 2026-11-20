@@ -22,6 +22,7 @@ import numpy as np
 from et_core.session import load_session
 from et_core.tag_geometry import tag_centre
 
+from et_real.display import side_by_side
 from et_real.session import frames
 from et_real.tags import detect_tags
 
@@ -89,7 +90,7 @@ def export_side_by_side(folder: Path) -> Path:
                 cv2.polylines(scene, [corners.astype(np.int32)], True, YELLOW, 2)
                 centre = tag_centre(corners)  # the dot: where the diagonals cross
                 cv2.drawMarker(scene, tuple(np.round(centre).astype(int)), YELLOW, cv2.MARKER_CROSS, 14, 2)
-        frame = np.hstack([current["eye"], scene])
+        frame = side_by_side(current["eye"], scene)
         lag_ms = (s.timestamps["eye"][ie] - s.timestamps["scene"][isc]) * 1000
         label(frame, f"t = {t - out_t[0]:6.2f} s   {step}   (eye - scene frame time {lag_ms:+.0f} ms)")
         if writer is None:

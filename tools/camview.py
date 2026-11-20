@@ -1,6 +1,7 @@
 """Live camera viewer for checking a camera's specs.
 
 Run:  uv run tools/camview.py [--camera N] [--ellseg] [--weights all]
+      uv run tools/camview.py --ps3eye [--small] [--fps 60]   (PS3 Eye through pseyepy + libusb)
 
 Overlay shows resolution, measured FPS, colour vs mono (IR-only cameras give
 R≈G≈B), and sharpness (variance of the Laplacian; higher = sharper, use it
@@ -16,9 +17,14 @@ Keys:
   m       toggle EllSeg segmentation mask
   t       toggle AprilTag (tag36h11) detection
   q, Esc  quit
+PS3 Eye only (resolution and camera are fixed for the run: reopening crashes libusb):
+  - / =   gain down / up (0-63)
+  [ / ]   exposure down / up (0-255)
 """
 
 import argparse
+import os
+import sys
 import time
 from collections import deque
 from pathlib import Path
@@ -44,6 +50,33 @@ def open_camera(index: int, size: tuple[int, int] | None) -> cv2.VideoCapture | 
         cap.release()
         return None
     return cap
+
+
+class PS3Eye:
+    """The PS3 Eye (USB 1415:2000) has no macOS driver; read it through pseyepy + libusb.
+    Same read()/release() shape as cv2.VideoCapture, frames as BGR."""
+
+    def __init__(self, small: bool, fps: int):
+        from pseyepy import Camera  # optional: only installed where the PS3 Eye is used
+
+        res = Camera.RES_SMALL if small else Camera.RES_LARGE
+        self.cam = Camera(0, fps=fps, resolution=res, colour=False, auto_gain=False,
+                          gain=40, exposure=200)
+
+    def read(self) -> tuple[bool, np.ndarray]:
+        frame, _ = self.cam.read()
+        return True, cv2.cvtColor(frame, cv2.COLOR_GRAY2BGR)
+
+    def adjust(self, gain: int = 0, exposure: int = 0) -> str:
+        self.cam.gain = min(63, max(0, self.cam.gain[0] + gain))  # pseyepy: one value per camera
+        self.cam.exposure = min(255, max(0, self.cam.exposure[0] + exposure))
+        return self.settings()
+
+    def settings(self) -> str:
+        return f"gain {self.cam.gain[0]}/63  exposure {self.cam.exposure[0]}/255"
+
+    def release(self) -> None:
+        pass  # pseyepy's end() then reopening crashes libusb; the process exit frees it
 
 
 def must_open(index: int, size: tuple[int, int]) -> cv2.VideoCapture:
@@ -138,19 +171,29 @@ def main() -> None:
     parser.add_argument("--camera", type=int, default=0, help="camera index to start on")
     parser.add_argument("--ellseg", action="store_true", help="run EllSeg on the live feed")
     parser.add_argument("--weights", default="all", help="EllSeg checkpoint: all, openeds, LPW, ... or a path")
+    parser.add_argument("--ps3eye", action="store_true", help="use the PS3 Eye through pseyepy")
+    parser.add_argument("--small", action="store_true", help="PS3 Eye at 320x240 instead of 640x480")
+    parser.add_argument("--fps", type=int, default=60, help="PS3 Eye frame rate (640x480: up to 75)")
     args = parser.parse_args()
 
+    ps3 = PS3Eye(args.small, args.fps) if args.ps3eye else None
     index = args.camera
-    print(f"Probing camera {index} ...")
-    sizes = supported_resolutions(index)
-    if not sizes:
+    if ps3:
+        sizes = []
+    else:
+        print(f"Probing camera {index} ...")
+        sizes = supported_resolutions(index)
+    if not sizes and not ps3:
         raise SystemExit(
             f"Camera {index} could not be opened. If macOS blocked it, enable your terminal app under "
             "System Settings > Privacy & Security > Camera and restart the terminal."
         )
-    print(f"Camera {index} delivers: {', '.join(f'{w}x{h}' for w, h in sizes)}")
-    size_i = len(sizes) - 1
-    cap = must_open(index, sizes[size_i])
+    if ps3:
+        cap, size_i = ps3, 0
+    else:
+        print(f"Camera {index} delivers: {', '.join(f'{w}x{h}' for w, h in sizes)}")
+        size_i = len(sizes) - 1
+        cap = must_open(index, sizes[size_i])
 
     stamps: deque[float] = deque(maxlen=30)
     show_overlay = True
@@ -184,7 +227,7 @@ def main() -> None:
 
         shown = frame.copy()
         lines = [
-            f"camera {index}   {w}x{h}   {fps:5.1f} fps",
+            f"{'PS3 Eye' if ps3 else f'camera {index}'}   {w}x{h}   {fps:5.1f} fps",
             f"colour {colour:5.2f}  ({'mono / likely IR-only' if colour < 2 else 'colour'})",
             f"sharpness {sharpness(frame):8.1f}",
         ]
@@ -197,6 +240,8 @@ def main() -> None:
             lines.append(f"EllSeg {res.ms:5.1f} ms  conf {res.pupil_confidence:.2f}  {pupil}")
         if use_tags:
             lines.append(detect_tags(frame, shown))
+        if ps3:
+            lines.append(ps3.settings() + "   -/= gain  [/] exposure")
         lines.append("n/p cam  r res  e ellseg  m mask  t tags  s save  h overlay  q quit")
         if show_overlay:
             draw_overlay(shown, lines)
@@ -218,9 +263,14 @@ def main() -> None:
             use_tags = not use_tags
         elif key == ord("s"):
             CAPTURE_DIR.mkdir(exist_ok=True)
-            path = CAPTURE_DIR / f"cam{index}_{w}x{h}_{time.strftime('%Y%m%d-%H%M%S')}.png"
+            path = CAPTURE_DIR / f"{'ps3eye' if ps3 else f'cam{index}'}_{w}x{h}_{time.strftime('%Y%m%d-%H%M%S')}.png"
             cv2.imwrite(str(path), frame)
             print(f"Saved {path}")
+        elif ps3 and key in (ord("-"), ord("="), ord("["), ord("]")):
+            step = {ord("-"): (-4, 0), ord("="): (4, 0), ord("["): (0, -16), ord("]"): (0, 16)}[key]
+            print(ps3.adjust(*step))
+        elif ps3 and key in (ord("r"), ord("n"), ord("p")):
+            print("PS3 Eye: resolution and camera are fixed for the run (--small, --fps).")
         elif key == ord("r"):
             size_i = (size_i + 1) % len(sizes)
             cap.release()
@@ -237,6 +287,9 @@ def main() -> None:
 
     cap.release()
     cv2.destroyAllWindows()
+    if ps3:  # skip interpreter teardown: pseyepy's cleanup trips a libusb mutex assertion
+        sys.stdout.flush()
+        os._exit(0)
 
 
 if __name__ == "__main__":

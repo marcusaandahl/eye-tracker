@@ -17,7 +17,8 @@ session folder.
      Space = I'm looking at the target, record it     Enter = repeat the instruction
      q / Esc = stop (what was recorded is kept)
 3. Saves everything, prints a check, writes side_by_side.mp4 (uv run export-session)
-   and plays the session back (also: uv run play-session <folder>).
+   and opens the session folder in Finder with side_by_side.mp4 selected
+   (to play it back instead: uv run play-session <folder>).
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ from et_core.rig import CONVENTIONS, Rig
 from et_core.session import load_session
 from et_core.tag_geometry import TagSizes
 
+from et_real.display import side_by_side
 from et_real.calibrate_lens import open_full_resolution
 from et_real.export_session import export_side_by_side
 from et_real.guide import Guide
@@ -49,6 +51,9 @@ SESSIONS = REPO / "data" / "sessions"
 RIG_TEMPLATE = REPO / "calibration" / "rig.json"  # default rig, the template for each session (DECISIONS 96)
 TAG_SIZES = REPO / "calibration" / "tags.json"  # measured tag sizes (DECISIONS 96)
 CAMERA_INDEX = {"eye": 0, "scene": 1}  # DECISIONS 80
+# Recorded smaller than calibrated: lossless 1080p saves at only ~12 fps (DECISIONS 141).
+# The C525's 720p is its 1080p view scaled by 2/3, so the lens is scaled to match.
+RECORD_RESOLUTION = {"eye": None, "scene": (1280, 720)}  # None = full resolution
 TICK_SOUND = "/System/Library/Sounds/Tink.aiff"
 
 
@@ -59,7 +64,7 @@ class CameraThread(threading.Thread):
     def __init__(self, name: str, writer: SessionWriter):
         super().__init__(daemon=True)
         self.name_, self.writer = name, writer
-        self.cap, self.resolution = open_full_resolution(CAMERA_INDEX[name])
+        self.cap, self.resolution = open_camera(CAMERA_INDEX[name], RECORD_RESOLUTION[name])
         self.latest: np.ndarray | None = None
         self.lock = threading.Lock()
         self.stop = threading.Event()
@@ -82,6 +87,28 @@ class CameraThread(threading.Thread):
         self.stop.set()
         self.join(timeout=2)
         self.cap.release()
+
+
+def open_camera(index: int, size: tuple[int, int] | None) -> tuple[cv2.VideoCapture, tuple[int, int]]:
+    """At `size`, or at full resolution if None. Refuses a camera that delivers
+    another size: the session's lens values must match the video."""
+    if size is None:
+        return open_full_resolution(index)
+    cap = cv2.VideoCapture(index, cv2.CAP_AVFOUNDATION)
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, size[0])
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, size[1])
+    ok, frame = cap.read()
+    if not ok or (frame.shape[1], frame.shape[0]) != tuple(size):
+        got = "no frame" if not ok else f"{frame.shape[1]}x{frame.shape[0]}"
+        cap.release()
+        raise SystemExit(f"Camera {index} gave {got}, not {size[0]}x{size[1]}.")
+    return cap, tuple(size)
+
+
+def recording_lens(lens: LensCalibration, cam: str) -> LensCalibration:
+    """The lens values for the video as recorded (scaled when recorded smaller, DECISIONS 141)."""
+    size = RECORD_RESOLUTION[cam]
+    return lens if size is None or tuple(size) == tuple(lens.resolution) else lens.scaled_to(size)
 
 
 class Voice:
@@ -184,7 +211,7 @@ def record(subject: str, eye: str, skip_rig: bool = False) -> Path:
         path = REPO / "calibration" / f"{cam}_camera.json"
         if not path.exists():
             raise SystemExit(f"No lens calibration at {path.relative_to(REPO)}: run calibrate-lens first.")
-        lenses[cam] = LensCalibration.load(path)
+        lenses[cam] = recording_lens(LensCalibration.load(path), cam)
     if not TAG_SIZES.exists():
         raise SystemExit(f"No tag sizes file at {TAG_SIZES.relative_to(REPO)}: measure the printed tags first.")
     tag_sizes = TagSizes.load(TAG_SIZES)
@@ -226,7 +253,7 @@ def record(subject: str, eye: str, skip_rig: bool = False) -> Path:
                     cv2.polylines(scene_img, [corners.astype(np.int32)], True, colour, 2)
                     cv2.putText(scene_img, str(tid), tuple(corners[0].astype(int)), cv2.FONT_HERSHEY_SIMPLEX, 0.7,
                                 colour, 2)
-                shown = np.hstack([eye_img, scene_img])
+                shown = side_by_side(eye_img, scene_img)
                 status = "RECORDING - keep looking" if guide.holding else "Space when looking at the dot"
                 seen = "" if expected is None else f"   tag {expected}: {'seen' if expected in tags else 'NOT SEEN'}"
                 put_lines(shown, [f"step {guide.index + 1}/{len(steps)}   {status}{seen}",
@@ -271,23 +298,23 @@ def print_check(folder: Path) -> None:
 def play(folder: Path) -> None:
     """Both videos side by side in recorded time, with the step that was being recorded."""
     s = load_session(folder)
-    frames = {cam: frames(s, cam) for cam in ("eye", "scene")}
-    current = {cam: next(frames[cam], None) for cam in frames}
-    idx = {cam: 0 for cam in frames}
+    streams = {cam: frames(s, cam) for cam in ("eye", "scene")}
+    current = {cam: next(streams[cam], None) for cam in streams}
+    idx = {cam: 0 for cam in streams}
     t0 = min(s.timestamps["eye"][0], s.timestamps["scene"][0])
     t_end = max(s.timestamps["eye"][-1], s.timestamps["scene"][-1])
     paused, t, wall = False, t0, time.monotonic()
     while t <= t_end:
-        for cam in frames:  # advance each camera to the latest frame at time t
+        for cam in streams:  # advance each camera to the latest frame at time t
             ts = s.timestamps[cam]
             while idx[cam] + 1 < len(ts) and ts[idx[cam] + 1] <= t:
                 idx[cam] += 1
-                current[cam] = next(frames[cam], current[cam])
+                current[cam] = next(streams[cam], current[cam])
         seg = next((g for g in s.segments if g.start <= t < g.end), None)
         label = "between steps" if seg is None else (
             "warm-up" if seg.tag_id is None else
             f"tag {seg.tag_id}{' (calibration)' if seg.is_calibration else ''}, grid {seg.grid_pos}, {seg.distance_m:g} m")
-        shown = np.hstack([current["eye"], current["scene"]])
+        shown = side_by_side(current["eye"], current["scene"])
         put_lines(shown, [f"t = {t - t0:6.2f} s   {label}", "Space pause   q quit"])
         cv2.imshow("play-session", shown)
         key = cv2.waitKey(15) & 0xFF
@@ -311,8 +338,9 @@ def main() -> None:
     args = parser.parse_args()
     folder = record(args.subject, args.eye, args.skip_rig)
     print_check(folder)
-    print(f"  wrote {export_side_by_side(folder).name}")
-    play(folder)
+    video = export_side_by_side(folder)
+    print(f"  wrote {video.name}")
+    subprocess.run(["open", "-R", str(video)], check=False)  # Finder, the video selected; play-session plays it
 
 
 def play_main() -> None:

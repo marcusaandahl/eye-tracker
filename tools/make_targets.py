@@ -137,9 +137,9 @@ def target_tag_page(target: Target, side_mm: float = 80) -> Image.Image:
     d = ImageDraw.Draw(img)
     x, y = (A4_MM[0] - side_mm) / 2, 60
     img.paste(Image.fromarray(tag_image(target.tag_id, mm(side_mm), dot=True)), (mm(x), mm(y)))
-    d.text((mm(x - 20), mm(y - 25)), f"{target.distance_m:g} m board - {target.name} (grid position {target.grid_pos})",
+    d.text((mm(max(x - 20, 12)), mm(y - 25)), f"{target.distance_m:g} m board - {target.name} (grid position {target.grid_pos})",
            fill=0, font=font(6))
-    d.text((mm(x - 20), mm(y + side_mm + 6)),
+    d.text((mm(max(x - 20, 12)), mm(y + side_mm + 6)),
            f"tag36h11 id {target.tag_id} - {side_mm:g} mm black edge to black edge - look at the dot",
            fill=0, font=font(3.5))
     scale_bar(img, 55, y + side_mm + 30)
@@ -167,3 +167,6 @@ if __name__ == "__main__":
     save_pdf(small_checkerboards_page(), "checkerboards_9x6_2-3-4mm.pdf")   # eye camera lens calibration (~5 cm)
     save_pdf(single_small_checkerboard_page(), "checkerboard_9x6_4mm.pdf")  # eye camera, 4 mm board only
     save_pages([target_tag_page(Target(1.0, pos)) for pos in range(9)], "targets_1m_ids9-17_80mm.pdf")  # 1 m board
+    # The rest of the targets (#6): 170 mm at 2-3 m. 0.5 m dropped (DECISIONS 139).
+    save_pages([target_tag_page(Target(2.0, pos), 170) for pos in range(9)], "targets_2m_ids18-26_170mm.pdf")
+    save_pages([target_tag_page(Target(3.0, pos), 170) for pos in range(9)], "targets_3m_ids27-35_170mm.pdf")

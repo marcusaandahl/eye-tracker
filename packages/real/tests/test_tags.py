@@ -94,6 +94,17 @@ def test_tag_sizes_file_gives_each_tags_measured_size_by_id(tmp_path):
         back.measured_mm(30)  # not printed yet
 
 
+def test_a_print_can_say_how_its_size_was_found(tmp_path):
+    """Tags too big for the calipers get their size from the scale bar; the file says so."""
+    from et_core.tag_geometry import TagPrint, TagSizes
+
+    sizes = TagSizes([TagPrint(ids=list(range(18, 27)), nominal_mm=170.0, measured_mm=163.7,
+                               note="170 x 0.963, from the scale bar")])
+    sizes.save(tmp_path / "tags.json")
+
+    assert TagSizes.load(tmp_path / "tags.json") == sizes
+
+
 SCENE_LENS_PATH = __import__("pathlib").Path(__file__).resolve().parents[3] / "calibration" / "scene_camera.json"
 
 
