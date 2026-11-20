@@ -212,3 +212,44 @@ def test_picking_a_session_again_does_not_run_pye3d_again(tmp_path):
     again = tracks.get(folder)
     assert again is first and time.perf_counter() - t < 0.01
     assert first.settings.refraction is False  # simulated: no cornea (the default run, as view-3d)
+
+
+# ---- #17: UI polish (DECISIONS 135); layout is checked from screenshots ----
+
+def test_a_faint_no_knobs_curve_shows_only_while_a_knob_is_set(sim):
+    _, track = sim
+    knob = explorer_figures(track, Knobs(scene_camera_offset_mm=(0.0, 5.0, 0.0)))["error_vs_distance"]
+    null = explorer_figures(track, Knobs())["error_vs_distance"]
+
+    np.testing.assert_allclose(curve(knob, "no knobs: known depth"), curve(null, "known depth"))
+    assert "no knobs: known depth" not in {t.name for t in null.data}
+
+
+def test_the_headline_table_has_kappa_and_each_boards_median_errors(sim):
+    from et_analysis.explorer import headline
+    from et_core.gaze import evaluate
+
+    _, track = sim
+    knobs = Knobs(kappa_error_deg=(0.5, 0.0))
+    ev = evaluate(track, knobs)
+
+    h = headline(ev)
+
+    assert (h["kappa_h_deg"], h["kappa_v_deg"]) == (ev.kappa.horizontal_deg, ev.kappa.vertical_deg)
+    assert [b["distance_m"] for b in h["boards"]] == [0.5, 1.0, 2.0, 3.0]
+    for b in h["boards"]:
+        rows = [r for r in ev.results if r["distance_m"] == b["distance_m"] and r["tag_id"] is not None
+                and not r["is_calibration"]]
+        assert b["known_deg"] == pytest.approx(np.median([r["error_known_depth_deg"] for r in rows]))
+        assert b["assume_1m_deg"] == pytest.approx(np.median([r["error_assume_1m_deg"] for r in rows]))
+
+
+def test_every_graph_colours_each_board_the_same(sim):
+    from et_analysis.view_3d import BOARD_COLOURS
+
+    _, track = sim
+    figs = explorer_figures(track, Knobs())
+    dots = trace(figs["error_vs_distance"], "known depth")
+    assert list(dots.marker.color) == [BOARD_COLOURS[d] for d in (0.5, 1.0, 2.0, 3.0)]
+    assert trace(figs["per_target"], "2 m known depth").marker.color == BOARD_COLOURS[2.0]
+    assert trace(figs["eye_camera"], "pupil centres, 3 m").marker.color == BOARD_COLOURS[3.0]

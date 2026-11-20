@@ -120,12 +120,12 @@ Green = built (`packages/core`, `packages/real`); everything in the chain is bui
 ## 3D view (`uv run view-3d`, `et_analysis.view_3d`)
 *Status: built (issue #11, DECISIONS 117). Also written by `null-test`.*
 - **In:** a processed session. Simulated: the true eye from `truth.csv`. Real (Q76): pye3d's median eyeball centre (`eyeball.csv`), the line of sight at the calibration target (`gaze.csv`) and the optical axis from it minus kappa (`kappa.json`). Plus rig, lenses, tag sizes.
-- **Out:** `figures/<session>/3d_view.html`: interactive (rotate, zoom, a slider through the targets); the toolbar's camera icon saves a report-quality PNG.
+- **Out:** `figures/<session>/3d_view.html`: interactive (rotate, zoom, a dropdown to highlight one target's ray); the toolbar's camera icon saves a report-quality PNG.
 
 ## Explorer (`uv run explorer`, `et_analysis.explorer`)
 *Status: built (issues #15–16, ADR 0007, DECISIONS 121–134).*
 - **In:** every session in `data/sessions/` and `data/sim/` whose image stage has run; the page opens the newest (or the folder given). One main session plus any others to compare; pye3d runs once per session, the first time it is picked (`Tracks`).
-- **Out:** a local page (Dash, http://127.0.0.1:8050): a session picker and knob sliders; the 3D view (compared sessions' rays in their own colour), the eye camera's pupil centres and eyeball centre, error vs distance (known depth; assume 1 m; compared sessions' curves) and per-target errors. Each knob move re-runs `evaluate` in memory (about 0.5 s simulated, 0.7 s real) and writes nothing. "Save snapshot" writes `knobs.json` and four PNGs to a new `figures/<session>/explorer/<date_time>/`.
+- **Out:** a local page (Dash, http://127.0.0.1:8050): a session picker and knob sliders; the 3D view (compared sessions' rays in their own colour), the eye camera's pupil centres and eyeball centre, error vs distance (known depth; assume 1 m; compared sessions' curves) and per-target errors. Each knob move re-runs `evaluate` in memory (about 0.5 s simulated, 0.7 s real) and writes nothing. "Save snapshot" writes `knobs.json` and four PNGs to a new `figures/<session>/explorer/<date_time>/`. Since #16/#17 (DECISIONS 135, 137): each graph is a panel that closes, with a legend switch and a "?" help; each knob has a box showing its value where an exact one can be typed; a headline table (fitted kappa, each board's median error) sits above the knobs; a faint "no knobs" curve shows while a knob is set; boards keep one colour on every graph; "Updating…" shows while a change is worked out.
 
 ## Visual null test (`uv run null-test`, `et_analysis.null_test`)
 *Status: built (issue #8, DECISIONS 116). See [null-test.md](null-test.md).*

@@ -175,18 +175,20 @@ def figure_3d(s: Session, gaze: list[dict], eye, optical, sight) -> go.Figure:
 
     fig = go.Figure(traces)
     ray_idx = list(range(first_ray, len(traces)))
-    steps = [{"label": "all", "method": "restyle", "args": [{"line.width": [2] * len(tags), "opacity": [1] * len(tags)},
-                                                           ray_idx]}]
+    # a dropdown, not a slider: 27-36 target labels crowd a slider (DECISIONS 135)
+    steps = [{"label": "gaze rays: all", "method": "restyle",
+              "args": [{"line.width": [2] * len(tags), "opacity": [1] * len(tags)}, ray_idx]}]
     for k, tag in enumerate(tags):
-        steps.append({"label": str(tag), "method": "restyle",
+        steps.append({"label": f"gaze ray: tag {tag} ({distance[tag]:g} m)", "method": "restyle",
                       "args": [{"line.width": [8 if i == k else 1 for i in range(len(tags))],
                                 "opacity": [1 if i == k else 0.25 for i in range(len(tags))]}, ray_idx]})
     fig.update_layout(
         title=f"{s.folder.name}: eye, cameras, targets and gaze rays (level rig frame, mm)",
         scene={"aspectmode": "data", "xaxis_title": "right (mm)", "yaxis_title": "forward (mm)",
                "zaxis_title": "up (mm)"},
-        sliders=[{"active": 0, "currentvalue": {"prefix": "gaze ray: "}, "steps": steps}],
-        legend={"x": 0, "y": 1}, margin={"l": 0, "r": 0, "t": 40, "b": 0},
+        updatemenus=[{"buttons": steps, "direction": "down", "active": 0, "x": 0, "y": 1, "xanchor": "left",
+                      "yanchor": "top", "showactive": True}],
+        legend={"orientation": "h", "x": 0, "y": 0, "yanchor": "top"}, margin={"l": 0, "r": 0, "t": 40, "b": 0},
     )
     return fig
 

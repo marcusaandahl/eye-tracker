@@ -87,18 +87,45 @@ def _board_stats(ev: Evaluation, key: str):
 PANELS = (("error_known_depth_deg", "known depth"), ("error_assume_1m_deg", "assume 1 m"))
 
 
-def _curve(ev: Evaluation, key: str, name: str, dash=None, colour="#1f77b4") -> go.Scatter:
+MAIN_LINE = "#444444"  # the main session's curve; its dots carry the board colours (DECISIONS 135)
+BASELINE = "#b0b0b0"  # the faint "no knobs" curve
+
+
+def _curve(ev: Evaluation, key: str, name: str, dash=None, colour: str | None = None) -> go.Scatter:
+    """colour None: the main session (dark line, one board colour per dot); else one colour for all."""
     med, lo, hi = _board_stats(ev, key)
-    return go.Scatter(x=_boards(ev), y=med, name=name, mode="lines+markers", line={"color": colour, "dash": dash},
+    dots = [BOARD_COLOURS.get(d, "grey") for d in _boards(ev)] if colour is None else colour
+    return go.Scatter(x=_boards(ev), y=med, name=name, mode="lines+markers",
+                      line={"color": colour or MAIN_LINE, "dash": dash}, marker={"color": dots, "size": 9},
                       error_y={"type": "data", "symmetric": False, "array": hi, "arrayminus": lo,
-                               "thickness": 1, "width": 4})
+                               "thickness": 1, "width": 4, "color": colour or MAIN_LINE})
 
 
-def figure_error_vs_distance(ev: Evaluation, compare: list[tuple[str, Evaluation]] = ()) -> go.Figure:
+def _baseline(ev: Evaluation, key: str, name: str) -> go.Scatter:
+    med, _, _ = _board_stats(ev, key)
+    return go.Scatter(x=_boards(ev), y=med, name=f"no knobs: {name}", mode="lines+markers", opacity=0.7,
+                      line={"color": BASELINE, "dash": "dot", "width": 2}, marker={"color": BASELINE, "size": 6},
+                      hovertemplate="no knobs: %{y:.2f}°<extra></extra>")
+
+
+def headline(ev: Evaluation) -> dict:
+    """The numbers to read first (DECISIONS 135): the fitted kappa and each board's median error."""
+    known, _, _ = _board_stats(ev, "error_known_depth_deg")
+    assume, _, _ = _board_stats(ev, "error_assume_1m_deg")
+    return {"kappa_h_deg": ev.kappa.horizontal_deg, "kappa_v_deg": ev.kappa.vertical_deg,
+            "boards": [{"distance_m": d, "known_deg": k, "assume_1m_deg": a}
+                       for d, k, a in zip(_boards(ev), known, assume)]}
+
+
+def figure_error_vs_distance(ev: Evaluation, compare: list[tuple[str, Evaluation]] = (),
+                             baseline: Evaluation | None = None) -> go.Figure:
     """Two panels with their own scales: the 'assume 1 m' error (several degrees) would
-    otherwise flatten the known-depth curve."""
+    otherwise flatten the known-depth curve. `baseline`: the same session without knobs,
+    drawn faintly so a knob's effect shows (DECISIONS 135)."""
     fig = make_subplots(1, 2, subplot_titles=[f"{name}" for _, name in PANELS], horizontal_spacing=0.08)
     for col, (key, name) in enumerate(PANELS, start=1):
+        if baseline is not None:
+            fig.add_trace(_baseline(baseline, key, name), 1, col)
         fig.add_trace(_curve(ev, key, name, None if col == 1 else "dash"), 1, col)
         for i, (other, other_ev) in enumerate(compare):  # compared sessions (DECISIONS 133)
             fig.add_trace(_curve(other_ev, key, f"{other}: {name}", None if col == 1 else "dash",
@@ -174,7 +201,13 @@ def explorer_figures(track: EyeTrack, knobs: Knobs = Knobs(), compare: list[EyeT
     """Every explorer figure for these knobs, in memory (DECISIONS 129). `compare`: other
     sessions (real or simulated), evaluated with the same knobs; their curves and rays are
     added, named '<session>: ...' (DECISIONS 133)."""
+    return explore(track, knobs, compare)[0]
+
+
+def explore(track: EyeTrack, knobs: Knobs = Knobs(), compare: list[EyeTrack] = ()) -> tuple[dict[str, go.Figure], dict]:
+    """The figures and the headline numbers (one evaluation for both)."""
     ev = evaluate(track, knobs)
+    baseline = None if knobs == Knobs() else evaluate(track, Knobs())
     s = track.session
     eye, optical, sight = eye_pose(s, ev.gaze_rows, ev.eyeball_rows, ev.kappa.as_dict(), _truth(s.folder))
     others = [(t.session.folder.name, t, evaluate(t, knobs)) for t in compare]
@@ -184,10 +217,10 @@ def explorer_figures(track: EyeTrack, knobs: Knobs = Knobs(), compare: list[EyeT
         view.add_traces(gaze_rays(t.session, other_ev.gaze_rows, f"{name}: ", COMPARE_COLOURS[i % len(COMPARE_COLOURS)]))
     return {
         "view_3d": view,
-        "error_vs_distance": figure_error_vs_distance(ev, [(name, e) for name, _, e in others]),
+        "error_vs_distance": figure_error_vs_distance(ev, [(name, e) for name, _, e in others], baseline),
         "per_target": figure_per_target(ev),
         "eye_camera": figure_eye_camera(track, ev, knobs),
-    }
+    }, headline(ev)
 
 
 def save_snapshot(figures_root: Path, session_name: str, knobs: Knobs, figures: dict[str, go.Figure],
@@ -272,16 +305,16 @@ HELP = {
                "and optical axis. Red: line of sight at the calibration target. Pyramids: what each camera sees. "
                "Squares: the targets at their measured size, coloured by board (0.5, 1, 2, 3 m). Lines: the median "
                "gaze ray to each target, ending at the target's known depth. Simulated sessions show the true eye; "
-               "real ones the eye pye3d measured. The slider under it highlights one target's ray. Drag to rotate.",
+               "real ones the eye pye3d measured. The dropdown at its top left highlights one target's ray. Drag to rotate.",
     "eye_camera": "The eye camera's image (undistorted pixels, 0,0 top left). Dots: the pupil centre on every "
                   "frame used, coloured by board. Black ellipse: the pupil at the calibration target. Red x: the "
                   "eyeball centre in use, pye3d's plus the eyeball knob.",
-    "error_vs_distance": "Angular error at the scene camera for each board. Dot: the median of the board's "
+    "error_vs_distance": "Angular error at the scene camera for each board. Dot (board colour): the median of the board's "
                          "targets; bar: lowest to highest target. Left: the gaze point found at the target's known "
                          "depth (the eye model's own error). Right: the gaze point assumed at 1 m, as a tracker "
                          "without depth does (adds parallax away from 1 m). Green: within 0.5 deg. Compared "
-                         "sessions are in their own colours.",
-    "per_target": "Each target's error: the median over its 5 s hold, after the first 0.5 s. One plot per "
+                         "sessions are in their own colours. Faint dotted grey: the same session with no knobs, shown while a knob is set.",
+    "per_target": "Each target's error: the median over its hold, after the first 0.5 s. One plot per "
                   "board; grid positions 0-8 run row by row from the subject's top left (4 = centre). Dark: "
                   "known depth; pale: assume 1 m.",
 }
@@ -311,6 +344,13 @@ summary { cursor: pointer; font-weight: bold; font-size: 14px; padding: 4px 0; }
         background: #222; color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 12px;
         font-weight: normal; line-height: 1.4; z-index: 1000; text-align: left; white-space: normal; }
 .help.right:hover::after { left: auto; right: -8px; }
+.knob-head { display: flex; justify-content: space-between; align-items: center; }
+.knob-box { width: 64px; font-size: 13px; padding: 1px 4px; text-align: right; }
+.headline { width: 100%; border-collapse: collapse; font-size: 12px; margin: 4px 0 8px; }
+.headline th, .headline td { padding: 2px 4px; text-align: right; border-bottom: 1px solid #eee; }
+.headline th:first-child, .headline td:first-child { text-align: left; }
+.updating { position: fixed; top: 10px; right: 16px; background: #222; color: #fff; padding: 6px 12px;
+            border-radius: 6px; font-size: 13px; z-index: 2000; }
 """
 
 
@@ -340,6 +380,23 @@ def _track(folder: Path) -> EyeTrack:
     return track_eye(folder, settings)
 
 
+def headline_table(head: dict):
+    """The fitted kappa and each board's median error, above the knobs (DECISIONS 135)."""
+    from dash import html
+
+    def deg(v):
+        return "–" if v is None or not np.isfinite(v) else f"{v:.2f}°"
+
+    rows = [html.Tr([html.Td(f"{b['distance_m']:g} m"), html.Td(deg(b["known_deg"])), html.Td(deg(b["assume_1m_deg"]))])
+            for b in head["boards"]]
+    return html.Div([
+        html.Div(f"kappa: {head['kappa_h_deg']:+.2f}° horizontal, {head['kappa_v_deg']:+.2f}° vertical",
+                 style={"fontSize": "12px", "fontWeight": "bold"}),
+        html.Table([html.Thead(html.Tr([html.Th("median error"), html.Th("known depth"), html.Th("assume 1 m")])),
+                    html.Tbody(rows)], className="headline"),
+    ])
+
+
 def _label(folder: Path) -> str:
     return f"{folder.name} ({'simulated' if folder.parent.name == 'sim' else 'real'})"
 
@@ -361,8 +418,11 @@ def create_app(sessions: list[Path], first: Path, tracks: Tracks | None = None,
                          **{"data-help": HELP[key]})
 
     def slider(knob_id):
+        """The slider and a box showing its value, where an exact value can be typed (DECISIONS 135)."""
         label, lo, hi, step = KNOB_SLIDERS[knob_id]
-        return html.Div([html.Label(label, style=small),
+        return html.Div([html.Div([html.Label(label, style=small),
+                                   dcc.Input(id=f"{knob_id}_box", type="number", value=0.0, min=lo, max=hi,
+                                             step=step, debounce=True, className="knob-box")], className="knob-head"),
                          dcc.Slider(id=knob_id, min=lo, max=hi, step=step, value=0.0, marks={lo: f"{lo:g}", 0: "0",
                                     hi: f"{hi:g}"}, tooltip={"placement": "bottom", "always_visible": False})],
                         style={"marginBottom": "6px"})
@@ -371,6 +431,7 @@ def create_app(sessions: list[Path], first: Path, tracks: Tracks | None = None,
         return html.Details([html.Summary([title, help_icon(key)]), *children], open=True, className="group")
 
     controls = html.Div([
+        html.Div(id="headline"),
         group("sessions", "Sessions", [
             html.Label("Session", style=small),
             dcc.Dropdown(id="main_session", options=options, value=str(first), clearable=False,
@@ -379,7 +440,7 @@ def create_app(sessions: list[Path], first: Path, tracks: Tracks | None = None,
             dcc.Dropdown(id="compare_sessions", options=options, value=[], multi=True,
                          placeholder="any real or simulated sessions", style=small),
         ]),
-        group("eyeball", "Knob: eyeball centre", [
+        group("eyeball", "Knob: eyeball", [
             *[slider(k) for k in ("eyeball_x", "eyeball_y", "eyeball_z")],
             dcc.Checklist(id="eyeball_after_kappa", options=[{"label": " after the kappa fit (raw error)",
                                                               "value": "after"}], value=[], style=small),
@@ -402,31 +463,45 @@ def create_app(sessions: list[Path], first: Path, tracks: Tracks | None = None,
         ], id=f"{name}_panel", open=True, className="panel wide" if wide else "panel")
 
     graphs = dcc.Loading(html.Div([
-        panel("view_3d", "560px"), panel("eye_camera", "560px", right=True),
+        panel("view_3d", "720px", wide=True), panel("eye_camera", "520px"),
         panel("error_vs_distance", "440px", wide=True), panel("per_target", "400px", wide=True),
-    ], className="panels"), delay_show=300, overlay_style={"visibility": "visible", "opacity": 0.6})
+    ], className="panels"), delay_show=300, overlay_style={"visibility": "visible", "opacity": 0.6},
+        custom_spinner=html.Div("Updating…", className="updating"))
     app.layout = html.Div([controls, html.Div(graphs, className="main")], className="page")
 
     def figures_for(main_session, compare, values):
         knobs = knobs_from(dict(zip(KNOB_SLIDERS, values[:-1])), "after" in (values[-1] or []))
         others = [tracks.get(Path(c)) for c in (compare or []) if c != main_session]
-        return knobs, explorer_figures(tracks.get(Path(main_session)), knobs, others)
+        figs, head = explore(tracks.get(Path(main_session)), knobs, others)
+        return knobs, figs, head
 
     knob_ids = [(k, "value") for k in KNOB_SLIDERS] + [("eyeball_after_kappa", "value")]
 
-    @app.callback([Output(name, "figure") for name in FIGURES],
+    @app.callback([Output(name, "figure") for name in FIGURES] + [Output("headline", "children")],
                   [Input("main_session", "value"), Input("compare_sessions", "value")]
                   + [Input(i, p) for i, p in knob_ids] + [Input(f"{n}_legend", "value") for n in FIGURES])
     def update(main_session, compare, *values):
         knob_values, legends = values[:len(knob_ids)], values[len(knob_ids):]
-        _, out = figures_for(main_session, compare, knob_values)
+        _, out, head = figures_for(main_session, compare, knob_values)
         for name, shown in zip(FIGURES, legends):
             # the panel heading is the title; uirevision keeps the user's zoom and 3D camera
             out[name].update_layout(title=None, showlegend="show" in (shown or []), uirevision="keep",
                                     margin={"t": 30})
-        return [out[name] for name in FIGURES]
+        return [out[name] for name in FIGURES] + [headline_table(head)]
 
-    @app.callback([Output(i, p) for i, p in knob_ids], Input("reset", "n_clicks"), prevent_initial_call=True)
+    for knob in KNOB_SLIDERS:  # slider and box show the same value, whichever was moved
+        def sync(slider_value, box_value, knob=knob):
+            from dash import ctx
+
+            v = box_value if ctx.triggered_id == f"{knob}_box" else slider_value
+            v = 0.0 if v is None else v
+            return v, v
+
+        app.callback([Output(knob, "value", allow_duplicate=True), Output(f"{knob}_box", "value")],
+                     [Input(knob, "value"), Input(f"{knob}_box", "value")], prevent_initial_call=True)(sync)
+
+    @app.callback([Output(i, p, allow_duplicate=True) for i, p in knob_ids], Input("reset", "n_clicks"),
+                  prevent_initial_call=True)
     def reset(_):
         return [0.0] * len(KNOB_SLIDERS) + [[]]
 
@@ -434,7 +509,7 @@ def create_app(sessions: list[Path], first: Path, tracks: Tracks | None = None,
                   [State("main_session", "value"), State("compare_sessions", "value")]
                   + [State(i, p) for i, p in knob_ids], prevent_initial_call=True)
     def snapshot(_, main_session, compare, *values):
-        knobs, out = figures_for(main_session, compare, values)
+        knobs, out, _ = figures_for(main_session, compare, values)
         return f"Saved {save_snapshot(figures_root, Path(main_session).name, knobs, out)}"
 
     return app
