@@ -2,6 +2,8 @@
 
 A monorepo: four Python packages under `packages/`, run with `uv run <command>` from the repo root.
 
+This page is the map. For the code itself, step by step with one real frame followed through, see [page 8](8-code-step-by-step.md).
+
 ## The four packages and who uses whom
 
 ```mermaid
