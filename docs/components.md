@@ -127,6 +127,11 @@ Green = built (`packages/core`, `packages/real`); everything in the chain is bui
 - **In:** every session in `data/sessions/` and `data/sim/` whose image stage has run; the page opens the newest (or the folder given). One main session plus any others to compare; pye3d runs once per session, the first time it is picked (`Tracks`).
 - **Out:** a local page (Dash, http://127.0.0.1:8050): a session picker and knob sliders; the 3D view (compared sessions' rays in their own colour), the eye camera's pupil centres and eyeball centre, error vs distance (known depth; assume 1 m; compared sessions' curves) and per-target errors. Each knob move re-runs `evaluate` in memory (about 0.5 s simulated, 0.7 s real) and writes nothing. "Save snapshot" writes `knobs.json` and four PNGs to a new `figures/<session>/explorer/<date_time>/`. Since #16/#17 (DECISIONS 135, 137): each graph is a panel that closes, with a legend switch and a "?" help; each knob has a box showing its value where an exact one can be typed; a headline table (fitted kappa, each board's median error) sits above the knobs; a faint "no knobs" curve shows while a knob is set; boards keep one colour on every graph; "Updating…" shows while a change is worked out.
 
+## Report figures (`uv run report-figures <session>...`, `et_analysis.report_figures`)
+*Status: built (issue #7, DECISIONS 126, 151).*
+- **In:** processed sessions (image stage run).
+- **Out:** `figures/<session>/report/`: error vs distance with each switch flipped (refraction, lens centre, fixed eyeball; the explorer's graph), per-target errors, error by grid position (centre / edges / corners), the parallax check (how far "assume 1 m" moves the gaze point vs b × |1/d − 1/1 m|, and the signed vertical errors); `summary.csv`, `grid_position.csv`, `parallax.csv`. Overwritten each run.
+
 ## Visual null test (`uv run null-test`, `et_analysis.null_test`)
 *Status: built (issue #8, DECISIONS 116). See [null-test.md](null-test.md).*
 - **In:** the rig and lens files (default: `calibration/`), the recording order.

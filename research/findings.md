@@ -168,3 +168,50 @@ EllSeg's input is 320×240, so the whole 640×480 eye image used to be halved an
 The calibration target itself went from 17.4° to 0.7° of scatter. **The crop is the fix; the checks are a safety net.** With the crop, the checks (darker inside: ring minus inside ≥ 20 grey levels; pupil ≤ half the iris's width) only fire before the targets: a closed or half-closed eye (the "pupil" on a glint or the lid) and ~30 frames where the crop followed a dark patch of background beside the eye at confidence up to 0.85, which the 0.8 gate let through. On the 1114 target frames the good pupils are far from the thresholds (contrast ≥ 71.9, size ratio ≤ 0.22). Inside-the-iris caught nothing the confidence gate didn't and was dropped. A pupil failing a check now also makes the crop start again from the whole image. The 18 labelled frames (10 good, 8 bad) are in `data/labelled/` (out of git: eye images) and are a test.
 
 What is left is ~2–5° on the board, largest at tags 10 and 15; not yet looked into (eye model, rig, kappa from one target).
+
+## F17 — A fixed eyeball on a chin rest: no more flipped gaze, ~1° more at 1 m (issue #18)
+*2026-11-20, `2026-11-20_123834_S01_full` (first solo 1-2-3 m run), `2026-11-20_102839_S01_solo1m` and `2026-11-20_115230_S01_solo1m` (1 m runs, same rig). `process-session` defaults otherwise (crop and checks on, pye3d with refraction). Decision 150.*
+
+pye3d keeps a **long-term** eyeball model (the eyeball position it reports) and a **short-term** one that is re-fitted all the time and sets the gaze direction: the gaze is where the pupil sits on that short-term eyeball. In the 1-2-3 m run the short-term eyeball centre moved ~10 mm in y after sitting back down for the 2 m board while the long-term one stayed within ~4 mm, so the gaze flipped steeply down on every frame of 8 of the 9 targets (errors 47–90°), with the pupil in the same place in the image as at 3 m. Milder on the 1 m bottom row (27°, 17°). The short-term model is there for headset slip, which a chin rest doesn't have.
+
+Tried in memory on the saved ellipses (median error per board, 1 / 2 / 3 m, not the calibration target):
+
+| Gaze from | 1 m | 2 m | 3 m | 102839 (1 m) |
+|---|---|---|---|---|
+| pye3d as is (before) | 4.7° | 66° | 4.2° | 2.5° |
+| long-term eyeball instead | 11.7° | 21.5° | 9.5° | – |
+| a fresh pye3d per board | 4.7° | 14.1° | 20.6° | – |
+| ellipse shape, eyeball still re-fitted | 4.3° | 69.5° | 3.6° | 3.5° |
+| eyeball fixed after the 1 m warm-up, gaze from the eyeball | 12.8° | 12.9° | 14.5° | 10.0° |
+| **eyeball fixed after the 1 m warm-up, gaze from the ellipse shape** (default now) | **4.3°** | **5.1°** | **4.3°** | **3.5°** |
+
+"Ellipse shape": a pupil ellipse fits two possible pupil circles; the eyeball only picks which one (pye3d's unprojected normal). Taking the direction from where the pupil sits on the eyeball is very sensitive to the eyeball's position, which pye3d gets wrong by millimetres; the ellipse shape isn't. Fixing at the end of the warm-up or of the calibration target gives the same result.
+
+With the new default, written to the sessions (old runs renamed `_fixed-off`):
+
+| Session | Before: median (worst) | Fixed: median (worst) |
+|---|---|---|
+| 123834 full, 1 m | 4.67° (26.95°) | 4.34° (6.47°) |
+| 123834 full, 2 m | 66.07° (90.01°) | 5.12° (6.75°) |
+| 123834 full, 3 m | 4.15° (9.54°) | 4.27° (6.63°) |
+| 102839, 1 m | 2.49° (5.03°) | 3.48° (6.18°) |
+| 115230, 1 m | 1.49° (15.62°) | 2.70° (8.50°) |
+
+**No flips, worst target under 10° everywhere; the cost is ~1° of median at 1 m.** The calibration target's own scatter rises from ~0.7° to ~2.5°: the ellipse shape is noisier frame to frame, likely because these ellipses are nearly round (minor/major ~0.7–0.9), where the shape says little about the direction. Not yet checked.
+
+## F18 — Parallax is there, but it cancels the pipeline's own upward offset (issue #7)
+*2026-11-24, the three good full runs of 20 Nov (`123834`, `135547`, `140529`), defaults (fixed eyeball, refraction on). `uv run report-figures`; numbers in `figures/<session>/report/parallax.csv`. Decision 151.*
+
+On a perfect simulated eye "assume 1 m" costs exactly the parallax: the measured error matches the prediction within 5% at 0.5, 2 and 3 m; the small-angle formula b × |1/d − 1/1 m| is within 15% at 2 and 3 m but not at 0.5 m.
+
+On the real runs, assuming 1 m **moves the gaze point by the predicted parallax** (b = 149–164 mm, mostly vertical: the eye sits below the scene camera): 3.9–4.4° at 2 m (predicted 4.0–4.5°) and 5.3–5.8° at 3 m (predicted 5.4–6.0°), downwards. But the **size** of the "assume 1 m" error is about the same as the known-depth error (difference −0.7° to +0.7°), because the known-depth gaze already sits **2–3.6° above** the target at every distance:
+
+| Run | vertical error, known depth 1 / 2 / 3 m | "assume 1 m" 1 / 2 / 3 m |
+|---|---|---|
+| 123834 | −2.3° / −3.2° / −2.1° | −2.4° / +0.8° / +3.4° |
+| 135547 | −1.8° / −3.6° / −3.5° | −1.9° / +0.8° / +2.2° |
+| 140529 | −2.1° / −2.1° / −1.8° | −2.1° / +1.6° / +3.3° |
+
+(− = above the target.) The parallax first cancels that offset, then overshoots. So comparing error **sizes** hides the parallax; the report should show signed errors. The upward offset is the same at every distance, so it looks like a direction error (kappa-like, or a tilt) rather than an eyeball-position error, which would shrink with distance. Kappa is fitted at 1 m, so a constant offset at 1 m is unexpected: not yet explained. It may come from the gap between the calibration target's median (what kappa is fitted to) and how the grid targets are looked at.
+
+Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 / 2.8°; refraction off 3.7 / 2.8 / 2.5° (kappa vertical +6.7° instead of +0.5°); lens centre off 4.0 / 3.3 / 2.8°; fixed eyeball off 3.5 / 6.0 / 4.9° (worst 24°).

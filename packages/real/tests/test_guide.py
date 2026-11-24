@@ -73,3 +73,41 @@ def test_space_during_a_hold_and_early_ticks_change_nothing():
     assert guide.tick(22.9) == []
     guide.tick(23.0)
     assert (guide.segments[-1].start, guide.segments[-1].end) == (20.0, 23.0)
+
+
+# Issue #6, DECISIONS 147-149: board changes in the solo 1-2-3 m run
+from et_core.protocol import solo_protocol  # noqa: E402
+
+
+def at_first_board_change():
+    guide = Guide(solo_protocol())
+    guide.start()
+    while guide.current.board_change_m is None:
+        guide.on_space(0.0, tag_seen=True)
+        guide.tick(1000.0)
+    return guide
+
+
+def test_a_board_change_continues_straight_away_once_the_new_board_is_seen():
+    guide = at_first_board_change()
+    n = len(guide.segments)
+    events = guide.on_space(5000.0, tag_seen=True)
+    assert events == [("tick", None), ("say", guide.current.text)]
+    assert guide.current.target is None and "2 m board" in guide.current.text  # the warm-up
+    assert len(guide.segments) == n  # nothing recorded for the change itself
+
+
+def test_a_board_change_waits_while_the_new_board_is_not_seen():
+    guide = at_first_board_change()
+    said = [text for kind, text in guide.on_space(5000.0, tag_seen=False) if kind == "say"]
+    assert len(said) == 1 and "2 m board" in said[0] and "not see" in said[0].lower()
+    assert guide.current.board_change_m == 2.0
+
+
+def test_the_full_solo_run_records_warm_ups_and_targets_but_not_board_changes():
+    steps = solo_protocol()
+    guide = Guide(steps)
+    run_through(guide)
+    assert len(guide.segments) == len(steps) - 2
+    assert [s.tag_id for s in guide.segments].count(None) == 3  # three warm-ups
+    assert [s.step for s in guide.segments] == [i for i, s in enumerate(steps) if s.board_change_m is None]

@@ -46,3 +46,8 @@ def test_each_check_can_be_switched_off(session):
     assert (no_size["dropped_not_darker"], no_size["dropped_too_big"]) == (3, 0)
     assert GazeSettings(check_darker=False).run_name.endswith("_darker-off")
     assert GazeSettings(check_size=False).run_name.endswith("_size-off")
+
+
+def test_the_fixed_eyeball_is_on_by_default_and_named_when_off():  # DECISIONS 150
+    assert GazeSettings().fixed_eyeball
+    assert GazeSettings(fixed_eyeball=False).run_name.endswith("_fixed-off")

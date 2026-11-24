@@ -10,6 +10,11 @@ A wrapper around pye3d (DECISIONS 6):
 - pye3d assumes square pixels (one focal length). With square_pixel_correction
   (default on, findings F10) each ellipse is stretched in y by fx/fy.
 - pye3d only trusts its eyeball centre after ~5 s of varied gaze (warm-up).
+- fix_eyeball() (issue #18, DECISIONS 150): for a chin rest. The eyeball centre stops
+  moving, and each frame's gaze comes from the pupil ellipse's own shape; the fixed
+  eyeball only picks which of its two possible directions is right. pye3d's default
+  takes the gaze from where the pupil sits on a short-term eyeball that keeps being
+  re-fitted, and on 20 Nov that eyeball moved ~10 mm and flipped the gaze (findings F17).
 
 Outputs are mm in eye-camera coordinates (ADR 0002).
 """
@@ -56,6 +61,13 @@ class EyeModel:
         focal = fx if square_pixel_correction else (fx + fy) / 2
         self._detector = Detector3D(camera=CameraModel(focal_length=focal, resolution=(width, height)))
         self._start: float | None = None
+        self.eyeball_fixed = False
+
+    def fix_eyeball(self) -> None:
+        """From now on: the eyeball centre stays where it is, the gaze comes from each
+        ellipse's shape (pye3d's frozen long-term model plus its unprojected normal)."""
+        self._detector.is_long_term_model_frozen = True
+        self.eyeball_fixed = True
 
     def update(self, ellipse: Ellipse, timestamp: float, confidence: float = 1.0) -> EyeEstimate:
         if self._start is None:
@@ -71,10 +83,18 @@ class EyeModel:
             shifted = Ellipse(shifted.center, shifted.major, shifted.minor, (aligned + ALIGNED_NUDGE_DEG) % 180.0)
         datum = {"timestamp": timestamp, "confidence": confidence, "ellipse": shifted.to_pye3d()}
         out = self._detector.update_and_detect(datum, frame=None, apply_refraction_correction=self.refraction)
+        normal = np.array(out["circle_3d"]["normal"])
+        if self.eyeball_fixed:
+            det = self._detector
+            circle = det.long_term_model.predict_pupil_circle(det._extract_observation(datum), use_unprojection=True)
+            if self.refraction:
+                circle = det.long_term_model.apply_refraction_correction(circle)
+            if not circle.is_null():
+                normal = np.array(circle.normal)
         return EyeEstimate(
             timestamp=timestamp,
             eyeball_centre_mm=np.array(out["sphere"]["center"]),
-            gaze_direction=np.array(out["circle_3d"]["normal"]),
+            gaze_direction=normal,
             confidence=out["confidence"],
             model_confidence=out["model_confidence"],
             warmed_up=timestamp - self._start >= WARM_UP_S,

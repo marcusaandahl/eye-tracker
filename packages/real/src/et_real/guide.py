@@ -13,6 +13,7 @@ from et_core.session import Segment
 
 Event = tuple[str, str | None]
 NOT_SEEN = "The scene camera can not see that target's tag. Check the board is in view."
+BOARD_NOT_SEEN = "The scene camera can not see the {d:g} m board yet."
 
 
 class Guide:
@@ -39,9 +40,16 @@ class Guide:
 
     def on_space(self, now: float, tag_seen: bool) -> list[Event]:
         """Start holding the current step, unless its target's tag isn't visible
-        (then warn and stay on it). The warm-up has no tag to check."""
+        (then warn and stay on it). The warm-up has no tag to check. A board change
+        moves straight on once a tag of the new board is seen; nothing is recorded."""
         if self.done or self.holding:
             return []
+        d = self.current.board_change_m
+        if d is not None:
+            if not tag_seen:
+                return [("say", BOARD_NOT_SEEN.format(d=d) + " " + self.current.text)]
+            self.index += 1
+            return [("tick", None), ("done", None) if self.done else ("say", self.current.text)]
         if self.current.target is not None and not tag_seen:
             return [("say", NOT_SEEN + " " + self.current.text)]
         self._hold_start = now

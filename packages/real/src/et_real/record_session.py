@@ -1,6 +1,6 @@
-"""Guided recording of a session (issue #3): the solo 1 m trial.
+"""Guided recording of a solo session (issues #3, #6): the 1, 2 and 3 m boards.
 
-    uv run record-session --subject S01 --eye right [--skip-rig]
+    uv run record-session --subject S01 --eye right [--skip-rig] [--only-1m]
     uv run edit-rig                 (only update calibration/rig.json, no recording)
 
 Uses the calibration files: calibration/eye_camera.json, scene_camera.json (lens),
@@ -8,7 +8,11 @@ rig.json (default rig, the template for each session) and tags.json (tag sizes
 measured on the prints; tag distance scales with size). All are copied into the
 session folder.
 
-1. Creates data/sessions/<YYYY-MM-DD_HHMMSS>_<subject>_solo1m/, opens the default rig
+Default run: warm-up, calibration target, 1 m grid; then for the 2 m and 3 m boards:
+get up and set the board up, sit back, Space (once a tag of that board is seen),
+a 10 s warm-up and its grid (DECISIONS 147-149). --only-1m stops after the 1 m grid.
+
+1. Creates data/sessions/<YYYY-MM-DD_HHMMSS>_<subject>_full/ (_solo1m with --only-1m), opens the default rig
    file calibration/rig.json in a text editor: check or update it, save, and press
    Enter in the terminal. It's then copied into the session (DECISIONS 89, 96).
    --skip-rig uses the default rig unedited (only if nothing on the rig has moved).
@@ -34,7 +38,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from et_core.lens import LensCalibration
-from et_core.protocol import solo_1m_protocol
+from et_core.protocol import Step, solo_1m_protocol, solo_protocol
 from et_core.rig import CONVENTIONS, Rig
 from et_core.session import load_session
 from et_core.tag_geometry import TagSizes
@@ -205,7 +209,13 @@ def wrap(text: str, width: int = 95) -> list[str]:
     return lines + [line]
 
 
-def record(subject: str, eye: str, skip_rig: bool = False) -> Path:
+def run_protocol(only_1m: bool) -> tuple[str, str, list[Step]]:
+    """(protocol name in session.json, folder suffix, steps): 1-2-3 m unless only_1m."""
+    return ("solo_1m", "solo1m", solo_1m_protocol()) if only_1m else ("solo_full", "full", solo_protocol())
+
+
+def record(subject: str, eye: str, skip_rig: bool = False, only_1m: bool = False) -> Path:
+    protocol, suffix, steps = run_protocol(only_1m)
     lenses = {}
     for cam in ("eye", "scene"):
         path = REPO / "calibration" / f"{cam}_camera.json"
@@ -215,15 +225,14 @@ def record(subject: str, eye: str, skip_rig: bool = False) -> Path:
     if not TAG_SIZES.exists():
         raise SystemExit(f"No tag sizes file at {TAG_SIZES.relative_to(REPO)}: measure the printed tags first.")
     tag_sizes = TagSizes.load(TAG_SIZES)
-    missing = [s.target.tag_id for s in solo_1m_protocol() if s.target and s.target.tag_id not in
+    missing = [s.target.tag_id for s in steps if s.target and s.target.tag_id not in
                {i for p in tag_sizes.prints for i in p.ids}]
     if missing:
         raise SystemExit(f"Tags {sorted(set(missing))} are not in {TAG_SIZES.relative_to(REPO)}.")
 
     started = datetime.now()
-    folder = SESSIONS / f"{started:%Y-%m-%d_%H%M%S}_{subject}_solo1m"
-    steps = solo_1m_protocol()
-    info = {"subject": subject, "eye": eye, "protocol": "solo_1m", "started": started.isoformat(timespec="seconds"),
+    folder = SESSIONS / f"{started:%Y-%m-%d_%H%M%S}_{subject}_{suffix}"
+    info = {"subject": subject, "eye": eye, "protocol": protocol, "started": started.isoformat(timespec="seconds"),
             "clock": "time.monotonic() seconds, same for frames and segments"}
     with SessionWriter(folder, info) as writer:
         rig = prepare_rig_file(folder, skip=skip_rig)
@@ -246,16 +255,21 @@ def record(subject: str, eye: str, skip_rig: bool = False) -> Path:
                     events = []
                     cv2.waitKey(10)
                     continue
-                expected = guide.current.target.tag_id if guide.current.target else None
+                expected = guide.current.expected_tags
                 tags = detect_tags(cv2.cvtColor(scene_img, cv2.COLOR_BGR2GRAY))
+                seen_now = bool(expected & tags.keys())
                 for tid, corners in tags.items():
-                    colour = (0, 255, 0) if tid == expected else (0, 140, 255)
+                    colour = (0, 255, 0) if tid in expected else (0, 140, 255)
                     cv2.polylines(scene_img, [corners.astype(np.int32)], True, colour, 2)
                     cv2.putText(scene_img, str(tid), tuple(corners[0].astype(int)), cv2.FONT_HERSHEY_SIMPLEX, 0.7,
                                 colour, 2)
                 shown = side_by_side(eye_img, scene_img)
-                status = "RECORDING - keep looking" if guide.holding else "Space when looking at the dot"
-                seen = "" if expected is None else f"   tag {expected}: {'seen' if expected in tags else 'NOT SEEN'}"
+                change = guide.current.board_change_m
+                status = ("RECORDING - keep looking" if guide.holding else
+                          "Space when back in the chin rest" if change is not None else "Space when looking at the dot")
+                what = (f"{change:g} m board" if change is not None else
+                        f"tag {next(iter(expected))}" if expected else None)
+                seen = "" if what is None else f"   {what}: {'seen' if seen_now else 'NOT SEEN'}"
                 put_lines(shown, [f"step {guide.index + 1}/{len(steps)}   {status}{seen}",
                                   *wrap(guide.current.text), "Space record   Enter repeat   q stop"])
                 cv2.imshow("record-session", shown)
@@ -266,7 +280,7 @@ def record(subject: str, eye: str, skip_rig: bool = False) -> Path:
                     stopped = True
                     break
                 if key == ord(" "):
-                    events += guide.on_space(now, tag_seen=expected in tags)
+                    events += guide.on_space(now, tag_seen=seen_now)
                 elif key in (13, 10):
                     events += guide.on_enter()
                 events += guide.tick(now)
@@ -335,8 +349,10 @@ def main() -> None:
     parser.add_argument("--eye", required=True, choices=["left", "right"], help="the recorded (dominant) eye")
     parser.add_argument("--skip-rig", action="store_true",
                         help="use the default rig (calibration/rig.json) unedited: no editor, no waiting")
+    parser.add_argument("--only-1m", action="store_true",
+                        help="only the 1 m board (warm-up, calibration target, 9 targets); default is 1, 2 and 3 m")
     args = parser.parse_args()
-    folder = record(args.subject, args.eye, args.skip_rig)
+    folder = record(args.subject, args.eye, args.skip_rig, args.only_1m)
     print_check(folder)
     video = export_side_by_side(folder)
     print(f"  wrote {video.name}")

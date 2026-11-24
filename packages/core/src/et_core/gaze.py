@@ -107,6 +107,7 @@ class GazeSettings:
     min_confidence: float = 0.8  # DECISIONS 99
     check_darker: bool = True  # drop pupils not darker than around them (DECISIONS 145)
     check_size: bool = True  # drop pupils more than half the iris's width (DECISIONS 145)
+    fixed_eyeball: bool = True  # eyeball fixed after the first warm-up, gaze from ellipse shape (DECISIONS 150)
     knobs: Knobs = Knobs()  # errors put in on purpose (issue #10)
 
     @property
@@ -115,6 +116,7 @@ class GazeSettings:
                 f"_undistort-{'on' if self.undistort else 'off'}"
                 + ("" if self.square_pixel_correction else "_squarepx-off") + ("" if self.eye_crop else "_crop-off")
                 + ("" if self.check_darker else "_darker-off") + ("" if self.check_size else "_size-off")
+                + ("" if self.fixed_eyeball else "_fixed-off")
                 + self.knobs.name)
 
     @property
@@ -190,9 +192,13 @@ def track_eye(folder: Path, settings: GazeSettings = GazeSettings()) -> EyeTrack
     # pye3d on every kept frame, in time order (warm-up first); confidence gate is ours (DECISIONS 99)
     model = EyeModel(s.eye_lens, refraction=settings.refraction, lens_centre_correction=settings.lens_centre_correction,
                      square_pixel_correction=settings.square_pixel_correction)
+    # chin rest: the eyeball is fixed once the first warm-up is over (DECISIONS 150)
+    fix_at = next((g.end for g in s.segments if g.tag_id is None), None) if settings.fixed_eyeball else None
     frames = []
     for r in _read_ellipses(images / "ellipses.csv"):
         t = float(r["t"])
+        if fix_at is not None and t >= fix_at and not model.eyeball_fixed:
+            model.fix_eyeball()
         def measure(key):
             v = r.get(key, "")
             return None if v in ("", None) else float(v)

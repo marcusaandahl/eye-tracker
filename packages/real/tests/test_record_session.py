@@ -19,3 +19,11 @@ def test_the_session_gets_the_scene_lens_for_the_recorded_size():
 
 def test_the_eye_lens_is_kept_as_calibrated():
     assert recording_lens(EYE_LENS, "eye") is EYE_LENS
+
+
+def test_a_run_is_1_2_3_m_by_default_and_1_m_only_on_request():  # DECISIONS 149
+    from et_core.protocol import solo_1m_protocol, solo_protocol
+    from et_real.record_session import run_protocol
+
+    assert run_protocol(only_1m=False) == ("solo_full", "full", solo_protocol())
+    assert run_protocol(only_1m=True) == ("solo_1m", "solo1m", solo_1m_protocol())

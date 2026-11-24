@@ -35,6 +35,8 @@ def main() -> None:
                         help="keep pupils that are not darker than around them (DECISIONS 145)")
     parser.add_argument("--no-check-size", action="store_true",
                         help="keep pupils more than half as wide as the iris (DECISIONS 145)")
+    parser.add_argument("--no-fixed-eyeball", action="store_true",
+                        help="pye3d as is: keep re-fitting the eyeball, gaze from where the pupil sits on it")
     parser.add_argument("--redo-images", action="store_true", help="re-run EllSeg and tag detection")
     parser.add_argument("--no-video", action="store_true", help="skip gaze.mp4")
     parser.add_argument("--knob", action="append", default=[], metavar="NAME=VALUES", help=KNOB_HELP)
@@ -49,7 +51,7 @@ def main() -> None:
                             square_pixel_correction=not a.no_square_pixels, undistort=not a.no_undistort,
                             eye_crop=not a.no_eye_crop,
                             min_confidence=a.min_confidence, check_darker=not a.no_check_darker,
-                            check_size=not a.no_check_size, knobs=knobs)
+                            check_size=not a.no_check_size, fixed_eyeball=not a.no_fixed_eyeball, knobs=knobs)
     images = image_run_dir(a.folder, settings.undistort, settings.eye_crop)
     if a.redo_images or not (images / "ellipses.csv").exists():
         print(f"Image stages (undistort {'on' if settings.undistort else 'off'}): EllSeg + tags ...")
