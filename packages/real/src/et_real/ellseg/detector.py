@@ -22,6 +22,8 @@ import cv2
 import numpy as np
 import torch
 
+from et_core.named_types import Affine2D
+
 from .model import INPUT_HW, DenseElNet
 
 BACKGROUND, IRIS, PUPIL = 0, 1, 2
@@ -39,8 +41,8 @@ class EllSegResult:
     pupil: CvEllipse | None  # original image pixels
     iris: CvEllipse | None
     pupil_confidence: float  # mean P(pupil) over pupil pixels; 0 if none
-    seg: np.ndarray  # 240x320 uint8 labels on the network canvas
-    to_canvas: np.ndarray  # 3x3: original pixels -> canvas pixels
+    seg: np.ndarray  # 240x320 uint8 labels on the network canvas: 0 background, 1 iris, 2 pupil
+    to_canvas: Affine2D  # 3x3: original pixels -> canvas pixels
     ms: float  # total time for this call
 
 

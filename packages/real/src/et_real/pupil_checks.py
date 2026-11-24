@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import cv2
 import numpy as np
+from et_core.named_types import CvEllipse, GreyImage
 
 RING_SCALE = 1.8  # the ring: the pupil ellipse grown 1.8×, minus the pupil
 
 
-def pupil_measures(gray: np.ndarray, pupil, iris) -> tuple[float, float | None]:
+def pupil_measures(gray: GreyImage, pupil: CvEllipse, iris: CvEllipse | None) -> tuple[float, float | None]:
     """(contrast, size_ratio) for OpenCV-format ellipses in `gray`'s pixels.
     contrast: mean grey of the ring around the pupil minus mean grey inside it (0 if
     either is empty, e.g. off the image). size_ratio: pupil major / iris major (None

@@ -18,10 +18,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from et_core.named_types import Direction, PointMM, Rotation, Vector3Like
 from et_core.rig import Rig
 
 
-def _camera_axes(tilt_deg: float, facing_forward: bool) -> np.ndarray:
+def _camera_axes(tilt_deg: float, facing_forward: bool) -> Rotation:
     """Camera axes (columns x, y, z) in the rig frame."""
     t = np.radians(tilt_deg)
     s, c = np.sin(t), np.cos(t)
@@ -35,10 +36,10 @@ def _camera_axes(tilt_deg: float, facing_forward: bool) -> np.ndarray:
 
 @dataclass(frozen=True)
 class RigGeometry:
-    eye_R: np.ndarray  # eye-camera directions -> rig frame
-    eye_origin: np.ndarray  # eye lens tip, rig frame (mm)
-    scene_R: np.ndarray
-    scene_origin: np.ndarray
+    eye_R: Rotation  # eye camera's axes in the rig frame: eye-camera directions -> rig frame
+    eye_origin: PointMM  # eye camera's lens tip, rig frame
+    scene_R: Rotation  # scene camera's axes in the rig frame
+    scene_origin: PointMM  # scene camera's lens tip, rig frame
 
     @classmethod
     def from_rig(cls, rig: Rig) -> RigGeometry:
@@ -49,23 +50,23 @@ class RigGeometry:
             rig.scene_pivot_to_lens_tip_mm, float)
         return cls(eye_R, eye_origin, scene_R, scene_origin)
 
-    def eye_dir_to_rig(self, d) -> np.ndarray:
+    def eye_dir_to_rig(self, d: Vector3Like) -> Direction:
         return self.eye_R @ np.asarray(d, float)
 
-    def scene_dir_to_rig(self, d) -> np.ndarray:
+    def scene_dir_to_rig(self, d: Vector3Like) -> Direction:
         return self.scene_R @ np.asarray(d, float)
 
-    def eye_to_rig(self, p) -> np.ndarray:
+    def eye_to_rig(self, p: Vector3Like) -> PointMM:
         return self.eye_origin + self.eye_R @ np.asarray(p, float)
 
-    def rig_to_scene(self, p) -> np.ndarray:
+    def rig_to_scene(self, p: Vector3Like) -> PointMM:
         return self.scene_R.T @ (np.asarray(p, float) - self.scene_origin)
 
-    def rig_dir_to_scene(self, d) -> np.ndarray:
+    def rig_dir_to_scene(self, d: Vector3Like) -> Direction:
         return self.scene_R.T @ np.asarray(d, float)
 
-    def eye_to_scene(self, p) -> np.ndarray:
+    def eye_to_scene(self, p: Vector3Like) -> PointMM:
         return self.rig_to_scene(self.eye_to_rig(p))
 
-    def eye_dir_to_scene(self, d) -> np.ndarray:
+    def eye_dir_to_scene(self, d: Vector3Like) -> Direction:
         return self.rig_dir_to_scene(self.eye_dir_to_rig(d))

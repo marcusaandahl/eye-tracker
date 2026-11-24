@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-DISTANCES_M = (0.5, 1.0, 2.0, 3.0)
+DISTANCES_M: tuple[float, ...] = (0.5, 1.0, 2.0, 3.0)
 CALIBRATION_DISTANCE_M = 1.0
 CALIBRATION_GRID_POS = 4  # centre of the 1 m board -> tag 13
 HOLD_S = 3.0  # DECISIONS 142 (was 5 s, DECISIONS 110; 2 s before that)
 WARM_UP_S = 10.0
-POSITION_NAMES = [
+POSITION_NAMES: list[str] = [
     "top left", "top middle", "top right",
     "middle left", "centre", "middle right",
     "bottom left", "bottom middle", "bottom right",
@@ -58,8 +58,8 @@ class Step:
         return set()
 
 
-RECORDING_DISTANCE_ORDER_M = (1.0, 0.5, 2.0, 3.0)  # DECISIONS 44
-GRID_HALF_ANGLE_DEG = {0.5: 15.0, 1.0: 15.0, 2.0: 15.0, 3.0: 10.0}  # DECISIONS 28
+RECORDING_DISTANCE_ORDER_M: tuple[float, ...] = (1.0, 0.5, 2.0, 3.0)  # DECISIONS 44
+GRID_HALF_ANGLE_DEG: dict[float, float] = {0.5: 15.0, 1.0: 15.0, 2.0: 15.0, 3.0: 10.0}  # DECISIONS 28
 
 
 def recording_order() -> list[tuple[Target, bool]]:
@@ -72,7 +72,7 @@ def recording_order() -> list[tuple[Target, bool]]:
     return order
 
 
-SOLO_DISTANCES_M = (1.0, 2.0, 3.0)  # DECISIONS 139 (no 0.5 m), 147
+SOLO_DISTANCES_M: tuple[float, ...] = (1.0, 2.0, 3.0)  # DECISIONS 139 (no 0.5 m), 147
 
 
 def board_tags(distance_m: float) -> list[int]:

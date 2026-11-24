@@ -8,9 +8,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Iterator
 
 import cv2
 import numpy as np
+from et_core.named_types import Camera, Image, Seconds, SessionInfo
 from et_core.session import CAMERAS, Session, SessionFilesWriter
 
 FOURCC = "FFV1"  # lossless; checked to read back bit for bit with this OpenCV build
@@ -21,15 +23,15 @@ GAP_FACTOR = 3.0  # a gap longer than 3 × the usual frame interval is reported
 class SessionWriter(SessionFilesWriter):
     """A recording: the session files plus one lossless video per camera."""
 
-    def __init__(self, folder: Path, info: dict):
+    def __init__(self, folder: Path, info: SessionInfo) -> None:
         super().__init__(folder, info)
-        self._video: dict[str, cv2.VideoWriter] = {}
+        self._video: dict[Camera, cv2.VideoWriter] = {}
 
-    def add_frame(self, camera: str, frame: np.ndarray, t: float) -> None:
+    def add_frame(self, camera: Camera, frame: Image, t: Seconds) -> None:
         """Called from that camera's own capture thread; cameras never share a writer."""
         if camera not in self._video:
             h, w = frame.shape[:2]
-            vw = cv2.VideoWriter(str(self.folder / f"{camera}.mkv"), cv2.VideoWriter_fourcc(*FOURCC), NOMINAL_FPS, (w, h))
+            vw = cv2.VideoWriter(str(self.folder / f"{camera}.mkv"), cv2.VideoWriter.fourcc(*FOURCC), NOMINAL_FPS, (w, h))
             if not vw.isOpened():
                 raise RuntimeError(f"Could not open a lossless {FOURCC} video writer for {camera}")
             self._video[camera] = vw
@@ -42,7 +44,7 @@ class SessionWriter(SessionFilesWriter):
         super().close()
 
 
-def frames(session: Session, camera: str):
+def frames(session: Session, camera: Camera) -> Iterator[Image]:
     """The camera's frames, in order, exactly as recorded."""
     cap = cv2.VideoCapture(str(Path(session.folder) / f"{camera}.mkv"))
     try:
@@ -57,10 +59,10 @@ def frames(session: Session, camera: str):
 
 @dataclass
 class SessionReport:
-    frames: dict[str, int] = field(default_factory=dict)
-    fps: dict[str, float] = field(default_factory=dict)
-    largest_gap_s: dict[str, float] = field(default_factory=dict)
-    frames_per_segment: dict[str, list[int]] = field(default_factory=dict)
+    frames: dict[Camera, int] = field(default_factory=dict)  # frames in each video
+    fps: dict[Camera, float] = field(default_factory=dict)  # from the usual (median) frame interval
+    largest_gap_s: dict[Camera, float] = field(default_factory=dict)
+    frames_per_segment: dict[Camera, list[int]] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
 
 

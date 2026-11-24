@@ -13,12 +13,14 @@ from pathlib import Path
 
 import numpy as np
 
+from et_core.named_types import CameraMatrix, Distortion
+
 
 @dataclass(frozen=True)
 class LensCalibration:
     resolution: tuple[int, int]  # (width, height) in pixels
-    K: np.ndarray
-    distortion: np.ndarray
+    K: CameraMatrix
+    distortion: Distortion
     reprojection_error_px: float
 
     def save(self, path: Path) -> None:
@@ -51,7 +53,7 @@ class LensCalibration:
     def load(cls, path: Path) -> LensCalibration:
         d = json.loads(Path(path).read_text())
         return cls(
-            resolution=tuple(d["resolution"]),
+            resolution=(int(d["resolution"][0]), int(d["resolution"][1])),
             K=np.array(d["K"], float),
             distortion=np.array(d["distortion"], float),
             reprojection_error_px=d["reprojection_error_px"],

@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 
 from et_core.lens import LensCalibration
+from et_core.named_types import Direction, PixelPoints
 
 
 @dataclass(frozen=True)
@@ -32,7 +33,7 @@ def calibrate(views: list[np.ndarray], board: Checkerboard, resolution: tuple[in
     img = [np.asarray(v, np.float32).reshape(-1, 1, 2) for v in views]
     rms, K, dist, _, _ = cv2.calibrateCamera(obj, img, resolution, None, None)
     return LensCalibration(
-        resolution=tuple(resolution),
+        resolution=(int(resolution[0]), int(resolution[1])),
         K=K,
         distortion=dist.ravel(),
         reprojection_error_px=float(rms),
@@ -100,7 +101,8 @@ MIN_SIZE_CHANGE = 0.15  # relative change in apparent size
 MIN_TILT_CHANGE_DEG = 10.0
 
 
-def _view_summary(corners: np.ndarray, board: Checkerboard, resolution: tuple[int, int]):
+def _view_summary(corners: PixelPoints, board: Checkerboard,
+                  resolution: tuple[int, int]) -> tuple[np.ndarray, float, Direction]:
     """Where the board is (centre px), how big it looks (sqrt of its area in px)
     and which way it faces (unit normal). The normal uses a rough guessed lens
     (focal length = image width, centre = middle pixel): good enough to say

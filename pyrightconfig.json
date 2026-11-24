@@ -1,0 +1,9 @@
+{
+  "include": ["packages/core/src", "packages/real/src", "packages/sim/src", "packages/analysis/src", "tools"],
+  "exclude": ["**/__pycache__", "packages/real/src/et_real/ellseg/model.py"],
+  "venvPath": ".",
+  "venv": ".venv",
+  "pythonVersion": "3.13",
+  "typeCheckingMode": "basic",
+  "reportMissingTypeStubs": false
+}

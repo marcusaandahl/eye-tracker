@@ -77,6 +77,35 @@ flowchart LR
 | `process.py` | `process-session`: stage 1 + stage 2 + video |
 | `gaze_video.py`, `export_session.py`, `display.py` | the videos |
 
+## Types
+
+Every function says what it takes and gives. Arrays get names that say what they are, from `et_core/named_types.py`:
+
+| Name | What it is |
+|---|---|
+| `PointMM` | 3 numbers: a position in mm (the variable name says which frame) |
+| `Direction` | 3 numbers of length 1: a direction (optical axis, line of sight) |
+| `Rotation` | 3×3: a camera's axes in the rig frame |
+| `CameraMatrix`, `Distortion` | a lens: K and its 5 distortion numbers |
+| `Image`, `GreyImage` | a picture: colour (BGR) or one brightness per pixel |
+| `TagCorners`, `PixelPoints` | pixel positions: a tag's 4 corners, or N points |
+| `CvEllipse` | OpenCV's ellipse `((cx, cy), (w, h), angle)`; `et_core.ellipse.Ellipse` is the project's own |
+| `Seconds`, `Times` | a time, or one per frame, on the recording's clock |
+| `Camera` | `"eye"` or `"scene"` |
+
+The gaze stage passes these along (all in `et_core/gaze.py`):
+
+```mermaid
+flowchart LR
+    CSV[("ellipses.csv<br/>one row per eye frame")] --> TF["<b>TrackedFrame</b><br/>frame, t, drop reason<br/>+ <b>EyeSample</b> (pye3d, eye camera frame)<br/>or None if dropped"]
+    TF -- "evaluate:<br/>into the rig frame,<br/>knobs applied" --> EF["<b>EvaluatedFrame</b><br/>+ its Segment<br/>+ <b>RigSample</b>"]
+    EF --> GR[("<b>GazeRow</b> → gaze.csv<br/>per frame on a target")]
+    EF --> RR[("<b>ResultRow</b> → results.csv<br/>per step")]
+    EF --> ER[("<b>EyeballRow</b> → eyeball.csv")]
+```
+
+A `DropReason` is one of `"low_confidence"`, `"not_darker"`, `"too_big"`. The types are checked with `uvx pyright` (settings in `pyrightconfig.json`): 0 errors. They are only checked by that command, not while the code runs.
+
 ## Tests
 
 `uv run pytest` (about 1.5 minutes). Each package has a `tests/` folder. Most tests run on simulated or drawn data, where the right answer is known; the few that need real eye images skip when `data/` is missing.

@@ -23,6 +23,7 @@ import csv
 import json
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
+from typing import Literal, Mapping, Sequence, TypedDict
 
 import numpy as np
 
@@ -35,9 +36,10 @@ from et_core.error import (
 )
 from et_core.eye_model import EyeModel
 from et_core.kappa import Kappa
-from et_core.pupil_checks import failed_check
+from et_core.named_types import Direction, PointMM, Seconds, TagCorners
+from et_core.pupil_checks import DropReason, failed_check
 from et_core.rig_geometry import RigGeometry
-from et_core.session import Session, load_session
+from et_core.session import Segment, Session, load_session
 from et_core.tag_geometry import tag_position
 
 SETTLE_S = 0.5  # the eye is still settling right after Space (PRD 03)
@@ -61,7 +63,7 @@ class Knobs:
     @property
     def name(self) -> str:
         """Run-folder suffix, e.g. "_knob-eyeball2,0,0-afterkappa_knob-kappa0.5,0"; "" when off."""
-        def v(xs):
+        def v(xs: tuple[float, ...]) -> str:
             return ",".join(f"{x:g}" for x in xs)
         parts = []
         if self.eyeball_offset_mm != (0.0, 0.0, 0.0):
@@ -124,11 +126,122 @@ class GazeSettings:
         return f"images_undistort-{'on' if self.undistort else 'off'}" + ("" if self.eye_crop else "_crop-off")
 
 
+# ---- what the gaze stage passes around ----
+
+@dataclass(frozen=True)
+class EyeSample:
+    """What pye3d gave for one kept eye frame, in the eye camera frame."""
+
+    warmed_up: bool  # pye3d has had WARM_UP_S of frames, so its eyeball can be trusted
+    eye_cam: PointMM  # the eyeball centre
+    optical_cam: Direction  # the optical axis (where the eyeball points)
+    ellipse: Ellipse  # the pupil ellipse pye3d was given
+
+
+@dataclass(frozen=True)
+class TrackedFrame:
+    """One eye frame after track_eye: kept (with pye3d's result) or dropped (with why)."""
+
+    frame: int  # the eye video's frame number
+    t: Seconds
+    drop: DropReason | None  # None = kept
+    eye: EyeSample | None  # None = dropped
+
+    @property
+    def kept(self) -> bool:
+        return self.eye is not None
+
+
+@dataclass(frozen=True)
+class RigSample:
+    """One kept frame's eye, turned into the level rig frame, with the knobs applied."""
+
+    warmed_up: bool
+    eye_true_rig: PointMM  # pye3d's eyeball centre
+    eye_rig: PointMM  # the same plus the eyeball knob (equal to eye_true_rig without knobs)
+    optical_rig: Direction
+
+
+@dataclass(frozen=True)
+class EvaluatedFrame:
+    """One eye frame inside evaluate: which step it falls in, and its eye in the rig frame."""
+
+    frame: int
+    t: Seconds
+    drop: DropReason | None
+    seg: Segment | None  # the recorded step this frame falls in; None between steps
+    eye: RigSample | None  # None = dropped
+
+
+class GazeRow(TypedDict):
+    """One eye frame on a target (a row of gaze.csv). Scene camera frame, mm."""
+
+    frame: int
+    t: Seconds
+    step: int
+    tag_id: int
+    eye_x: float  # the eyeball centre
+    eye_y: float
+    eye_z: float
+    sight_x: float  # the line of sight (unit vector)
+    sight_y: float
+    sight_z: float
+    target_x: float  # the target (the tag's centre)
+    target_y: float
+    target_z: float
+    known_x: float  # the gaze point at the target's depth
+    known_y: float
+    known_z: float
+    assume1m_x: float  # the gaze point at 1 m
+    assume1m_y: float
+    assume1m_z: float
+    error_known_depth_deg: float
+    error_assume_1m_deg: float
+    error_at_eye_deg: float
+
+
+class ResultRow(TypedDict):
+    """One recorded step (a row of results.csv). The target-only fields are None for a warm-up."""
+
+    step: int
+    tag_id: int | None  # None = warm-up
+    grid_pos: int | None
+    distance_m: float | None
+    is_calibration: bool
+    eye_frames: int  # eye frames in the step
+    dropped_low_confidence: int  # of those, dropped and why
+    dropped_not_darker: int
+    dropped_too_big: int
+    tag_seen_frames: int | None  # scene frames where the target's tag was found
+    scene_frames: int | None  # scene frames in the step
+    target_x: float | None  # median tag position, scene frame, mm; None if the tag was never seen
+    target_y: float | None
+    target_z: float | None
+    error_known_depth_deg: float | None  # median after SETTLE_S; NaN if no frame was usable
+    error_assume_1m_deg: float | None
+    error_at_eye_deg: float | None
+    frames_used: int | None  # eye frames behind those medians
+
+
+class EyeballRow(TypedDict):
+    """pye3d's eyeball centre on one kept frame, scene frame, mm (a row of eyeball.csv)."""
+
+    frame: int
+    t: Seconds
+    warmed_up: bool
+    eye_x: float
+    eye_y: float
+    eye_z: float
+
+
+ErrorKey = Literal["error_known_depth_deg", "error_assume_1m_deg", "error_at_eye_deg"]
+
+
 @dataclass
 class GazeResult:
-    folder: Path
+    folder: Path  # the run folder written: processed/<run>/
     kappa: Kappa
-    results: list[dict]
+    results: list[ResultRow]
 
 
 @dataclass
@@ -139,8 +252,8 @@ class EyeTrack:
 
     session: Session
     settings: GazeSettings
-    frames: list[dict]  # frame, t, kept, and if kept: warmed_up, eye_cam, optical_cam, ellipse
-    targets: dict[int, np.ndarray | None]  # step -> median tag position, scene mm
+    frames: list[TrackedFrame]  # every eye frame, in time order
+    targets: dict[int, PointMM | None]  # step -> median tag position, scene frame; None if never seen
     tag_seen: dict[int, tuple[int, int]]  # step -> (frames the tag was seen, scene frames)
 
 
@@ -149,18 +262,20 @@ class Evaluation:
     """The fast part, in memory: kappa, gaze points and errors for one set of knobs."""
 
     kappa: Kappa
-    gaze_rows: list[dict]
-    results: list[dict]
-    eyeball_rows: list[dict]
-    cal_frames: int
+    gaze_rows: list[GazeRow]  # every kept, warmed-up eye frame on a target
+    results: list[ResultRow]  # one per recorded step
+    eyeball_rows: list[EyeballRow]  # every kept eye frame
+    cal_frames: int  # frames kappa was fitted on
 
 
-def _read_ellipses(path: Path):
+def _read_ellipses(path: Path) -> list[dict[str, str]]:
+    """ellipses.csv as text, one dict per eye frame (columns: see et_real.image_stages)."""
     with open(path, newline="") as f:
         return [r for r in csv.DictReader(f)]
 
 
-def _read_tags(path: Path) -> list[tuple[float, int, np.ndarray]]:
+def _read_tags(path: Path) -> list[tuple[Seconds, int, TagCorners]]:
+    """tags.csv: (time, tag ID, corners) for every tag found in every scene frame."""
     with open(path, newline="") as f:
         return [(float(r["t"]), int(r["tag_id"]),
                  np.array([float(r[f"{a}{i}"]) for i in range(4) for a in "xy"]).reshape(4, 2))
@@ -179,7 +294,8 @@ def track_eye(folder: Path, settings: GazeSettings = GazeSettings()) -> EyeTrack
     # where each target is: median tag position over its step, scene frame (DECISIONS 101)
     scene_dist = None if settings.undistort else s.scene_lens.distortion
     tags = _read_tags(images / "tags.csv")
-    targets, tag_seen = {}, {}
+    targets: dict[int, PointMM | None] = {}
+    tag_seen: dict[int, tuple[int, int]] = {}
     for seg in s.segments:
         if seg.tag_id is None:
             continue
@@ -194,77 +310,82 @@ def track_eye(folder: Path, settings: GazeSettings = GazeSettings()) -> EyeTrack
                      square_pixel_correction=settings.square_pixel_correction)
     # chin rest: the eyeball is fixed once the first warm-up is over (DECISIONS 150)
     fix_at = next((g.end for g in s.segments if g.tag_id is None), None) if settings.fixed_eyeball else None
-    frames = []
+    tracked: list[TrackedFrame] = []
     for r in _read_ellipses(images / "ellipses.csv"):
         t = float(r["t"])
         if fix_at is not None and t >= fix_at and not model.eyeball_fixed:
             model.fix_eyeball()
-        def measure(key):
-            v = r.get(key, "")
-            return None if v in ("", None) else float(v)
 
-        drop = "low_confidence" if r["found"] != "True" else failed_check(
+        def measure(key: str, r: dict[str, str] = r) -> float | None:  # older image runs lack the column
+            v = r.get(key, "")
+            return None if v == "" else float(v)
+
+        drop: DropReason | None = "low_confidence" if r["found"] != "True" else failed_check(
             float(r["confidence"]), measure("contrast"), measure("size_ratio"), settings.min_confidence,
             settings.check_darker, settings.check_size)
-        kept = drop is None
-        row = {"frame": int(r["frame"]), "t": t, "kept": kept, "drop": drop}
-        if kept:
+        sample = None
+        if drop is None:
             e = Ellipse((float(r["cx"]), float(r["cy"])), float(r["major"]), float(r["minor"]), float(r["angle"]))
             est = model.update(e, t, confidence=1.0)
-            row |= {"warmed_up": est.warmed_up, "eye_cam": np.asarray(est.eyeball_centre_mm, float),
-                    "optical_cam": np.asarray(est.gaze_direction, float), "ellipse": e}
-        frames.append(row)
-    return EyeTrack(s, settings, frames, targets, tag_seen)
+            sample = EyeSample(est.warmed_up, np.asarray(est.eyeball_centre_mm, float),
+                               np.asarray(est.gaze_direction, float), e)
+        tracked.append(TrackedFrame(int(r["frame"]), t, drop, sample))
+    return EyeTrack(s, settings, tracked, targets, tag_seen)
 
 
 def evaluate(track: EyeTrack, knobs: Knobs = Knobs()) -> Evaluation:
     """Kappa, gaze points and errors with the knobs applied. Writes nothing."""
     s, targets = track.session, track.targets
     rig = s.rig
+    if rig is None:  # track_eye refuses such a session already
+        raise SystemExit(f"Rig file not usable: {s.rig_problem}")
     if knobs.scene_camera_offset_mm != (0.0, 0.0, 0.0) or knobs.scene_camera_tilt_error_deg:
-        rig = replace(rig, scene_pivot_from_eye_pivot_mm=tuple(
-            np.add(rig.scene_pivot_from_eye_pivot_mm, knobs.scene_camera_offset_mm)),
+        x, y, z = np.add(rig.scene_pivot_from_eye_pivot_mm, knobs.scene_camera_offset_mm)
+        rig = replace(rig, scene_pivot_from_eye_pivot_mm=(float(x), float(y), float(z)),
             scene_camera_tilt_deg=rig.scene_camera_tilt_deg + knobs.scene_camera_tilt_error_deg)
     geo = RigGeometry.from_rig(rig)
     offset = np.asarray(knobs.eyeball_offset_mm, float)
 
-    def step_of(t: float):
+    def step_of(t: Seconds) -> Segment | None:
         return next((g for g in s.segments if g.start <= t < g.end), None)
 
-    frames = []
+    frames: list[EvaluatedFrame] = []
     for f in track.frames:
-        row = {"frame": f["frame"], "t": f["t"], "kept": f["kept"], "drop": f.get("drop"), "seg": step_of(f["t"])}
-        if f["kept"]:
-            eye_rig = geo.eye_to_rig(f["eye_cam"])
-            row |= {"warmed_up": f["warmed_up"], "eye_true_rig": eye_rig, "eye_rig": eye_rig + offset,
-                    "optical_rig": geo.eye_dir_to_rig(f["optical_cam"])}
-        frames.append(row)
+        eye = None
+        if f.eye is not None:
+            eye_rig = geo.eye_to_rig(f.eye.eye_cam)
+            eye = RigSample(f.eye.warmed_up, eye_rig, eye_rig + offset, geo.eye_dir_to_rig(f.eye.optical_cam))
+        frames.append(EvaluatedFrame(f.frame, f.t, f.drop, step_of(f.t), eye))
 
     # kappa from the calibration target, after settling (DECISIONS 100); the eyeball offset is
     # seen by the fit (what really happens) unless switched to after it (DECISIONS 123)
     cal = next(g for g in s.segments if g.is_calibration)
-    if targets.get(cal.step) is None:
+    cal_target = targets.get(cal.step)
+    if cal_target is None:
         raise SystemExit("The calibration target's tag was never seen: kappa can't be measured.")
-    cal_target_rig = geo.scene_origin + geo.scene_R @ targets[cal.step]
-    cal_rows = [r for r in frames if r["kept"] and r.get("warmed_up") and r["seg"] is cal
-                and r["t"] >= cal.start + SETTLE_S]
-    eye_for_fit = "eye_rig" if knobs.eyeball_offset_before_kappa else "eye_true_rig"
-    fitted = Kappa.fit([r["optical_rig"] for r in cal_rows], [cal_target_rig - r[eye_for_fit] for r in cal_rows])
+    cal_target_rig = geo.scene_origin + geo.scene_R @ cal_target
+    cal_eyes = [r.eye for r in frames if r.eye is not None and r.eye.warmed_up and r.seg is cal
+                and r.t >= cal.start + SETTLE_S]
+    fitted = Kappa.fit([e.optical_rig for e in cal_eyes],
+                       [cal_target_rig - (e.eye_rig if knobs.eyeball_offset_before_kappa else e.eye_true_rig)
+                        for e in cal_eyes])
     kappa = Kappa(fitted.horizontal_deg + knobs.kappa_error_deg[0], fitted.vertical_deg + knobs.kappa_error_deg[1])
 
     # every frame on a target: line of sight, gaze points at both depths, errors
-    gaze_rows = []
-    for row in frames:
-        seg = row["seg"]
-        if not row["kept"] or not row.get("warmed_up") or seg is None or seg.tag_id is None or targets.get(seg.step) is None:
+    gaze_rows: list[GazeRow] = []
+    for f in frames:
+        seg, eye = f.seg, f.eye
+        if eye is None or not eye.warmed_up or seg is None or seg.tag_id is None:
             continue
-        target = targets[seg.step]
-        eye_s = geo.rig_to_scene(row["eye_rig"])
-        sight_s = geo.rig_dir_to_scene(kappa.apply(row["optical_rig"]))
+        target = targets.get(seg.step)
+        if target is None:
+            continue
+        eye_s = geo.rig_to_scene(eye.eye_rig)
+        sight_s = geo.rig_dir_to_scene(kappa.apply(eye.optical_rig))
         p_known = gaze_point_at_depth(eye_s, sight_s, target[2])
         p_1m = gaze_point_at_depth(eye_s, sight_s, ASSUMED_DEPTH_MM)
         gaze_rows.append({
-            "frame": row["frame"], "t": row["t"], "step": seg.step, "tag_id": seg.tag_id,
+            "frame": f.frame, "t": f.t, "step": seg.step, "tag_id": seg.tag_id,
             "eye_x": eye_s[0], "eye_y": eye_s[1], "eye_z": eye_s[2],
             "sight_x": sight_s[0], "sight_y": sight_s[1], "sight_z": sight_s[2],
             "target_x": target[0], "target_y": target[1], "target_z": target[2],
@@ -276,36 +397,39 @@ def evaluate(track: EyeTrack, knobs: Knobs = Knobs()) -> Evaluation:
         })
 
     # per target: median after settling (DECISIONS 71), with every count reported
-    results = []
-    windows = {g.step: (g.start, g.end) for g in s.segments}
+    results: list[ResultRow] = []
     t_g = np.array([g["t"] for g in gaze_rows])
     for seg in s.segments:
-        in_seg = [r for r in frames if r["seg"] is seg]
-        row = {"step": seg.step, "tag_id": seg.tag_id, "grid_pos": seg.grid_pos, "distance_m": seg.distance_m,
-               "is_calibration": seg.is_calibration, "eye_frames": len(in_seg),
-               "dropped_low_confidence": sum(r["drop"] == "low_confidence" for r in in_seg),
-               "dropped_not_darker": sum(r["drop"] == "not_darker" for r in in_seg),
-               "dropped_too_big": sum(r["drop"] == "too_big" for r in in_seg)}
+        in_seg = [r for r in frames if r.seg is seg]
+        row: ResultRow = {
+            "step": seg.step, "tag_id": seg.tag_id, "grid_pos": seg.grid_pos, "distance_m": seg.distance_m,
+            "is_calibration": seg.is_calibration, "eye_frames": len(in_seg),
+            "dropped_low_confidence": sum(r.drop == "low_confidence" for r in in_seg),
+            "dropped_not_darker": sum(r.drop == "not_darker" for r in in_seg),
+            "dropped_too_big": sum(r.drop == "too_big" for r in in_seg),
+            "tag_seen_frames": None, "scene_frames": None, "target_x": None, "target_y": None, "target_z": None,
+            "error_known_depth_deg": None, "error_assume_1m_deg": None, "error_at_eye_deg": None,
+            "frames_used": None}
         if seg.tag_id is not None:
-            seen, total = track.tag_seen[seg.step]
-            row |= {"tag_seen_frames": seen, "scene_frames": total}
+            row["tag_seen_frames"], row["scene_frames"] = track.tag_seen[seg.step]
             tgt = targets[seg.step]
-            row |= {"target_x": None if tgt is None else tgt[0], "target_y": None if tgt is None else tgt[1],
-                    "target_z": None if tgt is None else tgt[2]}
-            for key in ("error_known_depth_deg", "error_assume_1m_deg", "error_at_eye_deg"):
+            if tgt is not None:
+                row["target_x"], row["target_y"], row["target_z"] = float(tgt[0]), float(tgt[1]), float(tgt[2])
+            keys: tuple[ErrorKey, ...] = ("error_known_depth_deg", "error_assume_1m_deg", "error_at_eye_deg")
+            for key in keys:
                 vals = np.array([g[key] if g["step"] == seg.step else np.nan for g in gaze_rows])
-                med, n = per_window_median(t_g, vals, {seg.step: windows[seg.step]}, SETTLE_S)[seg.step]
+                med, n = per_window_median(t_g, vals, {seg.step: (seg.start, seg.end)}, SETTLE_S)[seg.step]
                 row[key] = med
-            row["frames_used"] = n
+                row["frames_used"] = n
         results.append(row)
 
-    eyeball_rows = []
-    for row in frames:
-        if row["kept"]:
-            e = geo.rig_to_scene(row["eye_rig"])
-            eyeball_rows.append({"frame": row["frame"], "t": row["t"], "warmed_up": row["warmed_up"],
-                                 "eye_x": e[0], "eye_y": e[1], "eye_z": e[2]})
-    return Evaluation(kappa, gaze_rows, results, eyeball_rows, len(cal_rows))
+    eyeball_rows: list[EyeballRow] = []
+    for f in frames:
+        if f.eye is not None:
+            e = geo.rig_to_scene(f.eye.eye_rig)
+            eyeball_rows.append({"frame": f.frame, "t": f.t, "warmed_up": f.eye.warmed_up,
+                                 "eye_x": float(e[0]), "eye_y": float(e[1]), "eye_z": float(e[2])})
+    return Evaluation(kappa, gaze_rows, results, eyeball_rows, len(cal_eyes))
 
 
 def process_gaze(folder: Path, settings: GazeSettings = GazeSettings()) -> GazeResult:
@@ -325,7 +449,7 @@ def process_gaze(folder: Path, settings: GazeSettings = GazeSettings()) -> GazeR
     return GazeResult(out_dir, ev.kappa, ev.results)
 
 
-def _write_csv(path: Path, rows: list[dict]) -> None:
+def _write_csv(path: Path, rows: Sequence[Mapping[str, object]]) -> None:
     keys = list(dict.fromkeys(k for r in rows for k in r))
     with open(path, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=keys)

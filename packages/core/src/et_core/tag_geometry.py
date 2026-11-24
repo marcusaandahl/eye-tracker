@@ -11,9 +11,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from et_core.named_types import CameraMatrix, Distortion, PointMM, TagCorners
 
-def tag_centre(corners: np.ndarray) -> np.ndarray:
-    """Where the tag's centre (its fixation dot) appears: the crossing of its two
+
+def tag_centre(corners: TagCorners) -> np.ndarray:
+    """Pixel (x, y), shape (2,): where the tag's centre (its fixation dot) appears: the crossing of its two
     diagonals. Under perspective that is exact; the average of the corners is not."""
     p0, p1, p2, p3 = np.asarray(corners, float)
     d1, d2 = p2 - p0, p3 - p1
@@ -58,7 +60,7 @@ class TagSizes:
         return cls([TagPrint(**p) for p in d["prints"]])
 
 
-def tag_position(corners: np.ndarray, K: np.ndarray, distortion: np.ndarray | None, size_mm: float) -> np.ndarray:
+def tag_position(corners: TagCorners, K: CameraMatrix, distortion: Distortion | None, size_mm: float) -> PointMM:
     """The tag's centre (its fixation dot) in camera mm, from its 4 corners in OpenCV
     order. `size_mm` must be the MEASURED size (tags.json): distance scales with it.
     Pass the lens distortion for raw-image corners, None for undistorted-image corners."""

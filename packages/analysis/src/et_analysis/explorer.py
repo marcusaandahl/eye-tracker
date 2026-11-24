@@ -23,26 +23,45 @@ from dataclasses import asdict
 from datetime import datetime
 from functools import cache
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, Mapping, Sequence, TypedDict
 
 import kaleido
 import numpy as np
 import plotly.graph_objects as go
 import plotly.io as pio
-from et_core.gaze import Evaluation, EyeTrack, GazeSettings, Knobs, evaluate, track_eye
+from et_core.gaze import ErrorKey, Evaluation, EyeTrack, GazeSettings, Knobs, ResultRow, evaluate, track_eye
 from et_core.rig_geometry import RigGeometry
 from plotly.subplots import make_subplots
 
 from et_analysis.view_3d import BOARD_COLOURS, eye_pose, figure_3d, gaze_rays
 
-FIGURES = ["view_3d", "error_vs_distance", "per_target", "eye_camera"]
+if TYPE_CHECKING:  # only for the type names; dash itself is imported where the app is built
+    from dash import Dash
+    from dash.development.base_component import Component
+
+
+class BoardHeadline(TypedDict):
+    distance_m: float
+    known_deg: float  # median error of the board's targets at known depth
+    assume_1m_deg: float  # the same, assuming 1 m
+
+
+class Headline(TypedDict):
+    """The numbers to read first, above the knobs (DECISIONS 135)."""
+
+    kappa_h_deg: float
+    kappa_v_deg: float
+    boards: list[BoardHeadline]
+
+FIGURES: list[str] = ["view_3d", "error_vs_distance", "per_target", "eye_camera"]
 REFERENCE_DEG = 0.5  # the ±0.5° band (PRD 04)
-COMPARE_COLOURS = ["#7f7f7f", "#e377c2", "#17becf", "#bcbd22", "#8c564b", "#9467bd"]  # one per compared session
-PNG_SIZE = {"width": 1200, "height": 800, "scale": 2}
-pio.defaults.mathjax = False  # None would fetch MathJax from a CDN, which fails without network
+COMPARE_COLOURS: list[str] = ["#7f7f7f", "#e377c2", "#17becf", "#bcbd22", "#8c564b", "#9467bd"]  # one per compared session
+PNG_SIZE: dict[str, int] = {"width": 1200, "height": 800, "scale": 2}
+pio.defaults.mathjax = False  # pyright: ignore[reportAttributeAccessIssue]  # None would fetch MathJax from a CDN, which fails without network
 
 
 @cache
-def _truth(folder: Path) -> list[dict] | None:
+def _truth(folder: Path) -> list[dict[str, str]] | None:
     """A simulated session's truth, read once (read-only)."""
     path = Path(folder) / "truth.csv"
     if not path.exists():
@@ -51,7 +70,7 @@ def _truth(folder: Path) -> list[dict] | None:
         return list(csv.DictReader(f))
 
 
-SESSION_ROOTS = ("sessions", "sim")  # under the data folder: real, simulated
+SESSION_ROOTS: tuple[str, ...] = ("sessions", "sim")  # under the data folder: real, simulated
 
 
 def list_sessions(data: Path = Path("data")) -> list[Path]:
@@ -63,35 +82,39 @@ def list_sessions(data: Path = Path("data")) -> list[Path]:
     return sorted(found, key=lambda p: p.name, reverse=True)
 
 
-def _target_rows(ev: Evaluation) -> list[dict]:
+def _target_rows(ev: Evaluation) -> list[ResultRow]:
+    """The results of the targets that are tested (not the warm-ups, not the calibration target)."""
     return [r for r in ev.results if r["tag_id"] is not None and not r["is_calibration"]]
 
 
 def _boards(ev: Evaluation) -> list[float]:
-    return sorted({r["distance_m"] for r in _target_rows(ev)})
+    return sorted({d for r in _target_rows(ev) if (d := r["distance_m"]) is not None})
 
 
-def _board_stats(ev: Evaluation, key: str):
-    """Per board: median of its targets' errors, and the lowest and highest target."""
-    med, lo, hi = [], [], []
+def _board_stats(ev: Evaluation, key: ErrorKey) -> tuple[list[float], list[float], list[float]]:
+    """Per board: median of its targets' errors, and how far below and above it the
+    lowest and highest target are (for error bars)."""
+    med: list[float] = []
+    lo: list[float] = []
+    hi: list[float] = []
     for d in _boards(ev):
-        vals = np.array([r[key] for r in _target_rows(ev) if r["distance_m"] == d and r[key] is not None], float)
+        vals = np.array([v for r in _target_rows(ev) if r["distance_m"] == d and (v := r[key]) is not None], float)
         vals = vals[np.isfinite(vals)]
         m = float(np.median(vals)) if len(vals) else np.nan
         med.append(m)
-        lo.append(m - vals.min() if len(vals) else 0.0)
-        hi.append(vals.max() - m if len(vals) else 0.0)
+        lo.append(float(m - vals.min()) if len(vals) else 0.0)
+        hi.append(float(vals.max() - m) if len(vals) else 0.0)
     return med, lo, hi
 
 
-PANELS = (("error_known_depth_deg", "known depth"), ("error_assume_1m_deg", "assume 1 m"))
+PANELS: tuple[tuple[ErrorKey, str], ...] = (("error_known_depth_deg", "known depth"), ("error_assume_1m_deg", "assume 1 m"))
 
 
 MAIN_LINE = "#444444"  # the main session's curve; its dots carry the board colours (DECISIONS 135)
 BASELINE = "#b0b0b0"  # the faint "no knobs" curve
 
 
-def _curve(ev: Evaluation, key: str, name: str, dash=None, colour: str | None = None) -> go.Scatter:
+def _curve(ev: Evaluation, key: ErrorKey, name: str, dash: str | None = None, colour: str | None = None) -> go.Scatter:
     """colour None: the main session (dark line, one board colour per dot); else one colour for all."""
     med, lo, hi = _board_stats(ev, key)
     dots = [BOARD_COLOURS.get(d, "grey") for d in _boards(ev)] if colour is None else colour
@@ -101,14 +124,14 @@ def _curve(ev: Evaluation, key: str, name: str, dash=None, colour: str | None = 
                                "thickness": 1, "width": 4, "color": colour or MAIN_LINE})
 
 
-def _baseline(ev: Evaluation, key: str, name: str) -> go.Scatter:
+def _baseline(ev: Evaluation, key: ErrorKey, name: str) -> go.Scatter:
     med, _, _ = _board_stats(ev, key)
     return go.Scatter(x=_boards(ev), y=med, name=f"no knobs: {name}", mode="lines+markers", opacity=0.7,
                       line={"color": BASELINE, "dash": "dot", "width": 2}, marker={"color": BASELINE, "size": 6},
                       hovertemplate="no knobs: %{y:.2f}°<extra></extra>")
 
 
-def headline(ev: Evaluation) -> dict:
+def headline(ev: Evaluation) -> Headline:
     """The numbers to read first (DECISIONS 135): the fitted kappa and each board's median error."""
     known, _, _ = _board_stats(ev, "error_known_depth_deg")
     assume, _, _ = _board_stats(ev, "error_assume_1m_deg")
@@ -117,7 +140,7 @@ def headline(ev: Evaluation) -> dict:
                        for d, k, a in zip(_boards(ev), known, assume)]}
 
 
-def figure_error_vs_distance(ev: Evaluation, compare: list[tuple[str, Evaluation]] = (),
+def figure_error_vs_distance(ev: Evaluation, compare: Sequence[tuple[str, Evaluation]] = (),
                              baseline: Evaluation | None = None) -> go.Figure:
     """Two panels with their own scales: the 'assume 1 m' error (several degrees) would
     otherwise flatten the known-depth curve. `baseline`: the same session without knobs,
@@ -130,7 +153,7 @@ def figure_error_vs_distance(ev: Evaluation, compare: list[tuple[str, Evaluation
         for i, (other, other_ev) in enumerate(compare):  # compared sessions (DECISIONS 133)
             fig.add_trace(_curve(other_ev, key, f"{other}: {name}", None if col == 1 else "dash",
                                  COMPARE_COLOURS[i % len(COMPARE_COLOURS)]), 1, col)
-        fig.add_hrect(y0=0, y1=REFERENCE_DEG, fillcolor="#2ca02c", opacity=0.12, line_width=0, row=1, col=col)
+        fig.add_hrect(y0=0, y1=REFERENCE_DEG, fillcolor="#2ca02c", opacity=0.12, line_width=0, row=1, col=col)  # pyright: ignore[reportArgumentType]  # plotly's types say str
         fig.update_xaxes(title_text="target distance (m)", row=1, col=col)
         fig.update_yaxes(rangemode="tozero", row=1, col=col)
     fig.update_yaxes(title_text="error at the scene camera (°); green: within 0.5°", row=1, col=1)
@@ -143,7 +166,7 @@ def figure_per_target(ev: Evaluation) -> go.Figure:
     boards = _boards(ev)
     fig = make_subplots(1, len(boards), shared_yaxes=True, subplot_titles=[f"{d:g} m" for d in boards])
     for i, d in enumerate(boards, start=1):
-        rows = sorted((r for r in _target_rows(ev) if r["distance_m"] == d), key=lambda r: r["grid_pos"])
+        rows = sorted((r for r in _target_rows(ev) if r["distance_m"] == d), key=lambda r: r["grid_pos"] or 0)
         for key, name, opacity in (("error_known_depth_deg", "known depth", 1.0),
                                    ("error_assume_1m_deg", "assume 1 m", 0.45)):
             fig.add_trace(go.Bar(x=[f"{r['grid_pos']}" for r in rows], y=[r[key] for r in rows],
@@ -165,27 +188,28 @@ def figure_eye_camera(track: EyeTrack, ev: Evaluation, knobs: Knobs) -> go.Figur
     fig = go.Figure()
     fig.add_shape(type="rect", x0=0, y0=0, x1=w, y1=h, line={"color": "black"})
     seg_of = {r["frame"]: r for r in ev.gaze_rows}
-    by_board: dict[float, list] = {}
+    by_board: dict[float, list[tuple[float, float]]] = {}  # board -> pupil centres (pixels)
     for f in track.frames:
-        g = seg_of.get(f["frame"])
-        if f["kept"] and g is not None:
-            by_board.setdefault(step[g["step"]].distance_m, []).append(f["ellipse"].center)
+        g = seg_of.get(f.frame)
+        d = None if g is None else step[g["step"]].distance_m
+        if f.eye is not None and d is not None:
+            by_board.setdefault(d, []).append(f.eye.ellipse.center)
     for d in sorted(by_board):
         c = np.array(by_board[d])
         fig.add_trace(go.Scattergl(x=c[:, 0], y=c[:, 1], mode="markers", name=f"pupil centres, {d:g} m",
                                    marker={"size": 3, "color": BOARD_COLOURS.get(d, "grey")}))
     cal = next(g for g in s.segments if g.is_calibration)
-    cal_frames = [f for f in track.frames if f["kept"] and cal.start <= f["t"] < cal.end]
-    if cal_frames:
-        e = cal_frames[len(cal_frames) // 2]["ellipse"]
+    cal_ellipses = [f.eye.ellipse for f in track.frames if f.eye is not None and cal.start <= f.t < cal.end]
+    if cal_ellipses:
+        e = cal_ellipses[len(cal_ellipses) // 2]
         t = np.linspace(0, 2 * np.pi, 80)
         a, b, th = e.major / 2, e.minor / 2, np.radians(e.angle)
         fig.add_trace(go.Scatter(x=e.center[0] + a * np.cos(t) * np.cos(th) - b * np.sin(t) * np.sin(th),
                                  y=e.center[1] + a * np.cos(t) * np.sin(th) + b * np.sin(t) * np.cos(th),
                                  mode="lines", name="pupil at the calibration target", line={"color": "black"}))
     # the eyeball centre pye3d settled on, plus the knob's offset, seen by the eye camera
-    geo = RigGeometry.from_rig(s.rig)
-    ready = [f["eye_cam"] for f in track.frames if f["kept"] and f["warmed_up"]]
+    geo = RigGeometry.from_rig(s.require_rig())
+    ready = [f.eye.eye_cam for f in track.frames if f.eye is not None and f.eye.warmed_up]
     if ready:
         eye_cam = np.median(ready, axis=0) + geo.eye_R.T @ np.asarray(knobs.eyeball_offset_mm, float)
         px = s.eye_lens.K @ (eye_cam / eye_cam[2])
@@ -197,14 +221,15 @@ def figure_eye_camera(track: EyeTrack, ev: Evaluation, knobs: Knobs) -> go.Figur
     return fig
 
 
-def explorer_figures(track: EyeTrack, knobs: Knobs = Knobs(), compare: list[EyeTrack] = ()) -> dict[str, go.Figure]:
+def explorer_figures(track: EyeTrack, knobs: Knobs = Knobs(), compare: Sequence[EyeTrack] = ()) -> dict[str, go.Figure]:
     """Every explorer figure for these knobs, in memory (DECISIONS 129). `compare`: other
     sessions (real or simulated), evaluated with the same knobs; their curves and rays are
     added, named '<session>: ...' (DECISIONS 133)."""
     return explore(track, knobs, compare)[0]
 
 
-def explore(track: EyeTrack, knobs: Knobs = Knobs(), compare: list[EyeTrack] = ()) -> tuple[dict[str, go.Figure], dict]:
+def explore(track: EyeTrack, knobs: Knobs = Knobs(),
+            compare: Sequence[EyeTrack] = ()) -> tuple[dict[str, go.Figure], Headline]:
     """The figures and the headline numbers (one evaluation for both)."""
     ev = evaluate(track, knobs)
     baseline = None if knobs == Knobs() else evaluate(track, Knobs())
@@ -261,7 +286,7 @@ def _write_png(fig: go.Figure, path: Path, tries: int = 6) -> None:
 # ---- the Dash app: sliders wired to explorer_figures (DECISIONS 121, 129) ----
 
 # slider id -> (label, lowest, highest, step)
-KNOB_SLIDERS = {
+KNOB_SLIDERS: dict[str, tuple[str, float, float, float]] = {
     "eyeball_x": ("eyeball centre: right (mm)", -5.0, 5.0, 0.1),
     "eyeball_y": ("eyeball centre: down (mm)", -5.0, 5.0, 0.1),
     "eyeball_z": ("eyeball centre: forward (mm)", -5.0, 5.0, 0.1),
@@ -274,7 +299,8 @@ KNOB_SLIDERS = {
 }
 
 
-def knobs_from(values: dict, after_kappa: bool) -> Knobs:
+def knobs_from(values: Mapping[str, float | None], after_kappa: bool) -> Knobs:
+    """The knobs from the sliders' values (slider id -> value; empty = 0)."""
     v = {k: float(values.get(k) or 0.0) for k in KNOB_SLIDERS}
     return Knobs(eyeball_offset_mm=(v["eyeball_x"], v["eyeball_y"], v["eyeball_z"]),
                  eyeball_offset_before_kappa=not after_kappa,
@@ -283,10 +309,10 @@ def knobs_from(values: dict, after_kappa: bool) -> Knobs:
                  scene_camera_tilt_error_deg=v["scenetilt"])
 
 
-PANEL_TITLES = {"view_3d": "3D view", "eye_camera": "Eye camera", "error_vs_distance": "Error vs distance",
+PANEL_TITLES: dict[str, str] = {"view_3d": "3D view", "eye_camera": "Eye camera", "error_vs_distance": "Error vs distance",
                 "per_target": "Per-target errors"}
 
-HELP = {
+HELP: dict[str, str] = {
     "sessions": "Session: the one whose eye, rays and per-target errors are shown, real (data/sessions) or "
                 "simulated (data/sim). Compare with: other sessions drawn on top in their own colour, their error "
                 "curves and gaze rays. A session is run through pye3d the first time it is picked (a few seconds); "
@@ -358,7 +384,7 @@ class Tracks:
     """pye3d's output per session, run the first time a session is picked and kept
     in memory (DECISIONS 134). Thread-safe: the page may ask twice at once."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._tracks: dict[Path, EyeTrack] = {}
         self._lock = threading.Lock()
 
@@ -380,11 +406,11 @@ def _track(folder: Path) -> EyeTrack:
     return track_eye(folder, settings)
 
 
-def headline_table(head: dict):
+def headline_table(head: Headline) -> Component:
     """The fitted kappa and each board's median error, above the knobs (DECISIONS 135)."""
     from dash import html
 
-    def deg(v):
+    def deg(v: float | None) -> str:
         return "–" if v is None or not np.isfinite(v) else f"{v:.2f}°"
 
     rows = [html.Tr([html.Td(f"{b['distance_m']:g} m"), html.Td(deg(b["known_deg"])), html.Td(deg(b["assume_1m_deg"]))])
@@ -402,7 +428,7 @@ def _label(folder: Path) -> str:
 
 
 def create_app(sessions: list[Path], first: Path, tracks: Tracks | None = None,
-               figures_root: Path = Path("figures")):
+               figures_root: Path = Path("figures")) -> Dash:
     from dash import Dash, Input, Output, State, dcc, html
 
     tracks = tracks or Tracks()
@@ -413,11 +439,11 @@ def create_app(sessions: list[Path], first: Path, tracks: Tracks | None = None,
     app.index_string = PAGE.replace("/*CSS*/", CSS)
     small = {"fontSize": "13px"}
 
-    def help_icon(key, right=False):
+    def help_icon(key: str, right: bool = False) -> Component:
         return html.Span("?", id=f"{key}_help", className="help right" if right else "help",
-                         **{"data-help": HELP[key]})
+                         **{"data-help": HELP[key]})  # pyright: ignore[reportArgumentType]  # a data- attribute
 
-    def slider(knob_id):
+    def slider(knob_id: str) -> Component:
         """The slider and a box showing its value, where an exact value can be typed (DECISIONS 135)."""
         label, lo, hi, step = KNOB_SLIDERS[knob_id]
         return html.Div([html.Div([html.Label(label, style=small),
@@ -427,7 +453,7 @@ def create_app(sessions: list[Path], first: Path, tracks: Tracks | None = None,
                                     hi: f"{hi:g}"}, tooltip={"placement": "bottom", "always_visible": False})],
                         style={"marginBottom": "6px"})
 
-    def group(key, title, children):
+    def group(key: str, title: str, children: list[Component]) -> Component:
         return html.Details([html.Summary([title, help_icon(key)]), *children], open=True, className="group")
 
     controls = html.Div([
@@ -453,7 +479,7 @@ def create_app(sessions: list[Path], first: Path, tracks: Tracks | None = None,
         html.Div(id="status", style={"fontSize": "12px", "marginTop": "8px", "wordBreak": "break-all"}),
     ], className="controls")
 
-    def panel(name, height, wide=False, right=False):
+    def panel(name: str, height: str, wide: bool = False, right: bool = False) -> Component:
         return html.Details([
             html.Summary([PANEL_TITLES[name], help_icon(name, right)]),
             dcc.Checklist(id=f"{name}_legend", options=[{"label": " legend", "value": "show"}], value=["show"],
@@ -469,7 +495,9 @@ def create_app(sessions: list[Path], first: Path, tracks: Tracks | None = None,
         custom_spinner=html.Div("Updating…", className="updating"))
     app.layout = html.Div([controls, html.Div(graphs, className="main")], className="page")
 
-    def figures_for(main_session, compare, values):
+    def figures_for(main_session: str, compare: list[str] | None,
+                    values: Sequence[Any]) -> tuple[Knobs, dict[str, go.Figure], Headline]:
+        """values: the knob sliders in KNOB_SLIDERS order, then the "after kappa" checklist."""
         knobs = knobs_from(dict(zip(KNOB_SLIDERS, values[:-1])), "after" in (values[-1] or []))
         others = [tracks.get(Path(c)) for c in (compare or []) if c != main_session]
         figs, head = explore(tracks.get(Path(main_session)), knobs, others)
@@ -480,7 +508,7 @@ def create_app(sessions: list[Path], first: Path, tracks: Tracks | None = None,
     @app.callback([Output(name, "figure") for name in FIGURES] + [Output("headline", "children")],
                   [Input("main_session", "value"), Input("compare_sessions", "value")]
                   + [Input(i, p) for i, p in knob_ids] + [Input(f"{n}_legend", "value") for n in FIGURES])
-    def update(main_session, compare, *values):
+    def update(main_session: str, compare: list[str] | None, *values: Any) -> list[Any]:
         knob_values, legends = values[:len(knob_ids)], values[len(knob_ids):]
         _, out, head = figures_for(main_session, compare, knob_values)
         for name, shown in zip(FIGURES, legends):
@@ -490,7 +518,7 @@ def create_app(sessions: list[Path], first: Path, tracks: Tracks | None = None,
         return [out[name] for name in FIGURES] + [headline_table(head)]
 
     for knob in KNOB_SLIDERS:  # slider and box show the same value, whichever was moved
-        def sync(slider_value, box_value, knob=knob):
+        def sync(slider_value: float | None, box_value: float | None, knob: str = knob) -> tuple[float, float]:
             from dash import ctx
 
             v = box_value if ctx.triggered_id == f"{knob}_box" else slider_value
@@ -502,14 +530,14 @@ def create_app(sessions: list[Path], first: Path, tracks: Tracks | None = None,
 
     @app.callback([Output(i, p, allow_duplicate=True) for i, p in knob_ids], Input("reset", "n_clicks"),
                   prevent_initial_call=True)
-    def reset(_):
+    def reset(_: int | None) -> list[Any]:
         return [0.0] * len(KNOB_SLIDERS) + [[]]
 
     @app.callback(Output("status", "children"), Input("snapshot", "n_clicks"),
                   [State("main_session", "value"), State("compare_sessions", "value")]
                   + [State(i, p) for i, p in knob_ids], prevent_initial_call=True)
-    def snapshot(_, main_session, compare, *values):
-        knobs, out, _ = figures_for(main_session, compare, values)
+    def snapshot(_: int | None, main_session: str, compare: list[str] | None, *values: Any) -> str:
+        knobs, out, _head = figures_for(main_session, compare, values)
         return f"Saved {save_snapshot(figures_root, Path(main_session).name, knobs, out)}"
 
     return app

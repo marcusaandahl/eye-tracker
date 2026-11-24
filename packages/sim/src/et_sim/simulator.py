@@ -23,11 +23,13 @@ import csv
 import json
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 
 from et_core.kappa import direction, fick_angles
 from et_core.lens import LensCalibration
+from et_core.named_types import Camera, PointMM, Times
 from et_core.protocol import GRID_HALF_ANGLE_DEG, HOLD_S, WARM_UP_S, Target, recording_order, solo_1m_protocol
 from et_core.rig import Rig
 from et_core.rig_geometry import RigGeometry
@@ -40,10 +42,11 @@ EYE_FPS, SCENE_FPS = 30.0, 20.0
 GAP_S = 1.0  # between steps: reading the next instruction (already looking at the next target)
 WARM_UP_RANGE_DEG = 20.0  # look-around: random gaze within ± this of straight ahead
 # where pye3d put the eyeball in the 13 Nov session, eye-camera mm (DECISIONS 112); re-measure after moving the eye
-EYE_IN_EYE_CAMERA_MM = (3.1, 1.2, 40.8)
+EYE_IN_EYE_CAMERA_MM: tuple[float, float, float] = (3.1, 1.2, 40.8)
 TAG_MM_PER_M = 80.0  # simulated tags scale with distance: 80 mm on the 1 m board
 IMAGE_RUN = "images_undistort-on"
-ORDERS = ("full", "solo_1m")
+Order = Literal["full", "solo_1m"]  # which recording to simulate
+ORDERS: tuple[Order, ...] = ("full", "solo_1m")
 
 # fixed values for tests: rig v1 as measured on 13 Nov, the real lens K's without distortion
 RIG_V1 = Rig(scene_pivot_from_eye_pivot_mm=(29.5, -250.0, 1.684), eye_camera_tilt_deg=40.0, scene_camera_tilt_deg=0.0,
@@ -52,7 +55,7 @@ EYE_LENS = LensCalibration((640, 480), np.array([[773.8, 0, 286.9], [0, 775.8, 2
 SCENE_LENS = LensCalibration((640, 480), np.array([[680.9, 0, 309.6], [0, 680.2, 247.1], [0, 0, 1]]), np.zeros(5), 0.0)
 
 
-def target_in_scene_frame(target: Target) -> np.ndarray:
+def target_in_scene_frame(target: Target) -> PointMM:
     """A flat board facing the scene camera, centred on its view (DECISIONS 112):
     neighbouring targets d × tan(±15°) apart (±10° at 3 m)."""
     d = target.distance_m * 1000.0
@@ -61,20 +64,23 @@ def target_in_scene_frame(target: Target) -> np.ndarray:
 
 
 def _steps(order: str) -> list[tuple[Target | None, bool, float]]:
+    """(target or None for a warm-up, is it the calibration target, seconds) per step."""
     if order == "solo_1m":
         return [(st.target, st.is_calibration, st.duration_s) for st in solo_1m_protocol()]
     if order == "full":
-        return [(None, False, WARM_UP_S)] + [(t, cal, HOLD_S) for t, cal in recording_order()]
+        warm_up: list[tuple[Target | None, bool, float]] = [(None, False, WARM_UP_S)]
+        return warm_up + [(t, cal, HOLD_S) for t, cal in recording_order()]
     raise ValueError(f"order must be one of {ORDERS}")
 
 
 def simulate_session(folder: Path, order: str = "full", rig: Rig = RIG_V1, eye_lens: LensCalibration = EYE_LENS,
-                     scene_lens: LensCalibration = SCENE_LENS, eye_centre_mm=EYE_IN_EYE_CAMERA_MM,
-                     kappa_deg=(5.0, 1.5), seed: int = 0, video: bool = False) -> Path:
+                     scene_lens: LensCalibration = SCENE_LENS,
+                     eye_centre_mm: tuple[float, float, float] = EYE_IN_EYE_CAMERA_MM,
+                     kappa_deg: tuple[float, float] = (5.0, 1.5), seed: int = 0, video: bool = False) -> Path:
     """video: also write drawn eye.mkv and scene.mkv, for watching only (DECISIONS 118)."""
     folder = Path(folder)
     geo = RigGeometry.from_rig(rig)
-    eye = SyntheticEye(centre_mm=tuple(eye_centre_mm))
+    eye = SyntheticEye(centre_mm=(float(eye_centre_mm[0]), float(eye_centre_mm[1]), float(eye_centre_mm[2])))
     eye_rig = geo.eye_to_rig(np.asarray(eye_centre_mm, float))
     rng = np.random.default_rng(seed)
 
@@ -108,9 +114,10 @@ def simulate_session(folder: Path, order: str = "full", rig: Rig = RIG_V1, eye_l
                                           "clock": "simulated seconds"}) as w:
         w.save_setup(rig, eye_lens, scene_lens, tag_sizes)
         w.save_segments(segments)
-        for cam, times in (("eye", eye_t), ("scene", scene_t)):
+        cam_times: tuple[tuple[Camera, Times], ...] = (("eye", eye_t), ("scene", scene_t))
+        for cam, times in cam_times:
             for x in times:
-                w.add_time(cam, x)
+                w.add_time(cam, float(x))
 
     image_dir = folder / "processed" / IMAGE_RUN
     image_dir.mkdir(parents=True)

@@ -7,11 +7,14 @@ like the image stages' output of a real session.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import cv2
 import numpy as np
 
 from et_core.ellipse import Ellipse
 from et_core.lens import LensCalibration
+from et_core.named_types import Direction, GreyImage, Image, TagCorners, Vector3Like
 from et_core.synthetic import SyntheticEye
 
 FOURCC = "FFV1"  # lossless, like a real recording
@@ -22,13 +25,14 @@ SKIN, SCLERA, IRIS, PUPIL = 170, 235, 110, 15
 SHIFT = 4  # sub-pixel drawing
 
 
-def _draw_ellipse(img: np.ndarray, e: Ellipse, value: int) -> None:
+def _draw_ellipse(img: GreyImage, e: Ellipse, value: int) -> None:
     s = 2 ** SHIFT
     cv2.ellipse(img, (round(e.center[0] * s), round(e.center[1] * s)),
                 (round(e.major / 2 * s), round(e.minor / 2 * s)), e.angle, 0, 360, value, -1, cv2.LINE_AA, SHIFT)
 
 
-def eye_image(eye_centre_mm, optical_axis_cam: np.ndarray, pupil: Ellipse | None, lens: LensCalibration) -> np.ndarray:
+def eye_image(eye_centre_mm: Vector3Like, optical_axis_cam: Direction, pupil: Ellipse | None,
+              lens: LensCalibration) -> Image:
     """The eye as the eye camera sees it: skin, the eyeball's white, the iris and
     the exact pupil ellipse. `pupil` None = pupil turned away (only the white shows)."""
     w, h = lens.resolution
@@ -44,7 +48,7 @@ def eye_image(eye_centre_mm, optical_axis_cam: np.ndarray, pupil: Ellipse | None
     return cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
 
 
-def scene_image(tags_px: dict[int, np.ndarray], lens: LensCalibration) -> np.ndarray:
+def scene_image(tags_px: dict[int, TagCorners], lens: LensCalibration) -> Image:
     """The scene camera's view: a light background with each tag as a dark square,
     its ID, and a white dot at its centre (where the fixation dot is)."""
     w, h = lens.resolution
@@ -60,12 +64,12 @@ def scene_image(tags_px: dict[int, np.ndarray], lens: LensCalibration) -> np.nda
 
 
 class VideoFile:
-    def __init__(self, path, size: tuple[int, int]):
-        self._w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*FOURCC), NOMINAL_FPS, size)
+    def __init__(self, path: Path, size: tuple[int, int]) -> None:
+        self._w = cv2.VideoWriter(str(path), cv2.VideoWriter.fourcc(*FOURCC), NOMINAL_FPS, size)
         if not self._w.isOpened():
             raise RuntimeError(f"Could not open a {FOURCC} video writer for {path}")
 
-    def write(self, img: np.ndarray) -> None:
+    def write(self, img: Image) -> None:
         self._w.write(img)
 
     def close(self) -> None:

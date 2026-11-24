@@ -19,6 +19,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from et_core.pupil_checks import failed_check
+from et_core.named_types import BGR, Image, Vector3Like
 from et_core.session import load_session
 from et_core.tag_geometry import tag_centre
 
@@ -39,7 +40,7 @@ def _rows_by(path: Path, key: str) -> dict:
     return out
 
 
-def draw_gaze_point(img: np.ndarray, px: tuple[int, int] | None, colour) -> None:
+def draw_gaze_point(img: Image, px: tuple[int, int] | None, colour: BGR) -> None:
     """A dot, or, if the point is off the image, an arrow at the edge pointing to it
     (big errors would otherwise just vanish). None = behind the camera: not drawn."""
     if px is None:
@@ -70,9 +71,10 @@ def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undis
     eye_u, scene_u = (Undistorter(s.eye_lens), Undistorter(s.scene_lens)) if undistort and not drawn else (None, None)
     K, dist = s.scene_lens.K, (np.zeros(5) if undistort or drawn else s.scene_lens.distortion)
 
-    def to_px(p):
+    def to_px(p: Vector3Like) -> tuple[int, int]:
         px, _ = cv2.projectPoints(np.asarray(p, float).reshape(1, 3), np.zeros(3), np.zeros(3), K, dist)
-        return tuple(np.round(px.ravel()).astype(int))
+        x, y = np.round(px.ravel()).astype(int)
+        return int(x), int(y)
 
     out_t, eye_idx, scene_idx = time_matched_frames(s.timestamps["eye"], s.timestamps["scene"], OUT_FPS)
     streams = {"eye": frames(s, "eye"), "scene": frames(s, "scene")}
@@ -89,10 +91,10 @@ def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undis
         e = ellipses.get(int(ie))
         if e and e["found"] == "True":
             conf = float(e["confidence"])
-            measures = [None if e.get(k, "") in ("", None) else float(e[k]) for k in ("contrast", "size_ratio")]
-            drop = failed_check(conf, *measures, min_confidence, check_darker, check_size)
-            cv2.ellipse(eye, ((float(e["cx"]), float(e["cy"])), (float(e["major"]), float(e["minor"])),
-                              float(e["angle"])), DROP_COLOURS[drop], 2)
+            contrast, size_ratio = (None if e.get(k, "") == "" else float(e[k]) for k in ("contrast", "size_ratio"))
+            drop = failed_check(conf, contrast, size_ratio, min_confidence, check_darker, check_size)
+            box = ((float(e["cx"]), float(e["cy"])), (float(e["major"]), float(e["minor"])), float(e["angle"]))
+            cv2.ellipse(eye, box, DROP_COLOURS[drop], 2)  # pyright: ignore[reportCallIssue, reportArgumentType]  # OpenCV's type stubs miss this (rotated-box) form
             label(eye, f"pupil confidence {conf:.2f}" + ("" if drop is None else f" - dropped: {drop.replace('_', ' ')}"))
         else:
             label(eye, "no pupil found")

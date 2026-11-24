@@ -13,7 +13,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from et_core.gaze import KNOB_HELP, GazeSettings, parse_knobs, process_gaze
+from et_core.gaze import GazeSettings, KNOB_HELP, ResultRow, parse_knobs, process_gaze
 
 
 def main() -> None:
@@ -60,14 +60,14 @@ def main() -> None:
     print(f"\nRun {settings.run_name}: kappa {result.kappa.horizontal_deg:+.2f}° horizontal, "
           f"{result.kappa.vertical_deg:+.2f}° vertical")
     print(f"{'step':>4} {'tag':>4} {'error known':>12} {'assume 1 m':>11} {'at eye':>8} {'frames':>7} {'dropped':>8} {'tag seen':>9}")
-    def dropped(r):  # every reason; results.csv has them one by one
+    def dropped(r: ResultRow) -> int:  # every reason; results.csv has them one by one
         return r["dropped_low_confidence"] + r["dropped_not_darker"] + r["dropped_too_big"]
 
     for r in result.results:
         if r["tag_id"] is None:
             print(f"{r['step']:>4} {'warm':>4} {'':>12} {'':>11} {'':>8} {'':>7} {dropped(r):>4}/{r['eye_frames']:<3}")
             continue
-        def f(x):
+        def f(x: float | None) -> str:
             return "   -" if x is None or x != x else f"{x:6.2f}°"
         print(f"{r['step']:>4} {r['tag_id']:>3}{'*' if r['is_calibration'] else ' '} {f(r['error_known_depth_deg']):>12} "
               f"{f(r['error_assume_1m_deg']):>11} {f(r['error_at_eye_deg']):>8} {r['frames_used']:>7} "

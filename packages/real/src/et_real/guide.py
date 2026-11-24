@@ -8,20 +8,24 @@ the list of recorded segments: which target, from when to when.
 
 from __future__ import annotations
 
+from typing import Literal
+
+from et_core.named_types import Seconds
 from et_core.protocol import Step
 from et_core.session import Segment
 
-Event = tuple[str, str | None]
+EventKind = Literal["say", "tick", "done"]
+Event = tuple[EventKind, str | None]  # ("say", text), ("tick", None) or ("done", None)
 NOT_SEEN = "The scene camera can not see that target's tag. Check the board is in view."
 BOARD_NOT_SEEN = "The scene camera can not see the {d:g} m board yet."
 
 
 class Guide:
-    def __init__(self, steps: list[Step]):
+    def __init__(self, steps: list[Step]) -> None:
         self.steps = steps
         self.index = 0
         self.segments: list[Segment] = []
-        self._hold_start: float | None = None
+        self._hold_start: Seconds | None = None  # when Space started the current hold
 
     @property
     def done(self) -> bool:
@@ -38,7 +42,7 @@ class Guide:
     def start(self) -> list[Event]:
         return [("say", self.current.text)]
 
-    def on_space(self, now: float, tag_seen: bool) -> list[Event]:
+    def on_space(self, now: Seconds, tag_seen: bool) -> list[Event]:
         """Start holding the current step, unless its target's tag isn't visible
         (then warn and stay on it). The warm-up has no tag to check. A board change
         moves straight on once a tag of the new board is seen; nothing is recorded."""
@@ -58,7 +62,7 @@ class Guide:
     def on_enter(self) -> list[Event]:
         return [] if self.done else [("say", self.current.text)]
 
-    def tick(self, now: float) -> list[Event]:
+    def tick(self, now: Seconds) -> list[Event]:
         start = self._hold_start
         if start is None or now - start < self.current.duration_s:
             return []

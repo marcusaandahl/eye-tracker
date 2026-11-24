@@ -12,7 +12,7 @@ import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-CONVENTIONS = {
+CONVENTIONS: dict[str, str] = {
     "scene_pivot_from_eye_pivot_mm": "scene camera's tilt axis, measured from the eye camera's tilt axis (middle of "
     "each axis), in the LEVEL rig frame: x = subject's right, y = down, z = forward towards the targets",
     "eye_camera_tilt_deg": "phone inclinometer, viewing direction above horizontal, UP = POSITIVE",
@@ -23,7 +23,7 @@ CONVENTIONS = {
     "scene camera's own axes (x right, y down, z out of the lens, as in its image)",
 }
 
-Vec3 = tuple[float, float, float]
+Vec3 = tuple[float, float, float]  # x, y, z in mm
 
 
 class OldRigFormat(ValueError):

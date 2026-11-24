@@ -28,10 +28,14 @@ import matplotlib
 matplotlib.use("Agg")  # files only, no window
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+from matplotlib.axes import Axes  # noqa: E402
+from matplotlib.figure import Figure  # noqa: E402
+from matplotlib.patches import Circle, Rectangle  # noqa: E402
 from matplotlib.patches import Ellipse as EllipsePatch  # noqa: E402
 
 from et_core.gaze import GazeSettings, process_gaze  # noqa: E402
 from et_core.lens import LensCalibration  # noqa: E402
+from et_core.named_types import PointMM, Vector3Like  # noqa: E402
 from et_core.rig import Rig  # noqa: E402
 from et_core.rig_geometry import RigGeometry  # noqa: E402
 from et_core.session import Session, load_session  # noqa: E402
@@ -41,7 +45,8 @@ from et_sim import simulator  # noqa: E402
 STEP_FIGURES = ["1_eye_camera.png", "2_eyeball_fit.png", "3_gaze_rays.png", "4_gaze_vs_target.png"]
 SETTINGS = GazeSettings(refraction=False)  # v1 simulator: no cornea (findings F2)
 EYE_RADIUS_MM = 12.0  # only for the sketch of the eyeball in figure 1
-BOARD_COLOURS = {0.5: "tab:purple", 1.0: "tab:blue", 2.0: "tab:green", 3.0: "tab:orange"}
+CsvRow = dict[str, str]  # one row of a CSV file, as text
+BOARD_COLOURS: dict[float, str] = {0.5: "tab:purple", 1.0: "tab:blue", 2.0: "tab:green", 3.0: "tab:orange"}
 DPI = 120
 
 
@@ -55,17 +60,18 @@ class NullTestResult:
     view_3d: Path | None = None
 
 
-def _rows(path: Path) -> list[dict]:
+def _rows(path: Path) -> list[CsvRow]:
     with open(path, newline="") as f:
         return list(csv.DictReader(f))
 
 
-def _vec(r: dict, prefix: str) -> np.ndarray:
+def _vec(r: CsvRow, prefix: str) -> np.ndarray:
+    """The three columns <prefix>_x, _y, _z as numbers."""
     return np.array([float(r[f"{prefix}_{a}"]) for a in "xyz"])
 
 
-def _by_tag(rows: list[dict]) -> dict[int, list[dict]]:
-    out: dict[int, list[dict]] = {}
+def _by_tag(rows: list[CsvRow]) -> dict[int, list[CsvRow]]:
+    out: dict[int, list[CsvRow]] = {}
     for r in rows:
         out.setdefault(int(r["tag_id"]), []).append(r)
     return out
@@ -75,7 +81,11 @@ def _boards(s: Session) -> list[float]:
     return sorted({g.distance_m for g in s.segments if g.distance_m is not None})
 
 
-def _board_axes(n: int, title: str):
+def _colour(d: float | None) -> str:
+    return "k" if d is None else BOARD_COLOURS.get(d, "k")
+
+
+def _board_axes(n: int, title: str) -> tuple[Figure, list[Axes]]:
     cols = min(n, 2)
     rows = int(np.ceil(n / cols))
     fig, axes = plt.subplots(rows, cols, figsize=(6.4 * cols, 4.8 * rows + 0.6), squeeze=False)
@@ -85,7 +95,7 @@ def _board_axes(n: int, title: str):
     return fig, list(axes.ravel()[:n])
 
 
-def _image_axes(ax, size, title: str) -> None:
+def _image_axes(ax: Axes, size: tuple[int, int], title: str) -> None:
     w, h = size
     ax.set_xlim(0, w)
     ax.set_ylim(h, 0)  # image rows go down
@@ -95,7 +105,7 @@ def _image_axes(ax, size, title: str) -> None:
     ax.set_ylabel("y (px)")
 
 
-def fig_eye_camera(s: Session, ellipses: list[dict], path: Path) -> None:
+def fig_eye_camera(s: Session, ellipses: list[CsvRow], path: Path) -> None:
     """Step 1: the pupil ellipse of each target (middle frame of its hold), over a
     sketch of the eyeball as the eye camera sees it."""
     K = s.eye_lens.K
@@ -107,7 +117,7 @@ def fig_eye_camera(s: Session, ellipses: list[dict], path: Path) -> None:
     boards = _boards(s)
     fig, axes = _board_axes(len(boards), "Step 1: pupil ellipses in the eye camera (exact, no cornea)")
     for ax, d in zip(axes, boards):
-        ax.add_patch(plt.Circle(c_px, r_px, fill=False, ls="--", color="grey", label="eyeball (sketch)"))
+        ax.add_patch(Circle(c_px, r_px, fill=False, ls="--", color="grey", label="eyeball (sketch)"))
         for g in s.segments:
             if g.distance_m != d or g.is_calibration:
                 continue
@@ -116,7 +126,7 @@ def fig_eye_camera(s: Session, ellipses: list[dict], path: Path) -> None:
             if e["found"] != "True":
                 continue
             ax.add_patch(EllipsePatch((float(e["cx"]), float(e["cy"])), float(e["major"]), float(e["minor"]),
-                                      angle=float(e["angle"]), fill=False, color=BOARD_COLOURS.get(d, "k")))
+                                      angle=float(e["angle"]), fill=False, color=_colour(d)))
             ax.annotate(str(g.tag_id), (float(e["cx"]), float(e["cy"])), fontsize=7, ha="center", va="center")
         ax.plot(*K[:2, 2], "k+", ms=10, label="lens centre")
         _image_axes(ax, s.eye_lens.resolution, f"{d:g} m board")
@@ -125,7 +135,7 @@ def fig_eye_camera(s: Session, ellipses: list[dict], path: Path) -> None:
     plt.close(fig)
 
 
-def fig_eyeball_fit(s: Session, eyeball: list[dict], truth: list[dict], path: Path) -> float:
+def fig_eyeball_fit(s: Session, eyeball: list[CsvRow], truth: list[CsvRow], path: Path) -> float:
     """Step 2: how far pye3d's eyeball centre is from the true one, every kept frame."""
     true_eye = {int(r["frame"]): _vec(r, "eye") for r in truth}
     t0 = s.timestamps["eye"][0]
@@ -150,12 +160,12 @@ def fig_eyeball_fit(s: Session, eyeball: list[dict], truth: list[dict], path: Pa
     return worst
 
 
-def fig_gaze_rays(s: Session, gaze: list[dict], truth: list[dict], path: Path) -> None:
+def fig_gaze_rays(s: Session, gaze: list[CsvRow], truth: list[CsvRow], path: Path) -> None:
     """Step 3: the set-up from the side and from above, level rig frame (ADR 0002):
     eye, both lenses, targets, and the median gaze ray to each target."""
-    geo = RigGeometry.from_rig(s.rig)
+    geo = RigGeometry.from_rig(s.require_rig())
 
-    def to_rig(p):
+    def to_rig(p: Vector3Like) -> PointMM:
         return geo.scene_origin + geo.scene_R @ p
 
     eye = to_rig(_vec(truth[0], "eye"))
@@ -168,7 +178,7 @@ def fig_gaze_rays(s: Session, gaze: list[dict], truth: list[dict], path: Path) -
             target = to_rig(np.median([_vec(r, "target") for r in rows], axis=0))
             hit = to_rig(np.median([_vec(r, "known") for r in rows], axis=0))
             start = to_rig(np.median([_vec(r, "eye") for r in rows], axis=0))
-            c = BOARD_COLOURS.get(d, "k")
+            c = _colour(d)
             ax.plot([start[2], hit[2]], [sign * start[i], sign * hit[i]], color=c, lw=0.6, alpha=0.7)
             ax.plot(target[2], sign * target[i], "s", mfc="none", color=c, ms=6)
         ax.plot(eye[2], sign * eye[i], "o", color="k", ms=6, label="eyeball centre")
@@ -188,20 +198,21 @@ def fig_gaze_rays(s: Session, gaze: list[dict], truth: list[dict], path: Path) -
     plt.close(fig)
 
 
-def fig_gaze_vs_target(s: Session, gaze: list[dict], path: Path) -> None:
+def fig_gaze_vs_target(s: Session, gaze: list[CsvRow], path: Path) -> None:
     """Step 4: each target and its median gaze points, in the scene camera's image
     (undistorted pixels): known depth on the target, assume 1 m off it by the parallax."""
     K = s.scene_lens.K
 
-    def px(p):
-        return (K @ (p / p[2]))[:2]
+    def px(p: PointMM) -> tuple[float, float]:  # scene-frame point -> pixel (x, y)
+        x, y, _ = K @ (p / p[2])
+        return float(x), float(y)
 
     by_tag = _by_tag(gaze)
     boards = _boards(s)
     fig, axes = _board_axes(len(boards), "Step 4: gaze point vs target in the scene camera")
     fig.subplots_adjust(hspace=0.45)
     for ax, d in zip(axes, boards):
-        tags = [g.tag_id for g in s.segments if g.distance_m == d and not g.is_calibration]
+        tags = [g.tag_id for g in s.segments if g.distance_m == d and not g.is_calibration and g.tag_id is not None]
         for tag in tags:
             rows = by_tag.get(tag, [])
             if not rows:
@@ -220,7 +231,7 @@ def fig_gaze_vs_target(s: Session, gaze: list[dict], path: Path) -> None:
         ax.plot([], [], "o", color="tab:green", label="gaze, known depth")
         ax.plot([], [], "o", color="tab:red", label="gaze, assume 1 m")
         w, h = s.scene_lens.resolution
-        ax.add_patch(plt.Rectangle((0, 0), w, h, fill=False, color="grey", ls="--", label="image edge"))
+        ax.add_patch(Rectangle((0, 0), w, h, fill=False, color="grey", ls="--", label="image edge"))
         _image_axes(ax, s.scene_lens.resolution, f"{d:g} m board   (label: tag, then error known depth / assume 1 m)")
         ax.relim()
         ax.autoscale_view()
@@ -252,8 +263,10 @@ def run_null_test(sim_root: Path, figures_root: Path, order: str = "full", rig: 
     fig_gaze_vs_target(s, gaze, paths[3])
     view = save_3d_view(build_3d_view(folder, run), out)
     targets = [r for r in result.results if r["tag_id"] is not None]
-    return NullTestResult(folder, paths, max(r["error_known_depth_deg"] for r in targets),
-                          max(r["error_at_eye_deg"] for r in targets), worst_mm, view)
+    known = [r["error_known_depth_deg"] for r in targets]
+    at_eye = [r["error_at_eye_deg"] for r in targets]
+    return NullTestResult(folder, paths, max(e for e in known if e is not None),
+                          max(e for e in at_eye if e is not None), worst_mm, view)
 
 
 def main() -> None:

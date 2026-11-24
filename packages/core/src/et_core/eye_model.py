@@ -29,6 +29,7 @@ from pye3d.detector_3d import Detector3D
 
 from et_core.ellipse import Ellipse
 from et_core.lens import LensCalibration
+from et_core.named_types import Direction, PointMM, Seconds
 
 WARM_UP_S = 5.0
 ALIGNED_NUDGE_DEG = 1e-6
@@ -36,9 +37,9 @@ ALIGNED_NUDGE_DEG = 1e-6
 
 @dataclass(frozen=True)
 class EyeEstimate:
-    timestamp: float
-    eyeball_centre_mm: np.ndarray
-    gaze_direction: np.ndarray  # unit optical axis, pointing out of the eye
+    timestamp: Seconds
+    eyeball_centre_mm: PointMM  # eye camera frame
+    gaze_direction: Direction  # the optical axis, pointing out of the eye, eye camera frame
     confidence: float
     model_confidence: float
     warmed_up: bool
@@ -46,7 +47,7 @@ class EyeEstimate:
 
 class EyeModel:
     def __init__(self, lens: LensCalibration, refraction: bool, lens_centre_correction: bool = True,
-                 square_pixel_correction: bool = True):
+                 square_pixel_correction: bool = True) -> None:
         self.refraction = refraction
         width, height = lens.resolution
         K = lens.K
@@ -69,7 +70,7 @@ class EyeModel:
         self._detector.is_long_term_model_frozen = True
         self.eyeball_fixed = True
 
-    def update(self, ellipse: Ellipse, timestamp: float, confidence: float = 1.0) -> EyeEstimate:
+    def update(self, ellipse: Ellipse, timestamp: Seconds, confidence: float = 1.0) -> EyeEstimate:
         if self._start is None:
             self._start = timestamp
         shifted = ellipse.transformed(self._to_pye3d)
@@ -82,7 +83,9 @@ class EyeModel:
             aligned = round(shifted.angle / 90.0) * 90.0
             shifted = Ellipse(shifted.center, shifted.major, shifted.minor, (aligned + ALIGNED_NUDGE_DEG) % 180.0)
         datum = {"timestamp": timestamp, "confidence": confidence, "ellipse": shifted.to_pye3d()}
-        out = self._detector.update_and_detect(datum, frame=None, apply_refraction_correction=self.refraction)
+        # frame=None: pye3d only looks at the image for its 2D pupil search, which is not used here
+        out = self._detector.update_and_detect(datum, frame=None,  # pyright: ignore[reportArgumentType]
+                                               apply_refraction_correction=self.refraction)
         normal = np.array(out["circle_3d"]["normal"])
         if self.eyeball_fixed:
             det = self._detector
