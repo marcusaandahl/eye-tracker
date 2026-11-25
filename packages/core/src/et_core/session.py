@@ -16,14 +16,18 @@ import csv
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Callable, Self, TextIO, TypeVar
 
 import numpy as np
 
 from et_core.lens import LensCalibration
+from et_core.named_types import Camera, Seconds, SessionInfo, Times
 from et_core.rig import OldRigFormat, Rig
 from et_core.tag_geometry import TagSizes
 
-CAMERAS = ("eye", "scene")
+T = TypeVar("T")
+
+CAMERAS: tuple[Camera, Camera] = ("eye", "scene")
 
 
 @dataclass(frozen=True)
@@ -35,18 +39,18 @@ class Segment:
     grid_pos: int | None
     distance_m: float | None
     is_calibration: bool
-    start: float  # computer clock, s (same clock as the frame timestamps)
-    end: float
+    start: Seconds  # computer clock (same clock as the frame timestamps)
+    end: Seconds
 
 
 class SessionFilesWriter:
     """Writes a session's files: info, setup, frame times and segments."""
 
-    def __init__(self, folder: Path, info: dict):
+    def __init__(self, folder: Path, info: SessionInfo) -> None:
         self.folder = Path(folder)
         self.folder.mkdir(parents=True, exist_ok=False)  # never overwrite a session
         (self.folder / "session.json").write_text(json.dumps(info, indent=2))
-        self._csv = {}
+        self._csv: dict[Camera, TextIO] = {}
         for cam in CAMERAS:
             f = open(self.folder / f"{cam}_frames.csv", "w", newline="")
             f.write("frame,t\n")
@@ -60,7 +64,7 @@ class SessionFilesWriter:
         scene_lens.save(self.folder / "scene_camera.json")
         tag_sizes.save(self.folder / "tags.json")
 
-    def add_time(self, camera: str, t: float) -> None:
+    def add_time(self, camera: Camera, t: Seconds) -> None:
         """The next frame of `camera` arrived at time t."""
         self._csv[camera].write(f"{self._count[camera]},{float(t)!r}\n")  # full precision
         self._count[camera] += 1
@@ -76,15 +80,15 @@ class SessionFilesWriter:
         for f in self._csv.values():
             f.close()
 
-    def __enter__(self):
+    def __enter__(self) -> Self:
         return self
 
-    def __exit__(self, *exc) -> None:
+    def __exit__(self, *exc: object) -> None:
         self.close()
 
 
 def _read_segments(path: Path) -> list[Segment]:
-    def opt(v, kind):
+    def opt(v: str, kind: Callable[[str], T]) -> T | None:
         return None if v == "" else kind(v)
 
     with open(path, newline="") as f:
@@ -104,20 +108,28 @@ def _read_segments(path: Path) -> list[Segment]:
 
 @dataclass
 class Session:
+    """Everything in a session folder except the videos."""
+
     folder: Path
-    info: dict
+    info: SessionInfo
     rig: Rig | None  # None if the rig file can't be used for processing (see rig_problem)
     eye_lens: LensCalibration
     scene_lens: LensCalibration
     segments: list[Segment]
-    timestamps: dict[str, np.ndarray]
+    timestamps: dict[Camera, Times]  # each camera's frame times
     tag_sizes: TagSizes | None = None
     rig_problem: str = ""
+
+    def require_rig(self) -> Rig:
+        """The rig, or stop with the reason it can't be used."""
+        if self.rig is None:
+            raise SystemExit(f"Rig file not usable: {self.rig_problem}")
+        return self.rig
 
 
 def load_session(folder: Path) -> Session:
     folder = Path(folder)
-    stamps = {}
+    stamps: dict[Camera, Times] = {}
     for cam in CAMERAS:
         with open(folder / f"{cam}_frames.csv", newline="") as f:
             stamps[cam] = np.array([float(r["t"]) for r in csv.DictReader(f)])

@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <rect width="960" height="400" fill="#ffffff"/>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333"/>
+    </marker>
+    <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2ca02c"/>
+    </marker>
+  </defs>
+
+  <text x="20" y="28" font-size="17" font-weight="bold" fill="#222">The rig, seen from the side (not to scale)</text>
+  <text x="20" y="48" fill="#666">The subject sits on the left with the chin on a chin rest and looks to the right at the target boards.</text>
+
+  <!-- head -->
+  <path d="M95,110 C40,120 40,300 100,320 L130,320 L130,110 Z" fill="#f3e3d3" stroke="#c9a98a"/>
+  <!-- eye -->
+  <circle cx="140" cy="205" r="22" fill="#ffffff" stroke="#555" stroke-width="1.5"/>
+  <ellipse cx="160" cy="205" rx="3" ry="8" fill="#222"/>
+  <text x="128" y="172" fill="#333">eye</text>
+  <!-- chin rest -->
+  <rect x="80" y="322" width="90" height="8" fill="#888"/>
+  <line x1="125" y1="330" x2="125" y2="380" stroke="#888" stroke-width="4"/>
+  <text x="20" y="350" fill="#333">chin rest</text>
+
+  <!-- frame bar -->
+  <line x1="230" y1="95" x2="230" y2="300" stroke="#999" stroke-width="6"/>
+  <text x="240" y="330" fill="#666">rigid frame</text>
+
+  <!-- scene camera -->
+  <rect x="200" y="80" width="40" height="30" rx="3" fill="#1f77b4"/>
+  <polygon points="240,88 256,82 256,108 240,102" fill="#1f77b4"/>
+  <text x="270" y="78" fill="#1f77b4" font-weight="bold">scene camera</text>
+  <text x="270" y="95" fill="#333">Logitech C525 webcam, fixed, looks forward</text>
+  <text x="270" y="111" fill="#333">records 1280×720 at ~15 fps; sees the tags</text>
+
+  <!-- eye camera, tilted 30° up, looking back at the eye -->
+  <g transform="translate(205,262) rotate(40)">
+    <rect x="-18" y="-12" width="36" height="24" rx="3" fill="#d62728"/>
+    <polygon points="-18,-7 -32,-12 -32,12 -18,7" fill="#d62728"/>
+  </g>
+  <line x1="190" y1="255" x2="158" y2="222" stroke="#d62728" stroke-dasharray="4 3"/>
+  <text x="250" y="262" fill="#d62728" font-weight="bold">eye camera</text>
+  <text x="250" y="279" fill="#333">infrared, 640×480 at ~30 fps, about 5 cm below the eye,</text>
+  <text x="250" y="295" fill="#333">tilted 30° up, looking back at the eye</text>
+
+  <!-- b -->
+  <line x1="190" y1="112" x2="190" y2="250" stroke="#333" marker-start="url(#arr)" marker-end="url(#arr)"/>
+  <text x="168" y="135" fill="#333" font-weight="bold">b</text>
+
+  <!-- rig axes at the eye camera tilt axis -->
+  <circle cx="205" cy="262" r="3" fill="#000"/>
+  <line x1="205" y1="365" x2="245" y2="365" stroke="#333" marker-end="url(#arr)"/>
+  <line x1="205" y1="365" x2="205" y2="395" stroke="#333" marker-end="url(#arr)"/>
+  <text x="250" y="369" fill="#333">z forward</text>
+  <text x="212" y="394" fill="#333">y down</text>
+  <text x="300" y="392" fill="#666">rig frame: origin on the eye camera's tilt axis (x = subject's right, into the page)</text>
+
+  <!-- boards -->
+  <g fill="#444">
+    <line x1="520" y1="140" x2="520" y2="270" stroke="#444" stroke-width="4"/>
+    <circle cx="520" cy="155" r="4"/><circle cx="520" cy="205" r="4"/><circle cx="520" cy="255" r="4"/>
+    <line x1="700" y1="120" x2="700" y2="290" stroke="#444" stroke-width="4"/>
+    <circle cx="700" cy="140" r="4"/><circle cx="700" cy="205" r="4"/><circle cx="700" cy="270" r="4"/>
+    <line x1="880" y1="110" x2="880" y2="300" stroke="#444" stroke-width="4"/>
+    <circle cx="880" cy="130" r="4"/><circle cx="880" cy="205" r="4"/><circle cx="880" cy="280" r="4"/>
+  </g>
+  <text x="505" y="320" fill="#ff7f0e" font-weight="bold">1 m board</text>
+  <text x="685" y="320" fill="#2ca02c" font-weight="bold">2 m board</text>
+  <text x="865" y="320" fill="#9467bd" font-weight="bold">3 m board</text>
+  <text x="470" y="340" fill="#666">each board: 3×3 AprilTags, each with a dot to look at</text>
+  <text x="610" y="210" fill="#999">≈</text><text x="790" y="210" fill="#999">≈</text>
+
+  <!-- line of sight -->
+  <line x1="162" y1="205" x2="514" y2="205" stroke="#2ca02c" stroke-width="2" marker-end="url(#arrg)"/>
+  <text x="330" y="198" fill="#2ca02c">line of sight</text>
+</svg>

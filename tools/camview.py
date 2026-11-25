@@ -22,15 +22,22 @@ PS3 Eye only (resolution and camera are fixed for the run: reopening crashes lib
   [ / ]   exposure down / up (0-255)
 """
 
+from __future__ import annotations
+
 import argparse
 import os
 import sys
 import time
 from collections import deque
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import cv2
 import numpy as np
+from et_core.named_types import Image
+
+if TYPE_CHECKING:
+    from et_real.ellseg import EllSeg, EllSegResult
 
 RESOLUTIONS = [(320, 240), (640, 480), (800, 600), (1280, 720), (1280, 960), (1920, 1080)]
 MAX_INDEX = 6
@@ -56,8 +63,8 @@ class PS3Eye:
     """The PS3 Eye (USB 1415:2000) has no macOS driver; read it through pseyepy + libusb.
     Same read()/release() shape as cv2.VideoCapture, frames as BGR."""
 
-    def __init__(self, small: bool, fps: int):
-        from pseyepy import Camera  # optional: only installed where the PS3 Eye is used
+    def __init__(self, small: bool, fps: int) -> None:
+        from pseyepy import Camera  # pyright: ignore[reportMissingImports]  # optional: only installed where the PS3 Eye is used
 
         res = Camera.RES_SMALL if small else Camera.RES_LARGE
         self.cam = Camera(0, fps=fps, resolution=res, colour=False, auto_gain=False,
@@ -122,7 +129,7 @@ def draw_overlay(frame: np.ndarray, lines: list[str]) -> None:
 SEG_COLOURS = np.array([[0, 0, 0], [75, 180, 60], [25, 225, 255]], np.uint8)  # BGR: bg, iris, pupil
 
 
-def draw_ellseg(shown: np.ndarray, res, show_mask: bool) -> None:
+def draw_ellseg(shown: Image, res: EllSegResult, show_mask: bool) -> None:
     if show_mask:
         h, w = shown.shape[:2]
         mask = cv2.warpAffine(SEG_COLOURS[res.seg], res.to_canvas[:2], (w, h),
@@ -201,7 +208,7 @@ def main() -> None:
     detector = None
     use_ellseg, show_mask, use_tags = args.ellseg, False, False
 
-    def load_detector():
+    def load_detector() -> EllSeg:
         from et_real.ellseg import EllSeg  # imported lazily: torch is slow to import
 
         print(f"Loading EllSeg ({args.weights}) ...")

@@ -14,13 +14,14 @@ from pye3d.constants import _EYE_RADIUS_DEFAULT
 
 from et_core.ellipse import Ellipse
 from et_core.lens import LensCalibration
+from et_core.named_types import Direction
 
 # Rig v1: the eye camera looks ~40° up at the eye, so looking straight ahead
 # is 40° away from looking into the camera (DECISIONS 56, 66).
 STRAIGHT_AHEAD_PITCH_DEG = 40.0
 
 
-def gaze_direction(yaw_deg: float, pitch_deg: float) -> np.ndarray:
+def gaze_direction(yaw_deg: float, pitch_deg: float) -> Direction:
     """Unit optical-axis direction in eye-camera coordinates.
 
     (0, 0) is straight ahead. Positive pitch looks up, positive yaw looks
@@ -34,12 +35,12 @@ def gaze_direction(yaw_deg: float, pitch_deg: float) -> np.ndarray:
 
 @dataclass(frozen=True)
 class SyntheticEye:
-    centre_mm: tuple[float, float, float]
+    centre_mm: tuple[float, float, float]  # eyeball centre, eye camera frame
     # pye3d's fixed eyeball-centre -> pupil-centre distance (10.39 mm)
     pupil_distance_mm: float = _EYE_RADIUS_DEFAULT
     pupil_radius_mm: float = 2.0
 
-    def ellipse(self, gaze: np.ndarray, lens: LensCalibration, n_points: int = 360) -> Ellipse:
+    def ellipse(self, gaze: Direction, lens: LensCalibration, n_points: int = 360) -> Ellipse:
         """The ellipse a perfect camera with `lens` sees for this gaze."""
         n = np.asarray(gaze, float) / np.linalg.norm(gaze)
         pupil = np.asarray(self.centre_mm) + self.pupil_distance_mm * n

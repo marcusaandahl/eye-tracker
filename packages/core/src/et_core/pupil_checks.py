@@ -13,6 +13,11 @@ Inside-the-iris was tried too and caught nothing the confidence gate did not (Q1
 
 from __future__ import annotations
 
+from typing import Literal, TypeAlias
+
+DropReason: TypeAlias = Literal["low_confidence", "not_darker", "too_big"]
+"""Why a pupil was dropped before pye3d (see the list above)."""
+
 MIN_CONFIDENCE = 0.8  # DECISIONS 99
 MIN_CONTRAST = 20.0  # grey levels: ring around the ellipse minus inside it
 MAX_SIZE_RATIO = 0.5  # pupil major axis / iris major axis
@@ -20,7 +25,7 @@ MAX_SIZE_RATIO = 0.5  # pupil major axis / iris major axis
 
 def failed_check(confidence: float, contrast: float | None, size_ratio: float | None,
                  min_confidence: float = MIN_CONFIDENCE, check_darker: bool = True,
-                 check_size: bool = True) -> str | None:
+                 check_size: bool = True) -> DropReason | None:
     """The first check this pupil fails, or None. Missing measures pass."""
     if confidence < min_confidence:
         return "low_confidence"

@@ -28,7 +28,7 @@ def page(landscape: bool = False) -> Image.Image:
     return Image.new("L", (mm(w), mm(h)), 255)
 
 
-def font(size_mm: float):
+def font(size_mm: float) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     try:
         return ImageFont.truetype("Helvetica.ttc", mm(size_mm))
     except OSError:
@@ -85,7 +85,7 @@ def checkerboard_page(inner: tuple[int, int] = (9, 6), square_mm: float = 25) ->
     return img
 
 
-def small_checkerboards_page(inner: tuple[int, int] = (9, 6), squares_mm=(2, 3, 4)) -> Image.Image:
+def small_checkerboards_page(inner: tuple[int, int] = (9, 6), squares_mm: tuple[float, ...] = (2, 3, 4)) -> Image.Image:
     """Three small boards for the eye camera (~5 cm away; DECISIONS 76). Try which one
     the camera sees sharp and whole, cut it out and glue it flat to card or glass."""
     img = page()

@@ -26,17 +26,41 @@ import argparse
 import csv
 from dataclasses import replace
 from pathlib import Path
+from typing import Mapping, Sequence, TypedDict
 
 import numpy as np
 import plotly.graph_objects as go
-from et_core.gaze import Evaluation, GazeSettings, evaluate, track_eye
+from et_core.gaze import ErrorKey, Evaluation, GazeSettings, evaluate, track_eye
+from et_core.named_types import Vector3Like
 from plotly.subplots import make_subplots
 
 from et_analysis.explorer import (BOARD_COLOURS, _boards, _target_rows, _write_png, figure_error_vs_distance,
                                   figure_per_target)
 
-GROUPS = {"centre": (4,), "edges": (1, 3, 5, 7), "corners": (0, 2, 6, 8)}
-KNOWN, ASSUME = "error_known_depth_deg", "error_assume_1m_deg"
+GROUPS: dict[str, tuple[int, ...]] = {"centre": (4,), "edges": (1, 3, 5, 7), "corners": (0, 2, 6, 8)}  # grid positions
+KNOWN: ErrorKey = "error_known_depth_deg"
+ASSUME: ErrorKey = "error_assume_1m_deg"
+
+
+class ParallaxRow(TypedDict):
+    """One board in the parallax check (a row of parallax.csv). Angles in degrees, medians of the targets."""
+
+    distance_m: float
+    depth_mm: float  # the targets' median depth, scene frame
+    b_mm: float  # eye to scene camera, across the line of sight
+    predicted_deg: float  # parallax, exact per target
+    approx_deg: float  # b × |1/d − 1/1 m|
+    shift_deg: float  # measured: how far "assume 1 m" moves the gaze point
+    measured_deg: float  # "assume 1 m" error minus known-depth error (sizes)
+    known_down_deg: float  # signed vertical error at known depth, + = below the target
+    assume_1m_down_deg: float  # the same, assuming 1 m
+    known_deg: float
+    assume_1m_deg: float
+
+
+def _num(v: float | None) -> float:
+    """A result value as a number: NaN where there is none."""
+    return np.nan if v is None else float(v)
 
 
 def variant_evaluations(folder: Path, base: GazeSettings = GazeSettings()) -> dict[str, Evaluation]:
@@ -51,16 +75,16 @@ def variant_evaluations(folder: Path, base: GazeSettings = GazeSettings()) -> di
     return {name: evaluate(track_eye(folder, s)) for name, s in variants.items()}
 
 
-def grid_groups(ev: Evaluation, key: str = KNOWN) -> dict[float, dict[str, float]]:
+def grid_groups(ev: Evaluation, key: ErrorKey = KNOWN) -> dict[float, dict[str, float]]:
     """Per board: the median error of the centre target, the edge targets and the corners."""
     out = {}
     for d in _boards(ev):
-        err = {r["grid_pos"]: r[key] for r in _target_rows(ev) if r["distance_m"] == d}
+        err = {r["grid_pos"]: _num(r[key]) for r in _target_rows(ev) if r["distance_m"] == d}
         out[d] = {g: float(np.nanmedian([err.get(p, np.nan) for p in pos])) for g, pos in GROUPS.items()}
     return out
 
 
-def parallax_table(ev: Evaluation) -> list[dict]:
+def parallax_table(ev: Evaluation) -> list[ParallaxRow]:
     """Per board (medians of its targets): the measured 'assume 1 m' error minus the
     known-depth error; the parallax predicted exactly for each target (median eye position,
     scene frame); and the approximation b × |1/d − 1/1 m|, with b the eye's distance from
@@ -68,35 +92,37 @@ def parallax_table(ev: Evaluation) -> list[dict]:
     eye = np.median([[g["eye_x"], g["eye_y"], g["eye_z"]] for g in ev.gaze_rows], axis=0)
     b = float(np.hypot(eye[0], eye[1]))
 
-    def exact(target):
+    def exact(target: Vector3Like) -> float:
         t = np.asarray(target, float)
         at_1m = eye + (t - eye) * (1000.0 - eye[2]) / (t[2] - eye[2])
         cos = np.dot(t, at_1m) / np.linalg.norm(t) / np.linalg.norm(at_1m)
         return float(np.degrees(np.arccos(np.clip(cos, -1, 1))))
 
-    rows = []
+    rows: list[ParallaxRow] = []
     for d in _boards(ev):
         targets = [r for r in _target_rows(ev) if r["distance_m"] == d and r["target_z"] is not None]
-        depth = float(np.median([r["target_z"] for r in targets]))
-        gap = [r[ASSUME] - r[KNOWN] for r in targets if np.isfinite(r[ASSUME]) and np.isfinite(r[KNOWN])]
+        depth = float(np.median([_num(r["target_z"]) for r in targets]))
+        gap = [_num(r[ASSUME]) - _num(r[KNOWN]) for r in targets]
+        gap = [x for x in gap if np.isfinite(x)]
         steps = {r["step"] for r in targets}
         g = [x for x in ev.gaze_rows if x["step"] in steps]
-        known, at_1m, target = (np.array([[x[f"{p}_x"], x[f"{p}_y"], x[f"{p}_z"]] for x in g])
-                                for p in ("known", "assume1m", "target"))
+        known = np.array([[x["known_x"], x["known_y"], x["known_z"]] for x in g])
+        at_1m = np.array([[x["assume1m_x"], x["assume1m_y"], x["assume1m_z"]] for x in g])
+        target = np.array([[x["target_x"], x["target_y"], x["target_z"]] for x in g])
         cos = np.sum(known * at_1m, axis=1) / np.linalg.norm(known, axis=1) / np.linalg.norm(at_1m, axis=1)
 
-        def down(p):  # signed vertical angle from the target, seen from the scene camera; + = below
+        def down(p: np.ndarray) -> np.ndarray:  # p: (N, 3) points  # signed vertical angle from the target, seen from the scene camera; + = below
             return np.degrees(np.arctan2(p[:, 1], p[:, 2]) - np.arctan2(target[:, 1], target[:, 2]))
         rows.append({"distance_m": d, "depth_mm": depth, "b_mm": b,
                      "predicted_deg": 0.0 if d == 1.0 else float(np.median(
-                         [exact((r["target_x"], r["target_y"], r["target_z"])) for r in targets])),
+                         [exact((_num(r["target_x"]), _num(r["target_y"]), _num(r["target_z"]))) for r in targets])),
                      "approx_deg": float(np.degrees(b * abs(1 / depth - 1 / 1000))),
                      "shift_deg": float(np.median(np.degrees(np.arccos(np.clip(cos, -1, 1))))),
                      "measured_deg": float(np.median(gap)) if gap else np.nan,
                      "known_down_deg": float(np.median(down(known))),
                      "assume_1m_down_deg": float(np.median(down(at_1m))),
-                     "known_deg": float(np.nanmedian([r[KNOWN] for r in targets])),
-                     "assume_1m_deg": float(np.nanmedian([r[ASSUME] for r in targets]))})
+                     "known_deg": float(np.nanmedian([_num(r[KNOWN]) for r in targets])),
+                     "assume_1m_deg": float(np.nanmedian([_num(r[ASSUME]) for r in targets]))})
     return rows
 
 
@@ -132,14 +158,14 @@ def figure_parallax(ev: Evaluation) -> go.Figure:
     for key, name, dash in (("known_down_deg", "known depth", None), ("assume_1m_down_deg", "assume 1 m", "dash")):
         fig.add_trace(go.Scatter(x=d, y=[r[key] for r in t], name=f"vertical error: {name}", mode="lines+markers",
                                  line={"color": "#1f77b4", "dash": dash}), 1, 2)
-    fig.add_hline(y=0, line_color="#999999", row=1, col=2)
+    fig.add_hline(y=0, line_color="#999999", row=1, col=2)  # pyright: ignore[reportArgumentType]  # plotly's types say str
     fig.update_xaxes(title_text="target distance (m)")
     fig.update_yaxes(title_text="degrees", row=1, col=1)
     fig.update_layout(title="Parallax check (medians per board)", legend={"orientation": "h", "y": -0.25})
     return fig
 
 
-def _write_csv(path: Path, rows: list[dict]) -> None:
+def _write_csv(path: Path, rows: Sequence[Mapping[str, object]]) -> None:
     with open(path, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()
@@ -159,17 +185,17 @@ def save_report(folder: Path, figures_root: Path = Path("figures"), base: GazeSe
         "parallax": figure_parallax(ev),
     }
     for name, fig in figures.items():
-        fig.update_layout(title=f"{folder.name}: {fig.layout.title.text}")
+        fig.update_layout(title=f"{folder.name}: {fig.layout['title']['text']}")
         _write_png(fig, out / f"{name}.png")
-    summary = []
+    summary: list[dict[str, object]] = []
     for name, e in evs.items():
         for d in _boards(e):
-            vals = [r[KNOWN] for r in _target_rows(e) if r["distance_m"] == d]
+            vals = [_num(r[KNOWN]) for r in _target_rows(e) if r["distance_m"] == d]
             summary.append({"variant": name, "distance_m": d, "kappa_h_deg": e.kappa.horizontal_deg,
                             "kappa_v_deg": e.kappa.vertical_deg, "median_known_deg": float(np.nanmedian(vals)),
                             "worst_known_deg": float(np.nanmax(vals)),
                             "median_assume_1m_deg": float(np.nanmedian(
-                                [r[ASSUME] for r in _target_rows(e) if r["distance_m"] == d])),
+                                [_num(r[ASSUME]) for r in _target_rows(e) if r["distance_m"] == d])),
                             "targets_missing": int(sum(not np.isfinite(v) for v in vals))})
     _write_csv(out / "summary.csv", summary)
     _write_csv(out / "parallax.csv", parallax_table(ev))

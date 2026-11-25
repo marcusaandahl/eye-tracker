@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <rect width="960" height="300" fill="#ffffff"/>
+  <defs>
+    <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d62728"/></marker>
+    <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2ca02c"/></marker>
+  </defs>
+  <text x="20" y="28" font-size="17" font-weight="bold" fill="#222">From a pupil ellipse to where the person looks</text>
+
+  <!-- step 1: ellipse in the eye image -->
+  <rect x="20" y="60" width="220" height="165" fill="#eee" stroke="#999"/>
+  <ellipse cx="135" cy="140" rx="55" ry="40" fill="#b7a58f"/>
+  <ellipse cx="140" cy="140" rx="11" ry="16" transform="rotate(20 140 140)" fill="#222"/>
+  <ellipse cx="140" cy="140" rx="11" ry="16" transform="rotate(20 140 140)" fill="none" stroke="#2ca02c" stroke-width="2"/>
+  <text x="20" y="245" fill="#333" font-weight="bold">1. EllSeg</text>
+  <text x="20" y="262" fill="#333">finds the pupil in the eye image</text>
+  <text x="20" y="279" fill="#333">and fits an ellipse (green)</text>
+
+  <text x="255" y="145" font-size="26" fill="#999">→</text>
+
+  <!-- step 2: eyeball model -->
+  <circle cx="420" cy="140" r="70" fill="#fff" stroke="#555" stroke-width="1.5"/>
+  <circle cx="420" cy="140" r="3" fill="#000"/>
+  <ellipse cx="488" cy="140" rx="3" ry="14" fill="#222"/>
+  <line x1="420" y1="140" x2="580" y2="140" stroke="#d62728" stroke-width="2" marker-end="url(#a1)"/>
+  <text x="300" y="245" fill="#333" font-weight="bold">2. pye3d</text>
+  <text x="300" y="262" fill="#333">a tilted circle looks like an ellipse: from many</text>
+  <text x="300" y="279" fill="#333">ellipses it fits the eyeball and its <tspan fill="#d62728">optical axis</tspan></text>
+
+  <text x="600" y="145" font-size="26" fill="#999">→</text>
+
+  <!-- step 3: kappa -->
+  <circle cx="720" cy="140" r="45" fill="#fff" stroke="#555" stroke-width="1.5"/>
+  <circle cx="720" cy="140" r="3" fill="#000"/>
+  <line x1="720" y1="140" x2="900" y2="140" stroke="#d62728" stroke-width="2" marker-end="url(#a1)"/>
+  <line x1="720" y1="140" x2="895" y2="100" stroke="#2ca02c" stroke-width="2" marker-end="url(#a2)"/>
+  <path d="M 800,140 A 80 80 0 0 0 798,122" fill="none" stroke="#333" stroke-width="1.5"/>
+  <text x="806" y="132" fill="#333" font-weight="bold">κ</text>
+  <text x="640" y="245" fill="#333" font-weight="bold">3. kappa (κ)</text>
+  <text x="640" y="262" fill="#333">people don't look exactly along the optical axis;</text>
+  <text x="640" y="279" fill="#333">a personal offset of a few degrees gives the <tspan fill="#2ca02c">visual axis</tspan></text>
+</svg>

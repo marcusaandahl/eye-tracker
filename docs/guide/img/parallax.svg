@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 450" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <rect width="960" height="450" fill="#ffffff"/>
+  <text x="20" y="28" font-size="17" font-weight="bold" fill="#222">Parallax: why the depth matters (side view, not to scale)</text>
+
+  <!-- scene camera and eye -->
+  <rect x="60" y="70" width="34" height="24" rx="3" fill="#1f77b4"/>
+  <polygon points="94,76 106,71 106,93 94,88" fill="#1f77b4"/>
+  <text x="20" y="62" fill="#1f77b4" font-weight="bold">scene camera S</text>
+  <circle cx="86" cy="250" r="16" fill="#fff" stroke="#555" stroke-width="1.5"/>
+  <ellipse cx="100" cy="250" rx="2.5" ry="6" fill="#222"/>
+  <text x="40" y="285" fill="#333" font-weight="bold">eye E</text>
+  <line x1="40" y1="95" x2="40" y2="240" stroke="#333"/>
+  <line x1="34" y1="95" x2="46" y2="95" stroke="#333"/><line x1="34" y1="240" x2="46" y2="240" stroke="#333"/>
+  <text x="14" y="172" fill="#333" font-weight="bold">b</text>
+
+  <!-- 1 m plane and 3 m target -->
+  <line x1="360" y1="60" x2="360" y2="300" stroke="#ff7f0e" stroke-dasharray="5 4"/>
+  <text x="330" y="320" fill="#ff7f0e" font-weight="bold">1 m (assumed depth)</text>
+  <line x1="860" y1="60" x2="860" y2="300" stroke="#9467bd" stroke-width="4"/>
+  <text x="815" y="320" fill="#9467bd" font-weight="bold">3 m board</text>
+  <circle cx="860" cy="160" r="6" fill="#9467bd"/>
+  <text x="872" y="156" fill="#9467bd" font-weight="bold">T</text>
+  <text x="872" y="174" fill="#333">target</text>
+
+  <!-- line of sight from eye to target -->
+  <line x1="102" y1="250" x2="860" y2="160" stroke="#2ca02c" stroke-width="2.5"/>
+  <text x="560" y="230" fill="#2ca02c">the line of sight (right, in both cases)</text>
+  <!-- point at 1 m -->
+  <circle cx="360" cy="219.4" r="6" fill="#d62728"/>
+  <text x="370" y="244" fill="#d62728" font-weight="bold">P</text>
+
+  <!-- lines from scene camera -->
+  <line x1="106" y1="82" x2="860" y2="160" stroke="#1f77b4" stroke-dasharray="6 4"/>
+  <line x1="106" y1="82" x2="360" y2="219.4" stroke="#d62728" stroke-dasharray="6 4"/>
+  <path d="M 196,91.3 A 92 92 0 0 1 187,125.8" fill="none" stroke="#d62728" stroke-width="2"/>
+  <text x="205" y="128" fill="#d62728" font-weight="bold">parallax error</text>
+
+  <text x="40" y="360" fill="#333"><tspan font-weight="bold">Known depth:</tspan> the gaze point is put where the line of sight meets the 3 m board: T.</text>
+  <text x="40" y="380" fill="#333"><tspan font-weight="bold">Assume 1 m:</tspan> it is put at 1 m on the same line: P.</text>
+  <text x="40" y="400" fill="#333">Seen from the eye, P and T line up. Seen from the scene camera (which sits b above the eye),</text>
+  <text x="40" y="420" fill="#333">they don't: they are off by about b × (1/1 m − 1/d), with d the target's distance.</text>
+  <text x="40" y="440" fill="#333">Zero at 1 m (the calibration distance); here ≈ 4° at 2 m, ≈ 5.5° at 3 m.</text>
+</svg>

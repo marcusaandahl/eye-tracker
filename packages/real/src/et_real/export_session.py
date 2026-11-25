@@ -20,6 +20,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from et_core.session import load_session
+from et_core.named_types import Times
 from et_core.tag_geometry import tag_centre
 
 from et_real.display import side_by_side
@@ -31,7 +32,7 @@ CODECS = ("avc1", "mp4v")  # H.264 if this OpenCV build can, else MPEG-4 part 2
 YELLOW = (0, 255, 255)
 
 
-def time_matched_frames(t_eye: np.ndarray, t_scene: np.ndarray, fps: float):
+def time_matched_frames(t_eye: Times, t_scene: Times, fps: float) -> tuple[Times, np.ndarray, np.ndarray]:
     """Output times (from when both cameras have a frame until the first one stops),
     and for each, the index of each camera's latest frame at or before it."""
     start, end = max(t_eye[0], t_scene[0]), min(t_eye[-1], t_scene[-1])
@@ -43,7 +44,7 @@ def time_matched_frames(t_eye: np.ndarray, t_scene: np.ndarray, fps: float):
 
 def open_writer(path: Path, fps: float, size: tuple[int, int]) -> tuple[cv2.VideoWriter, str]:
     for codec in CODECS:
-        w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*codec), fps, size)
+        w = cv2.VideoWriter(str(path), cv2.VideoWriter.fourcc(*codec), fps, size)
         if w.isOpened():
             return w, codec
         w.release()

@@ -34,13 +34,15 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
+from typing import Iterator
 
 import cv2
 import numpy as np
 from et_core.lens import LensCalibration
+from et_core.named_types import Camera, Image, SessionInfo
 from et_core.protocol import Step, solo_1m_protocol, solo_protocol
 from et_core.rig import CONVENTIONS, Rig
-from et_core.session import load_session
+from et_core.session import CAMERAS, load_session
 from et_core.tag_geometry import TagSizes
 
 from et_real.display import side_by_side
@@ -54,10 +56,10 @@ REPO = Path(__file__).resolve().parents[4]
 SESSIONS = REPO / "data" / "sessions"
 RIG_TEMPLATE = REPO / "calibration" / "rig.json"  # default rig, the template for each session (DECISIONS 96)
 TAG_SIZES = REPO / "calibration" / "tags.json"  # measured tag sizes (DECISIONS 96)
-CAMERA_INDEX = {"eye": 0, "scene": 1}  # DECISIONS 80
+CAMERA_INDEX: dict[Camera, int] = {"eye": 0, "scene": 1}  # DECISIONS 80
 # Recorded smaller than calibrated: lossless 1080p saves at only ~12 fps (DECISIONS 141).
 # The C525's 720p is its 1080p view scaled by 2/3, so the lens is scaled to match.
-RECORD_RESOLUTION = {"eye": None, "scene": (1280, 720)}  # None = full resolution
+RECORD_RESOLUTION: dict[Camera, tuple[int, int] | None] = {"eye": None, "scene": (1280, 720)}  # None = full resolution
 TICK_SOUND = "/System/Library/Sounds/Tink.aiff"
 
 
@@ -65,9 +67,10 @@ class CameraThread(threading.Thread):
     """Reads one camera as fast as it delivers, stamps each frame on arrival
     and hands it to the writer (DECISIONS 88). Keeps the latest frame for the preview."""
 
-    def __init__(self, name: str, writer: SessionWriter):
+    def __init__(self, name: Camera, writer: SessionWriter) -> None:
         super().__init__(daemon=True)
-        self.name_, self.writer = name, writer
+        self.name_: Camera = name
+        self.writer = writer
         self.cap, self.resolution = open_camera(CAMERA_INDEX[name], RECORD_RESOLUTION[name])
         self.latest: np.ndarray | None = None
         self.lock = threading.Lock()
@@ -83,7 +86,7 @@ class CameraThread(threading.Thread):
             with self.lock:
                 self.latest = frame
 
-    def frame(self) -> np.ndarray | None:
+    def frame(self) -> Image | None:
         with self.lock:
             return None if self.latest is None else self.latest.copy()
 
@@ -102,22 +105,24 @@ def open_camera(index: int, size: tuple[int, int] | None) -> tuple[cv2.VideoCapt
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, size[0])
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, size[1])
     ok, frame = cap.read()
-    if not ok or (frame.shape[1], frame.shape[0]) != tuple(size):
-        got = "no frame" if not ok else f"{frame.shape[1]}x{frame.shape[0]}"
+    if not ok or frame is None or (frame.shape[1], frame.shape[0]) != tuple(size):
+        got = "no frame" if frame is None else f"{frame.shape[1]}x{frame.shape[0]}"
         cap.release()
         raise SystemExit(f"Camera {index} gave {got}, not {size[0]}x{size[1]}.")
-    return cap, tuple(size)
+    return cap, (int(size[0]), int(size[1]))
 
 
-def recording_lens(lens: LensCalibration, cam: str) -> LensCalibration:
+def recording_lens(lens: LensCalibration, cam: Camera) -> LensCalibration:
     """The lens values for the video as recorded (scaled when recorded smaller, DECISIONS 141)."""
     size = RECORD_RESOLUTION[cam]
     return lens if size is None or tuple(size) == tuple(lens.resolution) else lens.scaled_to(size)
 
 
 class Voice:
-    def __init__(self):
-        self._proc: subprocess.Popen | None = None
+    """Speaks instructions (macOS `say`) and plays the tick."""
+
+    def __init__(self) -> None:
+        self._proc: subprocess.Popen[bytes] | None = None
 
     def say(self, text: str) -> None:
         if self._proc and self._proc.poll() is None:
@@ -191,7 +196,7 @@ def prepare_rig_file(folder: Path, template: Path = RIG_TEMPLATE, skip: bool = F
     return rig
 
 
-def put_lines(img: np.ndarray, lines: list[str], y0: int = 22) -> None:
+def put_lines(img: Image, lines: list[str], y0: int = 22) -> None:
     for i, text in enumerate(lines):
         y = y0 + 22 * i
         cv2.putText(img, text, (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 0), 4)
@@ -216,8 +221,8 @@ def run_protocol(only_1m: bool) -> tuple[str, str, list[Step]]:
 
 def record(subject: str, eye: str, skip_rig: bool = False, only_1m: bool = False) -> Path:
     protocol, suffix, steps = run_protocol(only_1m)
-    lenses = {}
-    for cam in ("eye", "scene"):
+    lenses: dict[Camera, LensCalibration] = {}
+    for cam in CAMERAS:
         path = REPO / "calibration" / f"{cam}_camera.json"
         if not path.exists():
             raise SystemExit(f"No lens calibration at {path.relative_to(REPO)}: run calibrate-lens first.")
@@ -232,12 +237,12 @@ def record(subject: str, eye: str, skip_rig: bool = False, only_1m: bool = False
 
     started = datetime.now()
     folder = SESSIONS / f"{started:%Y-%m-%d_%H%M%S}_{subject}_{suffix}"
-    info = {"subject": subject, "eye": eye, "protocol": protocol, "started": started.isoformat(timespec="seconds"),
+    info: SessionInfo = {"subject": subject, "eye": eye, "protocol": protocol, "started": started.isoformat(timespec="seconds"),
             "clock": "time.monotonic() seconds, same for frames and segments"}
     with SessionWriter(folder, info) as writer:
         rig = prepare_rig_file(folder, skip=skip_rig)
         writer.save_setup(rig, eye_lens=lenses["eye"], scene_lens=lenses["scene"], tag_sizes=tag_sizes)
-        cams = {name: CameraThread(name, writer) for name in ("eye", "scene")}
+        cams = {name: CameraThread(name, writer) for name in CAMERAS}
         for c in cams.values():
             c.start()
         guide, voice = Guide(steps), Voice()
@@ -246,7 +251,7 @@ def record(subject: str, eye: str, skip_rig: bool = False, only_1m: bool = False
         try:
             while not guide.done:
                 for kind, text in events:
-                    if kind == "say":
+                    if kind == "say" and text is not None:
                         voice.say(text)
                     elif kind == "tick":
                         voice.tick()
@@ -303,7 +308,7 @@ def record(subject: str, eye: str, skip_rig: bool = False, only_1m: bool = False
 def print_check(folder: Path) -> None:
     report = check_session(load_session(folder))
     print(f"\nSession {folder.relative_to(REPO) if folder.is_relative_to(REPO) else folder}")
-    for cam in ("eye", "scene"):
+    for cam in CAMERAS:
         print(f"  {cam:5s}: {report.frames[cam]} frames, {report.fps[cam]:.1f} fps, "
               f"largest gap {report.largest_gap_s[cam]:.2f} s, frames per step {report.frames_per_segment[cam]}")
     print("  " + ("no warnings" if not report.warnings else "WARNINGS:\n    - " + "\n    - ".join(report.warnings)))
@@ -312,9 +317,14 @@ def print_check(folder: Path) -> None:
 def play(folder: Path) -> None:
     """Both videos side by side in recorded time, with the step that was being recorded."""
     s = load_session(folder)
-    streams = {cam: frames(s, cam) for cam in ("eye", "scene")}
-    current = {cam: next(streams[cam], None) for cam in streams}
-    idx = {cam: 0 for cam in streams}
+    streams: dict[Camera, Iterator[Image]] = {cam: frames(s, cam) for cam in CAMERAS}
+    current: dict[Camera, Image] = {}
+    for cam in CAMERAS:
+        img = next(streams[cam], None)
+        if img is None:
+            raise SystemExit(f"{folder}: the {cam} video has no frames")
+        current[cam] = img
+    idx: dict[Camera, int] = {cam: 0 for cam in CAMERAS}
     t0 = min(s.timestamps["eye"][0], s.timestamps["scene"][0])
     t_end = max(s.timestamps["eye"][-1], s.timestamps["scene"][-1])
     paused, t, wall = False, t0, time.monotonic()

@@ -154,7 +154,10 @@ def load_frames(folder: Path, board: Checkerboard) -> tuple[list[np.ndarray], tu
     views, resolution = [], None
     for path in sorted(folder.glob("view_*.png")):
         # same grey conversion as the live run (IMREAD_GRAYSCALE differs slightly)
-        img = cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2GRAY)
+        colour = cv2.imread(str(path))
+        if colour is None:
+            raise SystemExit(f"Could not read {path}")
+        img = cv2.cvtColor(colour, cv2.COLOR_BGR2GRAY)
         resolution = (img.shape[1], img.shape[0])
         corners = find_corners(img, board)
         if corners is None:
