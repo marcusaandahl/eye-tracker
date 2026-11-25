@@ -262,15 +262,16 @@ def _write_png(fig: go.Figure, path: Path, tries: int = 6) -> None:
 
 # slider id -> (label, lowest, highest, step)
 KNOB_SLIDERS = {
-    "eyeball_x": ("eyeball centre: right (mm)", -5.0, 5.0, 0.1),
-    "eyeball_y": ("eyeball centre: down (mm)", -5.0, 5.0, 0.1),
-    "eyeball_z": ("eyeball centre: forward (mm)", -5.0, 5.0, 0.1),
-    "kappa_h": ("kappa error: horizontal (°)", -2.0, 2.0, 0.05),
-    "kappa_v": ("kappa error: vertical (°)", -2.0, 2.0, 0.05),
-    "scenecam_x": ("scene camera position: right (mm)", -10.0, 10.0, 0.5),
-    "scenecam_y": ("scene camera position: down (mm)", -10.0, 10.0, 0.5),
-    "scenecam_z": ("scene camera position: forward (mm)", -10.0, 10.0, 0.5),
-    "scenetilt": ("scene camera tilt error (°)", -3.0, 3.0, 0.1),
+# ranges 10x the first ones (24 Nov): big errors must be visible too; the box takes exact values
+    "eyeball_x": ("eyeball centre: right (mm)", -50.0, 50.0, 0.1),
+    "eyeball_y": ("eyeball centre: down (mm)", -50.0, 50.0, 0.1),
+    "eyeball_z": ("eyeball centre: forward (mm)", -50.0, 50.0, 0.1),
+    "kappa_h": ("kappa error: horizontal (°)", -20.0, 20.0, 0.05),
+    "kappa_v": ("kappa error: vertical (°)", -20.0, 20.0, 0.05),
+    "scenecam_x": ("scene camera position: right (mm)", -100.0, 100.0, 0.5),
+    "scenecam_y": ("scene camera position: down (mm)", -100.0, 100.0, 0.5),
+    "scenecam_z": ("scene camera position: forward (mm)", -100.0, 100.0, 0.5),
+    "scenetilt": ("scene camera tilt error (°)", -30.0, 30.0, 0.1),
 }
 
 
