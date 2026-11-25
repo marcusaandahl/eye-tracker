@@ -1,0 +1,110 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{hyperref}
+
+% Draft status of a section: material exists / partly / missing.
+% F-numbers refer to research/findings.md.
+\newcommand{\done}{\textcolor{ForestGreen}{[done]}}
+\newcommand{\partly}{\textcolor{Orange}{[partly]}}
+\newcommand{\missing}{\textcolor{red}{[missing]}}
+\newcommand{\note}[1]{\textcolor{gray}{\small\emph{#1}}}
+
+\title{Making a simulation as wrong as reality}
+\author{Marcus Aandahl}
+\date{Draft structure, \today}
+
+\begin{document}
+\maketitle
+
+\paragraph{Problem statement (draft).}
+Geometric gaze pipelines are often shown with zero error in simulation, parallax included.
+What has to be wrong inside a simulation before it is as wrong as a real eye tracker, and
+wrong in the same \emph{shape}? Goal: a list of the things that must be wrong, with sizes,
+checked against real measurements from Project A.
+
+\section{Introduction}
+\note{about 1.5 pages}
+\begin{itemize}
+  \item Simulation in eye tracking: synthetic data, the zero-error claim.
+  \item Why a simulation that is ``wrong like reality'' is useful: predicting a design's error
+        before building it, and an error budget without hardware.
+  \item Problem statement, contributions, the link to Project A (the real measurements).
+\end{itemize}
+
+\section{Background}
+\note{about 4 pages}
+\subsection{Synthetic eyes and simulators} \missing
+E.g.\ UnityEyes, NVGaze, RIT-Eyes, and what they leave out.
+\subsection{Geometric gaze estimation in short} \partly
+Refers to Project A, or shared text.
+\subsection{Error sources and their expected shapes} \missing
+The same table as Project A, seen as things to put \emph{into} a simulation.
+
+\section{The simulator}
+\note{about 4 pages}
+\subsection{A virtual copy of the rig} \done
+The same \texttt{rig.json}, lenses and protocol; the same session files as a recording.
+\note{docs/guide/6-simulator-and-analysis.md}
+\subsection{The perfect eye} \done
+Exact pupil ellipses and tag corners, no images (decision 9), and the truth file.
+\subsection{The same processing code} \done
+Differences between real and simulated come from the inputs only.
+\subsection{What it leaves out} \done
+Images and pupil detection, the cornea (why it runs with refraction off, F2), distortion.
+
+\section{The null result}
+\note{about 2 pages}
+\begin{itemize}
+  \item A perfect simulated session comes out exact at known depth (F11, F14). \done
+  \item ``Assume 1\,m'' gives pure parallax: 4--10$^\circ$ on this rig, matching the prediction
+        (F14, F18). This is the baseline the other errors are added to. \done
+\end{itemize}
+
+\section{Putting errors in}
+\note{about 3 pages}
+\begin{itemize}
+  \item The knobs: eyeball offset (before or after the kappa fit), kappa error, scene camera
+        position and tilt; the explorer. \done
+  \item Each knob's shape over distance, explained geometrically (F15). \done
+  \item Noise on the pupil ellipse (EllSeg's error). \missing \note{the one addition, if agreed on 25 Nov}
+  \item Not built: cornea, uncorrected distortion, slip. \note{future work}
+\end{itemize}
+
+\section{The error budget}
+\note{about 4 pages}
+\begin{itemize}
+  \item Each knob at a realistic size (literature or own measurements) and its cost at 1, 2 and
+        3\,m: one table. \missing
+  \item Do the errors add up? A combined run vs the sum of the single ones. \missing
+\end{itemize}
+
+\section{Matching reality}
+\note{about 4 pages}
+\begin{itemize}
+  \item The real error's shape from Project A: size per distance, signed vertical offset, grid
+        pattern (F16--F18). \done
+  \item The gap: the knobs at realistic sizes give $\sim$1$^\circ$, the real runs 3--5$^\circ$.
+        What closes it: a kappa- or tilt-like error for the constant upward offset, and pupil
+        noise. \missing
+  \item What matches and what does not. \missing
+\end{itemize}
+
+\section{Discussion}
+\note{about 2.5 pages}
+\begin{itemize}
+  \item Is ``wrong in the same shape'' reached? Which sources are needed, which are not?
+  \item Limits: no images, no cornea, one subject's real data, sizes taken from the literature.
+\end{itemize}
+
+\section{Conclusion and future work}
+\note{about 1 page}
+
+\appendix
+\section{Knobs}
+Definitions, sign conventions, and the commands that reproduce each figure.
+
+\end{document}
