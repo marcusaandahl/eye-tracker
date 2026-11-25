@@ -14,12 +14,12 @@ The first two (undistortion and crop) change the images, so they re-run EllSeg: 
 
 ## The switches, with what each did to the 14:05 run
 
-Median error at known depth on each board's 8 non-calibration targets, 1 / 2 / 3 m. The default is **4.0 / 3.3 / 2.8°**.
+Median error at known depth on each board's 8 non-calibration targets, 1 / 2 / 3 m. The default is **4.0 / 3.2 / 2.8°** (worst target 13.5°).
 
 | Flag | Part swapped | What changes | Run folder suffix | 14:05 run, 1 / 2 / 3 m |
 |---|---|---|---|---|
-| `--no-undistort` | lens undistortion (both cameras) | images go in with the lens's bending left in | `_undistort-off` | UNDIST |
-| `--no-eye-crop` | EllSeg's input | EllSeg sees the whole eye image halved, not a 320×240 crop at full resolution | `_crop-off` | CROP |
+| `--no-undistort` | lens undistortion (both cameras) | images go in with the lens's bending left in | `_undistort-off` | 3.8 / 2.9 / 3.1°, worst 16.3°; kappa moves ~1.4° to make up for it |
+| `--no-eye-crop` | EllSeg's input | EllSeg sees the whole eye image halved, not a 320×240 crop at full resolution | `_crop-off` | **11.6 / 18.7 / 18.1°**, worst 43°; 879 target frames dropped (1 with the crop) |
 | `--min-confidence X` | pupil check 1 | drop pupils with EllSeg confidence below X (default 0.8) | none: **writes over the default run's folder** | 0.95: 3.9 / 3.2 / 2.8° (EllSeg is sure on this run) |
 | `--no-check-darker` | pupil check 2 | keep pupils that aren't darker than the ring around them | `_darker-off` | 4.0 / 3.3 / 2.8° |
 | `--no-check-size` | pupil check 3 | keep pupils more than half as wide as the iris | `_size-off` | 4.1 / 3.3 / 2.9° |
@@ -36,8 +36,8 @@ Other flags that don't swap a part:
 
 ## What this says so far (one run)
 
-- **Big effect:** the crop (F16: 12.5° → 2.5° on the 1 m runs) and the fixed eyeball (F17: no flipped gaze at 2–3 m). Both fix ways the pipeline *failed*, rather than small biases.
-- **Small effect (≤ 0.1°):** the lens-centre and square-pixel corrections and the pupil checks. On this run they barely matter, because the kappa fit at 1 m absorbs most of a constant bias, and EllSeg rarely gives bad pupils once it has the crop.
+- **Big effect:** the crop (here 4× worse without it; F16: 12.5° → 2.5° on the 1 m runs) and the fixed eyeball (F17: no flipped gaze at 2–3 m). Both fix ways the pipeline *failed*, rather than small biases.
+- **Small effect (≤ 0.1°):** the lens-centre and square-pixel corrections and the pupil checks. Undistortion is small too (±0.3°), though its worst target gets worse. On this run they barely matter, because the kappa fit at 1 m absorbs most of a constant bias, and EllSeg rarely gives bad pupils once it has the crop.
 - **Refraction** lowers the error a little but moves kappa by 6°: without the cornea model, kappa has to make up the difference. A good example of one part hiding another's error.
 - For the report, the table should be run on all the good sessions (12:38, 13:55, 14:05, and Wednesday's), so the spread between runs shows which differences are real.
 
