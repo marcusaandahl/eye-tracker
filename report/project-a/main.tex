@@ -1,0 +1,124 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{hyperref}
+
+% Draft status of a section: material exists / partly / missing.
+% F-numbers refer to research/findings.md.
+\newcommand{\done}{\textcolor{ForestGreen}{[done]}}
+\newcommand{\partly}{\textcolor{Orange}{[partly]}}
+\newcommand{\missing}{\textcolor{red}{[missing]}}
+\newcommand{\note}[1]{\textcolor{gray}{\small\emph{#1}}}
+
+\title{Seeing the error: a physical gaze-estimation pipeline with swappable parts}
+\author{Marcus Aandahl}
+\date{Draft structure, \today}
+
+\begin{document}
+\maketitle
+
+\paragraph{Problem statement (draft).}
+The literature tells us where a geometric eye tracker's error comes from, and roughly what
+shape each part has. Can a physical pipeline with swappable components make each error
+source visible and measurable, so that an error budget can be built and compared with what
+the literature predicts?
+
+\section{Introduction}
+\note{about 1.5 pages}
+\begin{itemize}
+  \item Why gaze error matters: head-mounted trackers, the 0.5--1$^\circ$ claims vs real use.
+  \item Known sources of error, and the gap: they are rarely shown separately, on one rig.
+  \item Problem statement, contributions, and the relation to Project B (same rig and code).
+\end{itemize}
+
+\section{Background}
+\note{about 5 pages}
+\subsection{The eye} \partly
+Optical axis vs visual axis (kappa); pupil, iris, cornea; refraction.
+\subsection{Camera geometry} \partly
+Pinhole model, $K$, lens distortion, calibration (Zhang; Hartley \& Zisserman).
+\subsection{Pupil detection} \partly
+Classic (Hough, ellipse fit) vs learned (EllSeg).
+\subsection{Geometric eye models} \partly
+\'Swirski 2013 (ellipse $\rightarrow$ 3D circle $\rightarrow$ eyeball); pye3d with refraction correction.
+\subsection{From gaze direction to a gaze point} \partly
+Depth, calibration distance, parallax in head-mounted trackers.
+\subsection{Error sources and their expected shapes} \missing
+Constant, shrinks with distance, grows off-centre, random: the table the results are checked
+against. \note{Needs the literature for each row.}
+
+\section{System}
+\note{about 6 pages; shared with Project B}
+\subsection{The rig} \done
+Chin rest, IR eye camera tilted 30$^\circ$ up below the eye, C525 scene camera above; measured
+offsets. \note{docs/guide/2-the-rig.md, img/rig.svg}
+\subsection{Calibration} \done
+Lenses (F6, F7), tag sizes and corner refinement (F9), rig measurements.
+\subsection{Recording protocol} \done
+Warm-up, calibration target, $3\times3$ boards at 1, 2 and 3\,m, timestamps.
+\subsection{Processing} \done
+Undistort $\rightarrow$ crop $\rightarrow$ EllSeg $\rightarrow$ pupil checks $\rightarrow$ pye3d
+(lens-centre and square-pixel corrections, fixed eyeball) $\rightarrow$ rig frame $\rightarrow$
+kappa $\rightarrow$ gaze point $\rightarrow$ error. One figure of the chain.
+\subsection{Error metric} \done
+Angle at the scene camera; known depth vs ``assume 1\,m''; median per target after settling (ADR 0003).
+\subsection{Swappable components} \done
+The table of what can be switched on or off.
+
+\section{Validating the pipeline}
+\note{about 2 pages}
+\begin{itemize}
+  \item Null test: a perfect synthetic eye comes out at 0.0002$^\circ$ (F1, F11, F14), so error
+        seen later comes from the world, not the code. \done
+  \item Pitfalls found on the way: pye3d's symmetric-ellipse failure (F3), confidence thresholds
+        (F4, F8), square pixels (F10). \done
+\end{itemize}
+
+\section{Experiments}
+\note{about 1.5 pages}
+\begin{itemize}
+  \item Sessions: subject, number of runs, distances, frames used and dropped. \partly
+        \note{final recordings 25 Nov}
+  \item Component swaps: refraction, lens centre, square pixels, undistortion, crop, pupil checks,
+        fixed eyeball; known depth vs assume 1\,m. \done
+\end{itemize}
+
+\section{Results}
+\note{about 6 pages}
+\subsection{Error per target and per distance} \done
+3--5$^\circ$ median at 1--3\,m, spread between runs. \note{report-figures}
+\subsection{What each component changes} \partly
+One table: switch $\rightarrow$ change at 1 / 2 / 3\,m (F16--F18). \note{Needs all runs.}
+\subsection{Parallax} \done
+The shift matches the prediction $b \times |1/d - 1/1\,\mathrm{m}|$, and the error's size hides
+it: signed errors (F18).
+\subsection{Error by grid position} \done
+Centre / edges / corners.
+\subsection{Where the big errors came from} \done
+Wrong blob (F12), pupil jumps (F13), drifting eyeball (F17).
+\subsection{The error budget} \missing
+Each source's contribution at a realistic size vs the literature's table, and the gap to the
+real total. \note{From the simulator's knobs; see Project B.}
+
+\section{Discussion}
+\note{about 3 pages}
+\begin{itemize}
+  \item Does the budget match the literature in size and shape?
+  \item The unexplained constant upward offset (2--3.6$^\circ$) and pye3d's varying eyeball depth.
+  \item Limitations: one subject, chin rest, three distances, one eye, rig measured by hand.
+\end{itemize}
+
+\section{Conclusion and future work}
+\note{about 1 page}
+Components not swapped (Hough, multi-depth calibration), more subjects, a head-mounted version.
+
+\appendix
+\section{Reproducing the results}
+Commands, session list, software versions (OpenCV 4.x pin, F5).
+\section{Decision log}
+Summary of DECISIONS.md and the ADRs.
+
+\end{document}

@@ -12,6 +12,7 @@ Start here. Each page is mostly diagrams; read them in order, about 30 minutes i
 | 6 | [Simulator and analysis](6-simulator-and-analysis.md) | The virtual rig, the knobs, the explorer and the report figures |
 | 7 | [Results so far](7-results-so-far.md) | What the real recordings show, and what is still open |
 | 8 | [The code, step by step](8-code-step-by-step.md) | The real code of each step, following one frame from camera to error |
+| 9 | [The switches](9-switches.md) | Every `process-session` flag: which part it swaps, and what it did to a real run (Project A) |
 | – | [Glossary](glossary.md) | Every term in one line |
 
 ## The whole project on one picture

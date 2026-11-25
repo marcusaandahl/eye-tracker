@@ -39,7 +39,7 @@ flowchart TB
 
 ## Switches
 
-Each switch changes one thing, and its name goes into the output folder's name, so runs never overwrite each other.
+Each switch changes one thing, and its name goes into the output folder's name, so runs never overwrite each other. What each one did to a real run, and what that means for Project A: [page 9](9-switches.md).
 
 | Switch | Default | Off with | Folder name when off |
 |---|---|---|---|
