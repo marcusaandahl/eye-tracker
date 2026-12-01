@@ -20,11 +20,9 @@
 \begin{document}
 \maketitle
 
-\paragraph{Problem statement (draft).}
-Geometric gaze pipelines are often shown with zero error in simulation, parallax included.
-What has to be wrong inside a simulation before it is as wrong as a real eye tracker, and
-wrong in the same \emph{shape}? Goal: a list of the things that must be wrong, with sizes,
-checked against real measurements from Project A.
+\paragraph{Problem statement.}
+How far is a perfect simulated eye tracker from the real one?
+\note{Approved by the supervisor, 27 Nov (decisions 155, 174). Experiments E10--E11; the real side comes from Project A.}
 
 \section{Introduction}
 \note{about 1.5 pages}
@@ -64,40 +62,46 @@ Images and pupil detection, the cornea (why it runs with refraction off, F2), di
         (F14, F18). This is the baseline the other errors are added to. \done
 \end{itemize}
 
+\section{Way of working}
+\note{about 1 page; shared with Project A (decision 168)} \missing
+
 \section{Putting errors in}
 \note{about 3 pages}
 \begin{itemize}
   \item The knobs: eyeball offset (before or after the kappa fit), kappa error, scene camera
         position and tilt; the explorer. \done
   \item Each knob's shape over distance, explained geometrically (F15). \done
-  \item Noise on the pupil ellipse (EllSeg's error). \missing \note{the one addition, if agreed on 25 Nov}
-  \item Not built: cornea, uncorrected distortion, slip. \note{future work}
+  \item New: noise on the pupil ellipse, and an error in the target's position. \missing \note{PRD 09}
+  \item Realistic sizes: the between-run spread of each person's 5--6 sessions (eyeball, kappa),
+        frame-to-frame ellipse wobble during fixation, and literature values as a stand-in and
+        cross-check (decision 160). \missing \note{research/2026-12-01-realistic-error-sizes.md}
+  \item Not built: cornea, uncorrected distortion, slip. \note{limitations, future work}
 \end{itemize}
 
-\section{The error budget}
-\note{about 4 pages}
-\begin{itemize}
-  \item Each knob at a realistic size (literature or own measurements) and its cost at 1, 2 and
-        3\,m: one table. \missing
-  \item Do the errors add up? A combined run vs the sum of the single ones. \missing
-\end{itemize}
+\section{Experiments}
+\note{about 2 pages}
+\subsection{E10: One error at a time} \missing
+Each error swept from 0 to beyond its realistic size; error at 1 / 2 / 3\,m vs size, realistic range marked.
+\subsection{E11: All errors together} \missing
+$\sim$200 simulated people, every error drawn at random at its realistic size; their error spread per
+distance (size and signed direction) next to the five real people.
 
-\section{Matching reality}
-\note{about 4 pages}
+\section{Results}
+\note{about 6 pages}
+\subsection{E10: The shape and cost of each error} \missing
+\subsection{E11: Simulated people vs real people} \missing
 \begin{itemize}
   \item The real error's shape from Project A: size per distance, signed vertical offset, grid
-        pattern (F16--F18). \done
-  \item The gap: the knobs at realistic sizes give $\sim$1$^\circ$, the real runs 3--5$^\circ$.
-        What closes it: a kappa- or tilt-like error for the constant upward offset, and pupil
-        noise. \missing
-  \item What matches and what does not. \missing
+        pattern (F16--F18). \partly
+  \item The gap: how much of the real median error the simulation explains per distance, and which
+        errors would have to be larger to close it. \missing
 \end{itemize}
 
 \section{Discussion}
 \note{about 2.5 pages}
 \begin{itemize}
   \item Is ``wrong in the same shape'' reached? Which sources are needed, which are not?
-  \item Limits: no images, no cornea, one subject's real data, sizes taken from the literature.
+  \item Limits: no images, no cornea, five people's real data, sizes partly from the literature.
 \end{itemize}
 
 \section{Conclusion and future work}

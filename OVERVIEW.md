@@ -62,8 +62,12 @@ Second IR camera is the scene camera (supervisor agrees). Tags decode up to ~1 m
 | **Tue–Wed 10–11 Nov** | Tue: rig designed. Wed: rig printed and built, then shared core.                                                                                      |
 | **Fri 13 Nov** | First real recording A–Z before the 11:00 meeting, then real error-vs-distance measurements.<br>Real eye recorded and running. Error is starting to get measured.<br>Start introducing error in simulated - at least kappa and eyeball center. |
 | **Fri 20 Nov** | Final real eye error measurements.<br>Full simulation error.                                                                       |
-| **Fri 27 Nov** | 🔒 **RESULTS FREEZE.**<br>Leaves 1 week buffer for any unexpected issues.                                                          |
-| **Fri 4 Dec**  | Both reports skeletonized: every section headed, every figure placed.<br>Numbers are made into figures                             |
-| **Fri 11 Dec** | Writing is done.<br>**Complete drafts** handed in for review.                                                                      |
+| **Fri 27 Nov** | Experiments planned, PRDs 05–09 written, plan sent to the supervisor for approval. |
+| **Tue 1 Dec** | Plan approved. Issues created; implementation starts (06 → 09 → 08 → 07 → 05). |
+| **Sun 6 Dec** | Everything done: all PRDs and experiments, five people recorded, **draft of both reports** to the supervisor. |
+| **Fri 11 Dec** | Supervisor feedback worked in. |
 | **Mon 14 Dec** | Last read.                                                                                                                         |
 | **Tue 15 Dec** | 🎯 **Submit**                                                                                                                      |
+
+# Future work
+Live gaze view during recording; the cornea and headset slip in the simulator; TulipTag; the video annotation tool for gaze evaluation; learned mappings (CorNN / CalNN).

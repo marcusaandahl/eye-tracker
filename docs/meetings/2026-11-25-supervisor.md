@@ -44,3 +44,63 @@
 
 ## Notes
 - We need to decide on next semester subject - what are your thoughts?
+
+# Takways
+Worth inverstigating over AprilTag: TulipTag (something with a flower, but it might also be AprilTag but more robust).
+
+Mohammed Husseing has an evaluation tool for gaze estimation, which is a video annotation tool. It could be useful to compare with our own evaluation.
+
+We struggled with EllSeg, but we could easily use glints instead of cropping the first EllSeg result.
+Glints only are reflected on the cornea (fact-check), we a simple glint-detection model would be a good baseline to where and how much to crop.
+This solution over the EllSeg crop solution we have would be great for the report.
+
+Another note would be in the side-by-side video, to add the pye3d result, primarily the eyeball center, but maybe also the circumference.
+
+Another thing we should do is, have a "PCCR" polynomial model from pupil ellipse to gaze point.
+This would be a method we could compare the Geometrical pye3d approach to and compare it for the report.
+
+Also, another idea is to use not just 1 target to calibrate kappa, but do 1-27 targets, and see how the errors and kappa change with more targets
+
+The Matt Pocock workflow employed should also be in the report - this is SE practices applied - worth points.
+
+Also, 1 person's data is not enough, we need 5 people, me and 4 others.
+It is important that we are as little reliable on the data as possible, such that it is a "record, plot and discuss" once we have it.
+This will make it more effective to get the report done, and not be reliant on the data collection (aka other people's time), which is a bottleneck.
+
+We are aiming for a single exam session, preferably 22-23rd of December, but it might be end-january - TBD.
+We will need to have a report PER project though.
+
+
+Generally, we are missing content for the report.
+The goal is to be able to say "what are we trying to do".
+For project A, we are trying to measure the error and show it concretely.
+For project B, we are trying to see how far a perfect simulated world is away from reality.
+We have done a lot, but we have not investigated a lot.
+We need to do some experiments, based on the infrastructure we have, and the data we will have, describe how we do them, and why with do them - what purpose.
+
+These experiments is what we need to now find out.
+
+The plan is:
+- Today, we plan and scope what we want to do
+- Tomorrow, we vocalise the plan and scope, in PRD titles, and send it to the supervisor for approval
+- Tomorrow, after approval, we then make the PRDs
+- Friday, we create the issues and start implementing them
+- Friday, we also write the introductions and background for the reports
+- Friday, we record 2 people's data
+- Friday, we ask the supervisor about:
+    - The report size
+    - Any exam nems
+    - Update on and PRD changes since last time
+    - Update on how the extra recording/data-collection is going
+    - Generally ensure we are on track contentwise
+- Saturday will record 1 more person
+- Sunday and Monday will be off but can be used to any data processing and analysis
+- Wednesday will be used to update the report structure based on PRDs and what the data shows (if necessary)
+- Wednesday will be used to write the Methodology and Result for both reports
+- Wednesday will record 1 more person
+- Thursday will be used to write analysis for both
+- Thursday will be used to write the discussion for both (don't expect to finish it thursday)
+- Friday will be used to write the rest of the discussion for both (don't expect to finish it thursday)
+- Friday will be used to write the conclusion and future work for both
+- Once done, a draft will be sent to the supervisor for review and feedback
+- Once feedback is received, we will make the necessary changes and submit the final report by the deadline which is 15th December - giving us 11 days

@@ -20,11 +20,9 @@
 \begin{document}
 \maketitle
 
-\paragraph{Problem statement (draft).}
-The literature tells us where a geometric eye tracker's error comes from, and roughly what
-shape each part has. Can a physical pipeline with swappable components make each error
-source visible and measurable, so that an error budget can be built and compared with what
-the literature predicts?
+\paragraph{Problem statement.}
+How large is the error of a physical eye tracker, and how much does each part contribute?
+\note{Approved by the supervisor, 27 Nov (decisions 155, 174). Experiments E1--E9.}
 
 \section{Introduction}
 \note{about 1.5 pages}
@@ -77,43 +75,67 @@ The table of what can be switched on or off.
         (F4, F8), square pixels (F10). \done
 \end{itemize}
 
+\section{Way of working}
+\note{about 1 page; shared with Project B (decision 168)}
+PRDs $\rightarrow$ issues $\rightarrow$ test-first $\rightarrow$ ADRs and a numbered decision log.
+Counts (PRDs, issues, decisions, tests) and one decision traced from grill question to code. \missing
+
 \section{Experiments}
-\note{about 1.5 pages}
-\begin{itemize}
-  \item Sessions: subject, number of runs, distances, frames used and dropped. \partly
-        \note{final recordings 25 Nov}
-  \item Component swaps: refraction, lens centre, square pixels, undistortion, crop, pupil checks,
-        fixed eyeball; known depth vs assume 1\,m. \done
-\end{itemize}
+\note{about 3 pages: for each, the question, why it is asked, and how it is run. One command per experiment (PRD 06).}
+\subsection{Data} \missing
+Five people (S01--S05), 5--6 full 1-2-3\,m sessions each, right eye, chin rest; the researcher's
+earlier runs as pilot data. Exclusion only for recording faults; method failures reported as a
+failure rate (decision 156). Results pooled and without the dark-iris participant (decision 157).
+Descriptive statistics only (decision 159).
+\subsection{E1: Total error} \partly
+Per person, distance and grid position. \note{report-figures exists; runner in PRD 06}
+\subsection{E2: One component at a time} \partly
+Refraction, undistortion, lens centre, square pixels, crop, pupil checks. \note{switches exist (guide page 9)}
+\subsection{E3: Glint crop} \missing
+Whole image / EllSeg crop / glint crop; how often the glints are found. \note{PRD 07}
+\subsection{E4: A simple pupil detector} \missing
+Threshold + ellipse fit vs EllSeg; the dark iris. \note{PRD 07}
+\subsection{E5: Fixed eyeball} \partly
+pye3d as is / fixed after warm-up / fresh per board. \note{F17; fresh-per-board in PRD 06}
+\subsection{E6: Kappa from 1--27 targets} \missing
+\note{PRD 08; first look: 1 target 2.5--3.7$^\circ$, 9 targets 2.1--3.2$^\circ$ at the eye}
+\subsection{E7: Polynomial mapping vs geometry} \missing
+(a) same distance, (b) distance as an input, (c) fitted at one distance and tested at another vs
+own error + predicted parallax; pupil-only and PCCR. \note{PRD 08}
+\subsection{E8: Parallax} \partly
+Known depth vs ``assume 1\,m'', signed errors. \note{F18}
+\subsection{E9: How methods interact} \missing
+Crop $\times$ detector $\times$ eye model $\times$ mapping. \note{PRD 07}
 
 \section{Results}
-\note{about 6 pages}
-\subsection{Error per target and per distance} \done
-3--5$^\circ$ median at 1--3\,m, spread between runs. \note{report-figures}
-\subsection{What each component changes} \partly
-One table: switch $\rightarrow$ change at 1 / 2 / 3\,m (F16--F18). \note{Needs all runs.}
-\subsection{Parallax} \done
-The shift matches the prediction $b \times |1/d - 1/1\,\mathrm{m}|$, and the error's size hides
-it: signed errors (F18).
-\subsection{Error by grid position} \done
-Centre / edges / corners.
+\note{about 7 pages; one subsection per experiment, same order}
+\subsection{E1: Total error} \partly
+3--5$^\circ$ median at 1--3\,m on the pilot runs; spread between people and runs. \note{needs the five people}
+\subsection{E2: One component at a time} \partly
+One table: switch $\rightarrow$ change at 1 / 2 / 3\,m (F16--F18, guide page 9). \note{needs all runs}
+\subsection{E3: Glint crop} \missing
+\subsection{E4: A simple pupil detector} \missing
+\subsection{E5: Fixed eyeball} \partly
+\subsection{E6: Kappa from 1--27 targets} \missing
+\subsection{E7: Polynomial mapping vs geometry} \missing
+\subsection{E8: Parallax} \done
+The shift matches $b \times |1/d - 1/1\,\mathrm{m}|$, and the error's size hides it: signed errors (F18).
+\note{re-run on all people}
+\subsection{E9: How methods interact} \missing
 \subsection{Where the big errors came from} \done
 Wrong blob (F12), pupil jumps (F13), drifting eyeball (F17).
-\subsection{The error budget} \missing
-Each source's contribution at a realistic size vs the literature's table, and the gap to the
-real total. \note{From the simulator's knobs; see Project B.}
 
 \section{Discussion}
 \note{about 3 pages}
 \begin{itemize}
-  \item Does the budget match the literature in size and shape?
+  \item How large is the error, and which parts contribute most (E1, E2)? How does that compare with the literature?
   \item The unexplained constant upward offset (2--3.6$^\circ$) and pye3d's varying eyeball depth.
-  \item Limitations: one subject, chin rest, three distances, one eye, rig measured by hand.
+  \item Limitations: five people, chin rest, three distances, right eye only, rig measured by hand.
 \end{itemize}
 
 \section{Conclusion and future work}
 \note{about 1 page}
-Components not swapped (Hough, multi-depth calibration), more subjects, a head-mounted version.
+Live gaze view, learned mappings (CorNN / CalNN), TulipTag, more people, a head-mounted version.
 
 \appendix
 \section{Reproducing the results}
