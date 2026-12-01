@@ -24,13 +24,13 @@ This PRD also holds the four experiments that need **no new pipeline parts**, on
 | E5 | Fixed eyeball | Does fixing the eyeball still matter when nobody moves? | error vs distance for pye3d as is, eyeball fixed, fresh pye3d per board |
 | E8 | Parallax | Does "assume 1 m" move the gaze as predicted, and why does the error's size hide it? | signed vertical error, known depth vs assume 1 m, against b × \|1/d − 1/1 m\| |
 
-**Simulated test people.** A command makes 5 simulated people, each with its own eyeball position and kappa, drawn from the literature's typical ranges, so the runner and every plot can be built and tested before anyone is recorded. They are **never** reported as results (decision 154). Once the real sessions exist, the same commands are re-run on them.
+**Which data for what** (decision 183). Experiments are **built and looked at on the researcher's pilot runs**, which are real data and already count as S01's results (decision 182). **Simulated test people** are for the automatic tests only: a command makes 5 simulated people (S01–S05 style IDs, one marked dark iris), each with its own eyeball position and kappa drawn from the literature's typical ranges (kappa ≈ 5°), and **no errors**: exact ellipses and tag corners. They give the tests a known right answer (≈ 0° at known depth, exactly the predicted parallax for "assume 1 m") and several participants, so per-person grouping, the pooled median and the without-dark-iris split can be tested before anyone else is recorded. They are **never** reported as results (decision 154); errors in simulation belong to E10 and E11 (PRD 09).
 
 ## User stories
 1. As the researcher, I can run any experiment on any set of sessions with one command, and get its CSV, PNG and `about.md` in a new folder that never overwrites an earlier one.
 2. As the researcher, each experiment reports results pooled over everyone **and** without the dark-iris participant (decision 157).
 3. As the researcher, I can mark a participant as "dark iris" once, and every experiment knows it.
-4. As the researcher, I can make a set of simulated test people with one command, to develop experiments against.
+4. As the researcher, I can make a set of 5 error-free simulated test people with one command, for the automatic tests.
 5. As the researcher, I can process every session that is not yet processed, with every setting an experiment needs, in one command that I leave running.
 6. As the researcher, each experiment's plot shows people and runs separately, so the spread between people and between one person's runs is visible (decision 159).
 7. As the researcher, E5 can run pye3d "fresh per board" as well as "as is" and "fixed".

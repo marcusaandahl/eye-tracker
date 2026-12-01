@@ -28,7 +28,7 @@ Other people's time is the bottleneck, so this is planned **last** (decision 158
 ## Implementation decisions
 - **No new recording code.** Participant IDs are already in the folder name.
 - **Exclusion is fixed before recording** (decision 156): only recording faults exclude a session; method failures are results.
-- **The researcher's earlier solo runs are pilot data.** They are used to build the experiments and are mentioned in the report, but are not counted among the 5–6 sessions unless recorded the same way.
+- **Every valid session of the researcher counts as real data** (decision 182): the earlier full runs are used to build the experiments (as pilot data) **and** count among S01's sessions in the results, under the same exclusion rule as everyone else (decision 156).
 - **Dark iris check first:** on that participant's first session, check EllSeg and the "darker inside" threshold before recording the rest, so a fixable setting is found while they are still there.
 
 ## Testing
@@ -39,4 +39,4 @@ Other people's time is the bottleneck, so this is planned **last** (decision 158
 - Showing other participants' eye videos.
 
 ## Open questions
-- Does using other participants' data in results need any paperwork? (Asked of the supervisor, 27 Nov.)
+- ~~Does using other participants' data in results need any paperwork?~~ Asked of the supervisor (27 Nov); he approved the plan without commenting on it. Asked again at the next meeting ([docs/meetings/next.md](../meetings/next.md)).
