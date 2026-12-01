@@ -30,7 +30,8 @@ import numpy as np
 from et_core.kappa import direction, fick_angles
 from et_core.lens import LensCalibration
 from et_core.named_types import Camera, PointMM, Times
-from et_core.protocol import GRID_HALF_ANGLE_DEG, HOLD_S, WARM_UP_S, Target, recording_order, solo_1m_protocol
+from et_core.protocol import (GRID_HALF_ANGLE_DEG, HOLD_S, WARM_UP_S, Target, recording_order, solo_1m_protocol,
+                              solo_protocol)
 from et_core.rig import Rig
 from et_core.rig_geometry import RigGeometry
 from et_core.session import Segment, SessionFilesWriter
@@ -45,8 +46,8 @@ WARM_UP_RANGE_DEG = 20.0  # look-around: random gaze within ± this of straight 
 EYE_IN_EYE_CAMERA_MM: tuple[float, float, float] = (3.1, 1.2, 40.8)
 TAG_MM_PER_M = 80.0  # simulated tags scale with distance: 80 mm on the 1 m board
 IMAGE_RUN = "images_undistort-on"
-Order = Literal["full", "solo_1m"]  # which recording to simulate
-ORDERS: tuple[Order, ...] = ("full", "solo_1m")
+Order = Literal["full", "solo_1m", "solo_full"]  # which recording to simulate
+ORDERS: tuple[Order, ...] = ("full", "solo_1m", "solo_full")  # full: the old 0.5-1-2-3 m order; solo_full: the real 1-2-3 m run
 
 # fixed values for tests: rig v1 as measured on 13 Nov, the real lens K's without distortion
 RIG_V1 = Rig(scene_pivot_from_eye_pivot_mm=(29.5, -250.0, 1.684), eye_camera_tilt_deg=40.0, scene_camera_tilt_deg=0.0,
@@ -67,6 +68,8 @@ def _steps(order: str) -> list[tuple[Target | None, bool, float]]:
     """(target or None for a warm-up, is it the calibration target, seconds) per step."""
     if order == "solo_1m":
         return [(st.target, st.is_calibration, st.duration_s) for st in solo_1m_protocol()]
+    if order == "solo_full":  # board changes are not saved in a recording, so not simulated either
+        return [(st.target, st.is_calibration, st.duration_s) for st in solo_protocol() if st.board_change_m is None]
     if order == "full":
         warm_up: list[tuple[Target | None, bool, float]] = [(None, False, WARM_UP_S)]
         return warm_up + [(t, cal, HOLD_S) for t, cal in recording_order()]
@@ -76,7 +79,8 @@ def _steps(order: str) -> list[tuple[Target | None, bool, float]]:
 def simulate_session(folder: Path, order: str = "full", rig: Rig = RIG_V1, eye_lens: LensCalibration = EYE_LENS,
                      scene_lens: LensCalibration = SCENE_LENS,
                      eye_centre_mm: tuple[float, float, float] = EYE_IN_EYE_CAMERA_MM,
-                     kappa_deg: tuple[float, float] = (5.0, 1.5), seed: int = 0, video: bool = False) -> Path:
+                     kappa_deg: tuple[float, float] = (5.0, 1.5), seed: int = 0, video: bool = False,
+                     subject: str = "SIM") -> Path:
     """video: also write drawn eye.mkv and scene.mkv, for watching only (DECISIONS 118)."""
     folder = Path(folder)
     geo = RigGeometry.from_rig(rig)
@@ -109,7 +113,7 @@ def simulate_session(folder: Path, order: str = "full", rig: Rig = RIG_V1, eye_l
     distances = sorted({t.distance_m for t, _, _ in steps if t is not None})
     tag_sizes = TagSizes([TagPrint([Target(d, p).tag_id for p in range(9)], TAG_MM_PER_M * d, TAG_MM_PER_M * d,
                                    "simulated") for d in distances])
-    with SessionFilesWriter(folder, info={"subject": "SIM", "eye": "right", "protocol": order, "simulated": True,
+    with SessionFilesWriter(folder, info={"subject": subject, "eye": "right", "protocol": order, "simulated": True,
                                           "kappa_deg": list(kappa_deg), "eye_in_eye_camera_mm": list(eye_centre_mm),
                                           "clock": "simulated seconds"}) as w:
         w.save_setup(rig, eye_lens, scene_lens, tag_sizes)

@@ -226,3 +226,12 @@ Project decisions. Technical decisions go in `docs/adr/`.
 181. **The researcher commits and pushes PRDs 05–09 first, then asks for the issues** (Q143), so the issues' PRD links work.
 182. **Every valid session of the researcher (S01) is real data, not only pilot data** (researcher, 1 Dec; replaces that part of decision 157/PRD 05): the earlier full runs also count in the results, under the same exclusion rule (decision 156).
 183. **Pilot runs for building, simulated test people for tests** (Q144): experiments are built and looked at on the researcher's real pilot runs; 5 error-free simulated people (own eyeball and kappa from literature ranges, one marked dark iris) are used only in automatic tests, for a known right answer and several participant IDs. Errors in simulation stay in E10/E11.
+
+## 2026-12-01 — Issue #20 round (Q145–Q150)
+
+184. **Batch processing is split** (Q145): `uv run process-all` (`et_real`) runs the missing image stages for every session and image setting asked for (default: undistort on, crop on); `uv run experiment` (`et_analysis`) computes everything after that in memory, pye3d once per session and setting (cached). No `processed/<run>/` folders are written for experiments.
+185. **Recording faults per target** (Q146, refines decision 156): a session is excluded only if incomplete (steps missing); a target whose tag or pupil is never found is left out of that session and counted in `about.md`.
+186. **Default sessions: every full 1-2-3 m session in `data/sessions/`** (Q147); the five 1 m-only runs moved to `data/sessions/archive/` (still usable if named); 13:35 and 25 Nov 12:07 moved back (decision 156).
+187. **Pooled = each person weighs the same** (Q148): median per target → per board per session → median of a person's sessions → median over people.
+188. **Simulated test people** (Q149): made by a function the tests call (temporary folder), subjects `SIM1`–`SIM5` in `session.json`, `SIM3` marked dark iris; `uv run simulate-people` writes them to `data/sim/` for looking at, never `data/sessions/`.
+189. **Timing** (Q150): in #20, the two existing image settings (crop on, crop off) are timed on one pilot run and logged; new settings are timed in their own issues.

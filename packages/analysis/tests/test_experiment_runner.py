@@ -1,0 +1,134 @@
+"""Issue #20 (PRD 06, DECISIONS 154, 156, 157, 183-188): the experiment runner.
+
+Seams: which sessions are used by default, participants and the dark-iris mark,
+recording faults (whole session vs one target), the pooled statistics (each person
+weighs the same), and the runner's output folder. The simulated test people give a
+known answer: ≈ 0° at known depth."""
+
+import csv
+import json
+import shutil
+
+import numpy as np
+import plotly.graph_objects as go
+import pytest
+
+from et_analysis import experiments as ex
+from et_sim.people import simulate_people
+from et_sim.simulator import simulate_session
+
+
+@pytest.fixture(scope="module")
+def people(tmp_path_factory):
+    root = tmp_path_factory.mktemp("people")
+    return root, simulate_people(root, n=3)
+
+
+# ---- which sessions ----
+
+def test_default_sessions_are_the_full_runs_in_data_sessions(tmp_path):
+    data = tmp_path / "data"
+    full = simulate_session(data / "sessions" / "2026-11-20_140529_S01_full", order="solo_full")
+    simulate_session(data / "sessions" / "2026-11-20_102839_S01_solo1m", order="solo_1m")
+    simulate_session(data / "sessions" / "archive" / "2026-11-20_133541_S01_full", order="solo_full")
+    simulate_session(data / "sim" / "2026-11-20_120000_SIM1_full", order="solo_full")
+    assert ex.default_sessions(data) == [full]
+
+
+def test_participants_file_marks_the_dark_iris(tmp_path):
+    p = tmp_path / "participants.json"
+    p.write_text(json.dumps({"S04": {"dark_iris": True}, "S02": {}}))
+    assert ex.load_participants(p).dark_iris == {"S04"}
+    assert ex.load_participants(tmp_path / "missing.json").dark_iris == set()
+
+
+# ---- recording faults (DECISIONS 156, 185) ----
+
+def test_a_complete_session_has_no_fault(people):
+    _, folders = people
+    assert ex.session_fault(folders[0]) is None
+
+
+def test_an_incomplete_session_is_excluded(people, tmp_path):
+    _, folders = people
+    broken = shutil.copytree(folders[0], tmp_path / folders[0].name)
+    lines = (broken / "segments.csv").read_text().splitlines()
+    (broken / "segments.csv").write_text("\n".join(lines[:-5]) + "\n")  # the last 3 m targets missing
+    fault = ex.session_fault(broken)
+    assert fault is not None and "incomplete" in fault and "35" in fault
+
+
+def test_a_target_whose_tag_is_never_seen_is_left_out_not_the_session(people, tmp_path):
+    _, folders = people
+    s = shutil.copytree(folders[0], tmp_path / folders[0].name)
+    tags = s / "processed" / "images_undistort-on" / "tags.csv"
+    rows = list(csv.reader(open(tags)))
+    with open(tags, "w", newline="") as f:
+        csv.writer(f).writerows([r for r in rows if r[2] != "17"])
+    assert ex.session_fault(s) is None
+    data = ex.SessionData.load(s, ex.Participants({}))
+    boards = ex.board_medians(data)
+    assert data.target_faults == {17: "tag never found"}
+    assert len(boards) == 3  # the 1 m board still counts, from its other targets
+
+
+# ---- statistics (DECISIONS 159, 187) ----
+
+def test_pooled_gives_each_person_the_same_weight():
+    rows = [ex.BoardMedian("S01", f"s{i}", 1.0, v) for i, v in enumerate([1.0, 1.0, 1.0, 1.0])] + \
+           [ex.BoardMedian("S02", "t0", 1.0, 5.0), ex.BoardMedian("S03", "u0", 1.0, 3.0)]
+    people = ex.per_person(rows)
+    assert people[("S01", 1.0)] == 1.0
+    assert ex.pooled(rows)[1.0] == 3.0  # median of 1, 5, 3 — not of the six sessions
+    assert ex.pooled(rows, leave_out={"S03"})[1.0] == 3.0  # median of 1 and 5
+
+
+def test_simulated_people_come_out_at_0_deg_at_known_depth(people):
+    root, folders = people
+    parts = ex.load_participants(root / "participants.json")
+    rows = [m for f in folders for m in ex.board_medians(ex.SessionData.load(f, parts))]
+    assert {r.subject for r in rows} == {"SIM1", "SIM2", "SIM3"}
+    assert sorted({r.distance_m for r in rows}) == [1.0, 2.0, 3.0]
+    assert max(r.value for r in rows) < 0.1
+    assert parts.dark_iris == {"SIM3"}
+
+
+# ---- the runner ----
+
+def _dummy(sessions: list, participants) -> ex.ExperimentResult:
+    return ex.ExperimentResult(rows=[{"session": s.folder.name, "subject": s.subject} for s in sessions],
+                               figure=go.Figure(go.Scatter(x=[1, 2], y=[1, 2])),
+                               about="A dummy experiment for the runner's test.")
+
+
+def test_runner_writes_csv_png_and_about_into_a_new_folder_each_time(people, tmp_path, monkeypatch):
+    root, folders = people
+    monkeypatch.setitem(ex.EXPERIMENTS, "E0", ex.Experiment("E0", "Does the runner work?", _dummy))
+    parts = ex.load_participants(root / "participants.json")
+    first = ex.run_experiment("E0", folders, parts, tmp_path / "figures")
+    second = ex.run_experiment("E0", folders, parts, tmp_path / "figures")
+    assert first != second and first.parent == second.parent == tmp_path / "figures" / "experiments" / "E0"
+    for out in (first, second):
+        rows = list(csv.DictReader(open(out / "results.csv")))
+        assert [r["subject"] for r in rows] == ["SIM1", "SIM2", "SIM3"]
+        assert (out / "figure.png").stat().st_size > 0
+        about = (out / "about.md").read_text()
+        assert "Does the runner work?" in about and folders[0].name in about and "SIM3" in about
+
+
+def test_runner_lists_excluded_sessions_and_leaves_them_out(people, tmp_path, monkeypatch):
+    root, folders = people
+    broken = shutil.copytree(folders[1], tmp_path / "broken" / folders[1].name)
+    lines = (broken / "segments.csv").read_text().splitlines()
+    (broken / "segments.csv").write_text("\n".join(lines[:-1]) + "\n")
+    monkeypatch.setitem(ex.EXPERIMENTS, "E0", ex.Experiment("E0", "Does the runner work?", _dummy))
+    out = ex.run_experiment("E0", [folders[0], broken], ex.Participants({}), tmp_path / "figures")
+    assert [r["session"] for r in csv.DictReader(open(out / "results.csv"))] == [folders[0].name]
+    assert "excluded" in (out / "about.md").read_text() and broken.name in (out / "about.md").read_text()
+
+
+def test_tracks_are_cached_per_session_and_settings(people):
+    _, folders = people
+    a = ex.track(folders[0])
+    assert ex.track(folders[0]) is a
+    assert np.isfinite(a.frames[-1].t)

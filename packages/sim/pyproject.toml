@@ -13,3 +13,4 @@ build-backend = "hatchling.build"
 
 [project.scripts]
 simulate-session = "et_sim.simulator:main"
+simulate-people = "et_sim.people:main"

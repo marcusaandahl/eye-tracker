@@ -148,3 +148,11 @@ def load_session(folder: Path) -> Session:
         timestamps=stamps,
         tag_sizes=TagSizes.load(folder / "tags.json") if (folder / "tags.json").exists() else None,
     )
+
+
+def full_sessions(data: Path = Path("data")) -> list[Path]:
+    """Every full 1-2-3 m session in data/sessions/, oldest first; not the archive, not the
+    1 m-only runs, not simulated sessions (DECISIONS 186)."""
+    root = Path(data) / "sessions"
+    return sorted(p for p in root.iterdir() if p.is_dir() and p.name.endswith("_full")
+                  and (p / "session.json").is_file()) if root.is_dir() else []

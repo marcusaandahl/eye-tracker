@@ -31,6 +31,51 @@ flowchart LR
 
 Green = built (`packages/core`, `packages/real`); everything in the chain is built as of issue #4.
 
+## The commands, in the order they are used
+
+Every command is `uv run <command>`, from the repo root. Keep this table up to date when a command is added.
+
+**1. Once per rig (or when a camera, lens or mount changes)**
+
+| Command | What it is for |
+|---|---|
+| `calibrate-lens` | Measure a camera's lens (K + distortion) from checkerboard views → `calibration/<camera>.json`. |
+| `edit-rig` | Enter or check the rig measurements (camera positions, tilts) in `calibration/rig.json`. |
+
+**2. Per recording**
+
+| Command | What it is for |
+|---|---|
+| `record-session` | Record a session: warm-up, calibration target, 1 → 2 → 3 m boards → `data/sessions/<date_time>_<subject>_full/` (`--only-1m` for the old 1 m run). |
+| `play-session` | Watch a recorded session's eye and scene video side by side. |
+| `export-session` | Write `side_by_side.mp4` (with the gaze, once the session is processed). |
+
+**3. Processing**
+
+| Command | What it is for |
+|---|---|
+| `process-all` | **The usual one.** Run the slow image stages (undistort, EllSeg, tags) that any full session is missing; times each. `--also-crop-off` adds the whole-image run. Run overnight after recording. |
+| `process-session <session> [flags]` | One session, one setting (the switches on guide page 9) → `processed/<run>/` with `results.csv` and `gaze.mp4`. For looking at one run in detail. |
+
+**4. Results**
+
+| Command | What it is for |
+|---|---|
+| `experiment <E#> [sessions]` | **The report's numbers.** One experiment (E1–E11) on every full session (or those given) → `figures/experiments/<E#>/<date_time>/`. Needs `process-all` first. |
+| `report-figures <session>` | The older per-session report figures (error vs distance with switches, grid position, parallax) → `figures/<session>/report/`. |
+| `explorer` | Interactive page: pick sessions, move the error knobs, see the 3D view and error graphs live. |
+| `view-3d <session>` | A session's eye, cameras, targets and gaze rays in 3D → `figures/<session>/3d_view.html`. |
+
+**5. Simulation and checks**
+
+| Command | What it is for |
+|---|---|
+| `simulate-session` | One perfect simulated session → `data/sim/` (`--order solo_full` for the real 1-2-3 m run). |
+| `simulate-people` | 5 error-free simulated people (`SIM1`–`SIM5`) for the experiment tests; never results. |
+| `null-test` | Simulate, process and check that a perfect eye gives ≈ 0° (PASS/FAIL + step figures). |
+
+**Typical flow for the report:** `record-session` (per person) → `process-all` (overnight) → `experiment E1` … `experiment E11`.
+
 ## Cameras
 *Status: hardware, in use.*
 - **In:** nothing (USB). Focus is locked with the camera's screws (DECISIONS 42).
@@ -131,6 +176,21 @@ Green = built (`packages/core`, `packages/real`); everything in the chain is bui
 *Status: built (issue #7, DECISIONS 126, 151).*
 - **In:** processed sessions (image stage run).
 - **Out:** `figures/<session>/report/`: error vs distance with each switch flipped (refraction, lens centre, fixed eyeball; the explorer's graph), per-target errors, error by grid position (centre / edges / corners), the parallax check (how far "assume 1 m" moves the gaze point vs b × |1/d − 1/1 m|, and the signed vertical errors); `summary.csv`, `grid_position.csv`, `parallax.csv`. Overwritten each run.
+
+## Batch image stages (`uv run process-all`, `et_real.process_all`)
+*Status: built (issue #20, DECISIONS 184, 189).*
+- **In:** every full 1-2-3 m session in `data/sessions/` (not the archive).
+- **Out:** the missing image stages (`processed/images_…/ellipses.csv`, `tags.csv`): crop on by default, `--also-crop-off` for the whole-image run; the time each one took.
+
+## Experiment runner (`uv run experiment <E#>`, `et_analysis.experiments`)
+*Status: built (issue #20, PRD 06, DECISIONS 154–159, 183–188); experiments are added by #21 onwards.*
+- **In:** sessions (default: every full session in `data/sessions/`), `data/participants.json` (outside git: the dark-iris mark).
+- **Out:** a new `figures/experiments/<E#>/<date_time>/`: `results.csv`, `figure.png`, `about.md` (question, sessions, participants, what was left out and why). Everything after the image stage in memory, pye3d once per session and setting. Incomplete sessions are excluded; a target whose tag or pupil is never found is left out on its own. Pooled = each person weighs the same, also without the dark iris.
+
+## Simulated test people (`uv run simulate-people`, `et_sim.people`)
+*Status: built (issue #20, DECISIONS 183, 188).*
+- **In:** how many (default 5), a seed.
+- **Out:** error-free sessions in the real 1-2-3 m protocol (`simulate-session --order solo_full`), subjects `SIM1`… with their own eyeball and kappa, and a `participants.json` marking `SIM3` dark iris, in `data/sim/<date_time>_people/`. For the automatic tests; never results.
 
 ## Visual null test (`uv run null-test`, `et_analysis.null_test`)
 *Status: built (issue #8, DECISIONS 116). See [null-test.md](null-test.md).*
