@@ -187,7 +187,16 @@ class Experiment:
     run: ExperimentFn
 
 
-EXPERIMENTS: dict[str, Experiment] = {}  # filled by the experiment issues (#21 onwards)
+EXPERIMENTS: dict[str, Experiment] = {}  # filled by the experiment modules, one per issue (#21 onwards)
+EXPERIMENT_MODULES = ("et_analysis.e1",)
+
+
+def load_experiments() -> None:
+    """Import every experiment module, so each registers itself in EXPERIMENTS."""
+    import importlib
+
+    for m in EXPERIMENT_MODULES:
+        importlib.import_module(m)
 
 
 def _new_folder(root: Path) -> Path:
@@ -231,6 +240,7 @@ def run_experiment(name: str, folders: Sequence[Path], participants: Participant
 
 
 def main() -> None:
+    load_experiments()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("experiment", help=f"one of: {', '.join(EXPERIMENTS) or '(none yet)'}")
     parser.add_argument("sessions", nargs="*", type=Path, help="default: every full session in data/sessions/")

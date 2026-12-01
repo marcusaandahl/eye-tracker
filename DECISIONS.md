@@ -235,3 +235,10 @@ Project decisions. Technical decisions go in `docs/adr/`.
 187. **Pooled = each person weighs the same** (Q148): median per target → per board per session → median of a person's sessions → median over people.
 188. **Simulated test people** (Q149): made by a function the tests call (temporary folder), subjects `SIM1`–`SIM5` in `session.json`, `SIM3` marked dark iris; `uv run simulate-people` writes them to `data/sim/` for looking at, never `data/sessions/`.
 189. **Timing** (Q150): in #20, the two existing image settings (crop on, crop off) are timed on one pilot run and logged; new settings are timed in their own issues.
+
+## 2026-12-01 — Issue #21 round (Q151–Q155)
+
+190. **E1's figure** (Q151): left, error vs distance with one line per person (median of their sessions), each session as faint dots, the pooled median in bold, sessions above 15° shown at the top as ▲ with their value; right, error by grid position (centre / edges / corners) per board, pooled. Known depth only, at the scene camera; every line labelled, with a caption saying how the medians are taken.
+191. **Pooled lines** (Q152): everyone solid, without the dark iris dashed (drawn once someone is marked).
+192. **A target fails above 10°** (Q153, Q155): counted per person and board, in `results.csv` and the title; the 10° comes from #18 (decision 150) and sits in a gap of the real errors (none between 9.2° and 13.5°); not presented as a literature value.
+193. **E1's `results.csv`** (Q154): one row per session × board, person × board and pooled × board (`level`), with median and worst error, targets used, failures and sessions.

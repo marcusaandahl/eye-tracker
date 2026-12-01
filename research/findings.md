@@ -215,3 +215,11 @@ On the real runs, assuming 1 m **moves the gaze point by the predicted parallax*
 (− = above the target.) The parallax first cancels that offset, then overshoots. So comparing error **sizes** hides the parallax; the report should show signed errors. The upward offset is the same at every distance, so it looks like a direction error (kappa-like, or a tilt) rather than an eyeball-position error, which would shrink with distance. Kappa is fitted at 1 m, so a constant offset at 1 m is unexpected: not yet explained. It may come from the gap between the calibration target's median (what kappa is fitted to) and how the grid targets are looked at.
 
 Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 / 2.8°; refraction off 3.7 / 2.8 / 2.5° (kappa vertical +6.7° instead of +0.5°); lens centre off 4.0 / 3.3 / 2.8°; fixed eyeball off 3.5 / 6.0 / 4.9° (worst 24°).
+
+## F19 — E1 on the pilot runs: 4.3 / 4.6 / 4.3° at 1 / 2 / 3 m; 2 of 7 runs fail (issue #21)
+*2026-12-01, `uv run experiment E1` on the 7 full S01 runs (20 Nov 12:38, 13:35, 13:55, 14:05, 14:28; 25 Nov 11:49, 12:07), defaults (crop, checks, pye3d with refraction, fixed eyeball). Known depth, angle at the scene camera. Output: `figures/experiments/E1/2026-12-01_145415/`.*
+
+- **Median error (S01, median of 7 sessions): 4.3° at 1 m, 4.6° at 2 m, 4.3° at 3 m.** Flat over distance, as expected at known depth. The five working runs lie at 2.8–6.7° per board.
+- **Failures (target > 10°): 25 of 187 targets**, almost all in two runs: 13:35 (17 targets; boards at 9 / 65 / 63°, pye3d put the eyeball 17 mm from the camera) and 25 Nov 12:07 (6 targets at 2–3 m, 84°). Besides them, one target each in 13:55 (29°) and 14:05 (13.5°). Tag 17 was never found in 13:55 and 14:05 and is left out there.
+- **Grid position:** corners worst (4.8–5.3°), then edges (4.3–4.9°), centre best (3.4–4.1°) on every board.
+- **Why 10°:** the #18 criterion (decision 150). No target lies between 9.2° and 13.5°, so any line from 9.5° to 13° gives the same 25 failures. Not a literature value.
