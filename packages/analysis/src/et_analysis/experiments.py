@@ -31,7 +31,7 @@ import numpy as np
 import plotly.graph_objects as go
 from et_core.gaze import ErrorKey, Evaluation, EyeTrack, GazeSettings, evaluate, track_eye
 from et_core.protocol import solo_protocol
-from et_core.session import full_sessions, load_session
+from et_core.session import full_sessions, image_stage_done, load_session
 
 from et_analysis.explorer import _write_png
 
@@ -90,7 +90,7 @@ def track(folder: Path, settings: GazeSettings | None = None) -> EyeTrack:
     """pye3d on a session, once per session and setting (DECISIONS 184)."""
     folder = Path(folder).resolve()
     settings = settings or default_settings(folder)
-    if not (folder / "processed" / settings.image_run / "ellipses.csv").exists():
+    if not image_stage_done(folder / "processed" / settings.image_run):
         raise SystemExit(f"No image stage {settings.image_run} in {folder}: run uv run process-all first.")
     return _track(folder, settings)
 
@@ -188,7 +188,7 @@ class Experiment:
 
 
 EXPERIMENTS: dict[str, Experiment] = {}  # filled by the experiment modules, one per issue (#21 onwards)
-EXPERIMENT_MODULES = ("et_analysis.e1",)
+EXPERIMENT_MODULES = ("et_analysis.e1", "et_analysis.e2")
 
 
 def load_experiments() -> None:

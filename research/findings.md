@@ -223,3 +223,24 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **Failures (target > 10°): 25 of 187 targets**, almost all in two runs: 13:35 (17 targets; boards at 9 / 65 / 63°, pye3d put the eyeball 17 mm from the camera) and 25 Nov 12:07 (6 targets at 2–3 m, 84°). Besides them, one target each in 13:55 (29°) and 14:05 (13.5°). Tag 17 was never found in 13:55 and 14:05 and is left out there.
 - **Grid position:** corners worst (4.8–5.3°), then edges (4.3–4.9°), centre best (3.4–4.1°) on every board.
 - **Why 10°:** the #18 criterion (decision 150). No target lies between 9.2° and 13.5°, so any line from 9.5° to 13° gives the same 25 failures. Not a literature value.
+
+## F20 — E2 on the pilot runs: the crop matters most; the fixed eyeball and lens centre each save or break whole runs (issue #22)
+*2026-12-01, `uv run experiment E2` on the 7 full S01 runs, defaults otherwise. Change in median error at known depth when one part is turned off, per session → pooled (S01 only, so pooled = median of the 7 sessions); + = worse without it. Output: `figures/experiments/E2/2026-12-01_224916/`.*
+
+| Part turned off | 1 m | 2 m | 3 m | Δ kappa (h, v) | Failures (targets > 10°), change |
+|---|---|---|---|---|---|
+| crop (EllSeg on the whole image) | +41.4° | +9.9° | +15.3° | −7.2°, +7.8° | +41 / +36 / +48 |
+| fixed eyeball | +0.3° | +2.8° | +1.3° | −0.2°, +0.7° | +14 / +26 / +16 |
+| refraction (Świrski) | −0.2° | −1.3° | −1.5° | −1.2°, **+8.4°** | −1 / 0 / 0 |
+| undistortion | +0.3° | −1.1° | −0.5° | +1.5°, −0.7° | −1 / −2 / −1 |
+| lens centre | −0.0° | +0.3° | +0.3° | +1.0°, −2.6° | +5 / +8 / +8 |
+| square pixels | +0.1° | +0.0° | +0.1° | 0.0°, +0.3° | 0 |
+| pupil check: darker | +0.0° | +0.0° | +0.0° | 0.0°, −0.1° | 0 / −2 / 0 |
+| pupil check: size | 0.0° | 0.0° | +0.0° | 0.0°, 0.0° | 0 |
+
+- **The crop is the one part that matters on every run** (+12° to +78° per session board).
+- **The fixed eyeball and the lens centre matter by run, not on average.** Without the fixed eyeball, 12:38, 13:55 and 12:07 flip (+47° to +86°), but **13:35 gets 51–52° better**: fixing the eyeball is what makes 13:35 fail (its eyeball sits 17 mm from the camera). Without the lens-centre correction, the whole 13:55 run flips (+57° to +70°); elsewhere it changes < 0.5° because kappa absorbs it.
+- **Refraction off is slightly better at 2–3 m, but moves kappa by 8.4° vertically**: one part's error hidden in another (as on 14:05, guide page 9). 13:35 improves by 11–16° at 2–3 m without it.
+- **Undistortion off is slightly better at 2–3 m** (−0.5° to −1.1°), not explained yet; kappa moves 1.5°.
+- **Square pixels and both pupil checks change nothing** measurable (≤ 0.1°) on these runs.
+- Undistort-off image stage: 6.7–14.2 min a run (the long ones ran alongside tests).

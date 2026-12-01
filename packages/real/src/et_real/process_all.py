@@ -3,6 +3,7 @@
 
     uv run process-all                     undistort on, crop on (the default image run)
     uv run process-all --also-crop-off     ... and the whole-image run (for E2)
+    uv run process-all --also-undistort-off   ... and the run without undistortion (for E2)
 
 Only the image stages (undistort, EllSeg, tags: ~7 min a full session) are run here;
 everything after them is computed in memory by `uv run experiment` (et_analysis).
@@ -16,7 +17,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from et_core.session import full_sessions
+from et_core.session import full_sessions, image_stage_done
 
 from et_real.image_stages import image_run_dir, run_image_stages
 
@@ -35,7 +36,7 @@ def process_all(data: Path = Path("data"), settings: list[ImageSetting] = [(True
     timed = []
     for undistort, crop in settings:
         for folder in full_sessions(data):
-            if (image_run_dir(folder, undistort, crop) / "ellipses.csv").exists():
+            if image_stage_done(image_run_dir(folder, undistort, crop)):
                 continue
             print(f"{folder.name}: image stages (undistort {'on' if undistort else 'off'}, "
                   f"crop {'on' if crop else 'off'}) ...", flush=True)
@@ -49,9 +50,11 @@ def process_all(data: Path = Path("data"), settings: list[ImageSetting] = [(True
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--also-crop-off", action="store_true", help="also EllSeg on the whole image (--no-eye-crop)")
+    parser.add_argument("--also-undistort-off", action="store_true", help="also without undistortion (--no-undistort)")
     parser.add_argument("--data", type=Path, default=Path("data"))
     a = parser.parse_args()
-    settings: list[ImageSetting] = [(True, True)] + ([(True, False)] if a.also_crop_off else [])
+    settings: list[ImageSetting] = ([(True, True)] + ([(True, False)] if a.also_crop_off else [])
+                                     + ([(False, True)] if a.also_undistort_off else []))
     timed = process_all(a.data, settings)
     if not timed:
         print("Nothing to do: every session has its image stages.")

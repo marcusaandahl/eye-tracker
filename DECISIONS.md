@@ -242,3 +242,11 @@ Project decisions. Technical decisions go in `docs/adr/`.
 191. **Pooled lines** (Q152): everyone solid, without the dark iris dashed (drawn once someone is marked).
 192. **A target fails above 10°** (Q153, Q155): counted per person and board, in `results.csv` and the title; the 10° comes from #18 (decision 150) and sits in a gap of the real errors (none between 9.2° and 13.5°); not presented as a literature value.
 193. **E1's `results.csv`** (Q154): one row per session × board, person × board and pooled × board (`level`), with median and worst error, targets used, failures and sessions.
+
+## 2026-12-01 — Issue #22 round (Q156–Q159)
+
+194. **E2's eight switches** (Q156): refraction, undistortion, lens centre, square pixels, crop, the "darker" and "size" pupil checks, the fixed eyeball; `--min-confidence` left out (a threshold, not a part).
+195. **`process-all --also-undistort-off`** (Q157) for E2's undistortion switch.
+196. **E2 measures the signed change vs the default** (Q158), per session → person → pooled, plus the change in kappa and in failures. The researcher's idea of a combined-switch experiment (turning on together the parts that each lower the error) is noted in PRD 06's open questions, not decided.
+197. **E2's figure** (Q159): one row per switch, sorted by size; x = change in error (+ = worse without it) with a line at 0; pooled diamonds per board and faint session dots; Δκ beside each label; changes beyond ±15° drawn at the edge with their value.
+198. **An image stage is done only when both `ellipses.csv` and `tags.csv` exist** (found in #22: a stage still running looked finished); used by the runner, E2, `process-all` and `process-session`.

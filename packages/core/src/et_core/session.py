@@ -156,3 +156,9 @@ def full_sessions(data: Path = Path("data")) -> list[Path]:
     root = Path(data) / "sessions"
     return sorted(p for p in root.iterdir() if p.is_dir() and p.name.endswith("_full")
                   and (p / "session.json").is_file()) if root.is_dir() else []
+
+
+def image_stage_done(images: Path) -> bool:
+    """An image stage folder (processed/images_…) is finished only when both its outputs exist:
+    ellipses.csv is written first, tags.csv after, so a stage still running has only the first."""
+    return (Path(images) / "ellipses.csv").is_file() and (Path(images) / "tags.csv").is_file()

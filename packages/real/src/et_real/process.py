@@ -13,6 +13,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+from et_core.session import image_stage_done
 from et_core.gaze import GazeSettings, KNOB_HELP, ResultRow, parse_knobs, process_gaze
 
 
@@ -53,7 +54,7 @@ def main() -> None:
                             min_confidence=a.min_confidence, check_darker=not a.no_check_darker,
                             check_size=not a.no_check_size, fixed_eyeball=not a.no_fixed_eyeball, knobs=knobs)
     images = image_run_dir(a.folder, settings.undistort, settings.eye_crop)
-    if a.redo_images or not (images / "ellipses.csv").exists():
+    if a.redo_images or not image_stage_done(images):
         print(f"Image stages (undistort {'on' if settings.undistort else 'off'}): EllSeg + tags ...")
         run_image_stages(a.folder, settings.undistort, settings.eye_crop)
     result = process_gaze(a.folder, settings)

@@ -54,4 +54,4 @@ This PRD also holds the four experiments that need **no new pipeline parts**, on
 - Statistical significance tests.
 
 ## Open questions
-- None.
+- **Idea (researcher, 1 Dec, not decided):** a combined-switch experiment. Turn on together the parts that each *lower* the error in E2, and compare the combined change with the sum of the single ones, to discuss how they interact. Related to E9 (how methods interact) and OVERVIEW's "a few combined runs check that the errors add up".
