@@ -151,12 +151,12 @@ def _figure(rows: list[dict[str, object]], sessions: list[SessionData], targets:
         title=f"E1 · Total error — {len(subjects)} {'person' if len(subjects) == 1 else 'people'}, "
               f"{len(sessions)} sessions · "
               f"failures (target > {FAILURE_DEG:g}°): {n_fail} of {n_targets} targets",
-        barmode="group", width=1300, height=600, template="plotly_white", margin=dict(b=150),
+        barmode="group", width=1300, height=640, template="plotly_white", margin=dict(b=190),
         legend=dict(orientation="h", y=-0.16))
     fig.add_annotation(text="Median per target after settling → per board → per person → pooled (each person once). "
                             "Centre = grid position 4, edges = 1, 3, 5, 7, corners = 0, 2, 6, 8. "
                             f"▲ = a session above {Y_MAX_DEG:g}° (value shown).",
-                       xref="paper", yref="paper", x=0, y=-0.26, showarrow=False, font=dict(size=11, color="#555"),
+                       xref="paper", yref="paper", x=0, y=-0.3, showarrow=False, font=dict(size=11, color="#555"),
                        xanchor="left")
     return fig
 

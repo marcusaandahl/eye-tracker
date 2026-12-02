@@ -141,12 +141,16 @@ def _figure(rows: list[dict[str, object]]) -> go.Figure:
     fig.update_yaxes(title_text="targets over the line", row=1, col=2)
     fig.update_yaxes(title_text="eye camera → eyeball centre (mm), each session", row=1, col=3)
     fig.update_layout(title="E5 · The eye model: fixed eyeball vs pye3d as is vs a fresh model per board",
-                      barmode="group", width=1500, height=600, template="plotly_white", margin=dict(b=170),
-                      legend=dict(orientation="h", y=-0.16))
-    fig.add_annotation(text="Lines: pooled over people (each once); faint dots: each session; ▲ = above "
+                      barmode="group", width=1600, height=820, template="plotly_white", margin=dict(b=260),
+                      legend=dict(orientation="h", y=-0.13))
+    fig.add_annotation(text="<b>How to read:</b> four ways of running pye3d's eye model on the same sessions. Left: "
+                            "lower is better. Middle: fewer failures is better. Right: where pye3d put the eyeball; "
+                            "the 1 m warm-up gives 22–52 mm,<br>a fresh model at 2–3 m puts it 80–106 mm away "
+                            "(see findings F21). "
+                            "Lines: pooled over people (each once); faint dots: each session; ▲ = above "
                             f"{Y_MAX_DEG:g}° (pooled lines are clipped there too).<br>Fresh per board: a new pye3d at "
                             "each board's warm-up (the researcher leaves the chin rest to change boards).",
-                       xref="paper", yref="paper", x=0, y=-0.3, showarrow=False, align="left",
+                       xref="paper", yref="paper", x=0, y=-0.36, showarrow=False, align="left",
                        font=dict(size=11, color="#555"), xanchor="left")
     return fig
 

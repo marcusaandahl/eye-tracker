@@ -180,13 +180,15 @@ def _figure(rows: list[dict[str, object]]) -> go.Figure:
                                 "·  + = worse without it", zeroline=False, range=[-X_MAX_DEG, X_MAX_DEG])
     fig.update_yaxes(categoryorder="array", categoryarray=[labels[n] for n in order])
     fig.update_layout(title="E2 · One component at a time: what each part of the pipeline is worth",
-                      width=1200, height=160 + 60 * len(order), template="plotly_white", margin=dict(l=380, b=220),
-                      legend=dict(orientation="h", y=-0.12))
-    fig.add_annotation(text="Diamonds: pooled over people (each once); faint dots: each session.<br>"
+                      width=1300, height=300 + 60 * len(order), template="plotly_white", margin=dict(l=380, b=280),
+                      legend=dict(orientation="h", y=-0.14))
+    fig.add_annotation(text="<b>How to read:</b> each row turns one part of the pipeline off. Right of the black line = "
+                            "the error gets worse without it, so the part helps; left = better without it.<br>"
+                            "Diamonds: pooled over people (each once); faint dots: each session.<br>"
                             "Δκ: how far kappa moves (horizontal, vertical); a part can look harmless because "
                             "the kappa fit at 1 m absorbs its error.<br>"
                             f"▶ / ◀ = beyond ±{X_MAX_DEG:g}° (value shown).",
-                       xref="paper", yref="paper", x=-0.45, y=-0.3, align="left", showarrow=False, font=dict(size=11, color="#555"),
+                       xref="paper", yref="paper", x=-0.42, y=-0.36, align="left", showarrow=False, font=dict(size=11, color="#555"),
                        xanchor="left")
     return fig
 

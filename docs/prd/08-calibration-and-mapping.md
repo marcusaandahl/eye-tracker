@@ -61,4 +61,5 @@ Each part runs twice:
 - Recalibration over time.
 
 ## Open questions
-- None. (The distance-aware polynomial: see the research note; our 1/d form appears untested in the literature.)
+- **Candidate (researcher, 2 Dec, not decided):** does an error in the eye's depth hurt a fitted mapping more than the geometric model? The eyeball's depth moves 12–23 mm between sessions with little effect on the geometric gaze (F21, F23). Test in simulation: move the eye in depth after calibration and compare geometry vs polynomial (pupil-only and PCCR).
+- The distance-aware polynomial: see the research note; our 1/d form appears untested in the literature.

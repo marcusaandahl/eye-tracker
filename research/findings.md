@@ -287,3 +287,22 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **The eyeball's depth moves by 1–2 cm between sessions in the same chin rest**, far beyond the ~1 mm assumed in the literature table. Since the gaze comes from the ellipse's shape, depth costs little (F21); it matters for E10's eyeball sweep, which now goes to 46 mm.
 - **Kappa varies by 1–1.5° between sessions**, at or above the literature's 0.6–1°: the one-point kappa fit is a real error source (E6 will show how much more targets help).
 - **The ellipse wobbles 0.6 px (centre), 0.5 px (axes) and 3° (angle) within a hold**, the same at the centre, edges and corners (0.60–0.73 px). It is an upper bound on detection noise (the eye's own small movements are in it), and within the literature's EllSeg range.
+
+## F24 — E10: alone, only kappa and ellipse-angle noise come near the real error (issue #27)
+*2026-12-02, `uv run experiment E10` on the 7 full S01 runs (sizes from SIZES, F23). A perfect simulation of today's rig (S01's eye (5.3, −0.7, 31.4) mm, kappa (−2.26°, −1.96°), refraction off) with one error at a time. Error at known depth at the realistic size, 1 / 2 / 3 m, and its share of the real pooled 4.3°. Output: `figures/experiments/E10/2026-12-02_122245/`.*
+
+| Error (realistic size) | 1 m | 2 m | 3 m | Share of 4.3° |
+|---|---|---|---|---|
+| **kappa horizontal (1.5°)** | 1.57° | 1.53° | 1.54° | **36 %** |
+| **kappa vertical (1.3°)** | 1.41° | 1.35° | 1.33° | **32 %** |
+| **ellipse angle noise (2.9°)** | 1.73° | 1.52° | 1.35° | **40 %** |
+| eyeball depth z (23 mm) | 0.27° | 0.46° | 0.56° | 13 % |
+| target vertical offset (12 mm) | 0.02° | 0.32° | 0.42° | 10 % |
+| ellipse axes noise (0.47 px) | 0.19° | 0.19° | 0.20° | 5 % |
+| target depth noise (12 mm) | 0.07° | 0.04° | 0.04° | 2 % |
+| eyeball x, y (1.6–1.7 mm); scene camera height (1 mm), tilt (1°); ellipse centre noise (0.6 px) | ≤ 0.06° | | | ≤ 1 % each |
+
+- **A kappa error costs its own size at every distance** (as F15). With kappa varying 1.3–1.5° between sessions (F23), the one-point calibration alone is a third of the real error.
+- **Ellipse-angle noise is the other big one**: 3° of wobble in the ellipse's angle gives ~1.5°, because the gaze comes from the ellipse's shape. Its measured size is an upper bound (it holds the eye's own small movements), so this is a worst case. Centre noise of the same scale costs almost nothing.
+- **Eyeball and rig errors at their realistic sizes are small** (≤ 0.6°), even the 23 mm of depth: the geometric model with gaze from the ellipse's shape is insensitive to them.
+- **No single error explains the real 4.3°**; the largest three are ~1.5° each. Whether they add up to the real error is E11's question.

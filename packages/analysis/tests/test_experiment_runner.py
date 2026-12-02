@@ -132,3 +132,13 @@ def test_tracks_are_cached_per_session_and_settings(people):
     a = ex.track(folders[0])
     assert ex.track(folders[0]) is a
     assert np.isfinite(a.frames[-1].t)
+
+
+def test_a_figure_keeps_its_own_size_in_the_png(tmp_path):
+    from PIL import Image
+
+    from et_analysis.explorer import _write_png
+    _write_png(go.Figure(layout=dict(width=900, height=1300)), tmp_path / "a.png")
+    _write_png(go.Figure(), tmp_path / "b.png")
+    assert Image.open(tmp_path / "a.png").size == (1800, 2600)  # scale 2
+    assert Image.open(tmp_path / "b.png").size == (2400, 1600)  # the explorer's default

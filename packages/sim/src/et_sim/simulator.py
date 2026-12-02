@@ -46,6 +46,10 @@ WARM_UP_RANGE_DEG = 20.0  # look-around: random gaze within ± this of straight 
 EYE_IN_EYE_CAMERA_MM: tuple[float, float, float] = (3.1, 1.2, 40.8)
 TAG_MM_PER_M = 80.0  # simulated tags scale with distance: 80 mm on the 1 m board
 IMAGE_RUN = "images_undistort-on"
+# S01's eye as measured: median of pye3d's fixed eyeball and of kappa over the 7 pilot full runs (2 Dec, DECISIONS 213)
+S01_EYE_MM: tuple[float, float, float] = (5.3, -0.7, 31.4)
+S01_KAPPA_DEG: tuple[float, float] = (-2.26, -1.96)
+SCENE_RECORD_RESOLUTION = (1280, 720)  # the scene camera records at 720p, its lens scaled from 1080p (DECISIONS 141)
 Order = Literal["full", "solo_1m", "solo_full"]  # which recording to simulate
 ORDERS: tuple[Order, ...] = ("full", "solo_1m", "solo_full")  # full: the old 0.5-1-2-3 m order; solo_full: the real 1-2-3 m run
 
@@ -180,24 +184,38 @@ def simulate_session(folder: Path, order: str = "full", rig: Rig = RIG_V1, eye_l
     return folder
 
 
+def simulate_current_rig(folder: Path, calibration: Path = Path("calibration"), **kwargs) -> Path:
+    """Today's rig: calibration/rig.json and both lenses (the scene lens scaled to 720p, as recorded),
+    the real solo 1-2-3 m protocol, and S01's measured eye and kappa unless given (DECISIONS 213)."""
+    cal = Path(calibration)
+    scene = LensCalibration.load(cal / "scene_camera.json")
+    if tuple(scene.resolution) != SCENE_RECORD_RESOLUTION:
+        scene = scene.scaled_to(SCENE_RECORD_RESOLUTION)
+    kwargs.setdefault("order", "solo_full")
+    kwargs.setdefault("eye_centre_mm", S01_EYE_MM)
+    kwargs.setdefault("kappa_deg", S01_KAPPA_DEG)
+    return simulate_session(folder, rig=Rig.load(cal / "rig.json"), eye_lens=LensCalibration.load(cal / "eye_camera.json"),
+                            scene_lens=scene, **kwargs)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--order", choices=ORDERS, default="full")
+    parser.add_argument("--order", choices=ORDERS, default="solo_full",
+                        help="solo_full: the real 1-2-3 m run (default); full: the old 0.5-1-2-3 m order")
     parser.add_argument("--calibration", type=Path, default=Path("calibration"),
-                        help="folder with rig.json, eye_camera.json, scene_camera.json")
-    parser.add_argument("--eye-mm", type=float, nargs=3, default=EYE_IN_EYE_CAMERA_MM,
-                        help="eyeball centre in eye-camera mm (x right, y down, z out of the lens)")
-    parser.add_argument("--kappa", type=float, nargs=2, default=(5.0, 1.5), help="horizontal, vertical (deg)")
+                        help="folder with rig.json, eye_camera.json, scene_camera.json (today's rig)")
+    parser.add_argument("--eye-mm", type=float, nargs=3, default=S01_EYE_MM,
+                        help="eyeball centre in eye-camera mm (x right, y down, z out of the lens); default: S01's")
+    parser.add_argument("--kappa", type=float, nargs=2, default=S01_KAPPA_DEG,
+                        help="horizontal, vertical (deg); default: S01's")
     parser.add_argument("--out", type=Path, default=Path("data/sim"))
     parser.add_argument("--video", action="store_true",
                         help="also draw eye.mkv and scene.mkv (for watching; gives a gaze.mp4 when processed)")
     a = parser.parse_args()
-    cal = a.calibration
-    name = f"{datetime.now():%Y-%m-%d_%H%M%S}_SIM_{a.order.replace('_', '')}"
-    folder = simulate_session(a.out / name, order=a.order, rig=Rig.load(cal / "rig.json"),
-                              eye_lens=LensCalibration.load(cal / "eye_camera.json"),
-                              scene_lens=LensCalibration.load(cal / "scene_camera.json"),
-                              eye_centre_mm=tuple(a.eye_mm), kappa_deg=tuple(a.kappa), video=a.video)
+    suffix = {"solo_full": "full", "full": "oldfull", "solo_1m": "solo1m"}[a.order]  # as a recording's folder
+    name = f"{datetime.now():%Y-%m-%d_%H%M%S}_SIM_{suffix}"
+    folder = simulate_current_rig(a.out / name, a.calibration, order=a.order, eye_centre_mm=tuple(a.eye_mm),
+                                  kappa_deg=tuple(a.kappa), video=a.video)
     print(f"wrote {folder}\nnext: uv run process-session {folder} --no-refraction")
 
 

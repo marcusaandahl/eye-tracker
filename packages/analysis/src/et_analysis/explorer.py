@@ -275,7 +275,12 @@ def _write_png(fig: go.Figure, path: Path, tries: int = 6) -> None:
     for attempt in range(tries):
         kaleido.start_sync_server(silence_warnings=True)
         try:
-            fig.write_image(path, **PNG_SIZE)
+            size = dict(PNG_SIZE)  # a figure that sets its own size (the experiments) keeps it
+            for key in ("width", "height"):
+                own = getattr(fig.layout, key, None)  # plotly's type hints don't list layout's fields
+                if own:
+                    size[key] = int(own)
+            fig.write_image(path, **size)
             return
         except Exception as e:  # kaleido's JavascriptError
             kaleido.stop_sync_server(silence_warnings=True)

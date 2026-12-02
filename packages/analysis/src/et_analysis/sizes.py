@@ -133,30 +133,45 @@ def run(sessions: list[SessionData], participants: Participants) -> ExperimentRe
     return ExperimentResult(rows, _figure(rows), ABOUT)
 
 
+PANELS = (
+    ("mm", "<b>Errors in millimetres.</b> Eyeball: how far pye3d's eyeball centre moves between a person's sessions "
+           "in the same chin rest<br>(x right, y down, z = depth from the eye camera). Scene camera and target depth "
+           "cannot be measured from the data: literature only.<br>A MAD bar much shorter than its SD bar means one or "
+           "two sessions are outliers."),
+    ("°", "<b>Errors in degrees.</b> Kappa: how much the fitted kappa changes between a person's sessions, the "
+          "one-point calibration's own error.<br>Ellipse angle: wobble within a target's hold. Scene camera tilt: "
+          "literature only."),
+    ("px", "<b>Errors in pixels.</b> The pupil ellipse's wobble while the eye holds still on a target (centre, "
+           "axes).<br>It also holds the eye's own small movements, so it is an upper bound on detection noise."),
+)
+BARS = (("measured_sd", "measured: SD between sessions (ellipse: within a hold)", "#1f77b4"),
+        ("measured_mad", "measured: MAD × 1.48 (ignores single outlier sessions)", "#9ecae1"),
+        ("literature", "literature value", "#ff7f0e"),
+        ("sweep_to", "E10 sweeps to (2 × the larger)", "#bbbbbb"))
+
+
 def _figure(rows: list[dict[str, object]]) -> go.Figure:
     pooled = [r for r in rows if r["level"] == "pooled"]
-    units = ["mm", "°", "px"]
-    fig = make_subplots(rows=1, cols=3, horizontal_spacing=0.12,
-                        subplot_titles=[f"Errors in {u}" for u in ("mm", "degrees", "pixels")])
-    for col, unit in enumerate(units, start=1):
+    fig = make_subplots(rows=3, cols=1, vertical_spacing=0.12, row_heights=[0.4, 0.35, 0.25], subplot_titles=[t for _, t in PANELS])
+    for row, (unit, _) in enumerate(PANELS, start=1):
         rs = [r for r in pooled if r["unit"] == unit]
         names = [str(r["error"]) for r in rs]
-        for key, label, colour in (("measured_sd", "measured: SD between sessions (or within a hold)", "#1f77b4"),
-                                   ("measured_mad", "measured: MAD × 1.48", "#9ecae1"),
-                                   ("literature", "literature", "#ff7f0e"),
-                                   ("sweep_to", "E10 sweeps to", "#bbbbbb")):
-            fig.add_trace(go.Bar(y=names, x=[r[key] for r in rs], orientation="h", name=label, marker_color=colour,
-                                 legendgroup=key, showlegend=col == 1), 1, col)
-        fig.update_xaxes(title_text=unit, row=1, col=col)
-    fig.update_layout(title="SIZES · How big is each error? Measured from repeat sessions vs the literature",
-                      barmode="group", width=1600, height=600, template="plotly_white", margin=dict(l=160, b=190),
-                      legend=dict(orientation="h", y=-0.15))
-    fig.add_annotation(text="Measured = spread of a person's estimates between their sessions in the same chin rest "
-                            "(median over people).<br>Ellipse: wobble within a target's hold, an upper bound on "
-                            "detection noise. No blue bar = not measurable from the data (scene camera, target "
-                            "depth): the literature value is used.",
-                       xref="paper", yref="paper", x=-0.08, y=-0.32, showarrow=False, align="left",
-                       font=dict(size=11, color="#555"), xanchor="left")
+        for key, label, colour in BARS:
+            xs = [r[key] for r in rs]
+            fig.add_trace(go.Bar(y=names, x=xs, orientation="h", name=label, marker_color=colour, legendgroup=key,
+                                 showlegend=row == 1, text=[f"{float(x):.2g}" if x == x else "" for x in xs],  # type: ignore[arg-type]
+                                 textposition="outside", cliponaxis=False), row, 1)
+        fig.update_xaxes(title_text=unit, row=row, col=1)
+    for a in getattr(fig.layout, "annotations", ()):  # left-align the long panel titles
+        a.update(x=0, xanchor="left", font=dict(size=13), align="left")
+    fig.update_layout(title="SIZES · How big is each error? Measured from a person's repeat sessions, next to the "
+                            "literature", barmode="group", width=1400, height=1450, template="plotly_white",
+                      margin=dict(l=190, r=80, t=170, b=200), legend=dict(orientation="h", y=-0.045),
+                      bargap=0.25, uniformtext=dict(minsize=11, mode="show"))
+    fig.add_annotation(text="Measured values: the median over people of each person's spread. E10 puts each error "
+                            "into the simulation from 0 up to the grey bar.",
+                       xref="paper", yref="paper", x=0, y=-0.13, showarrow=False, align="left",
+                       font=dict(size=12, color="#555"), xanchor="left")
     return fig
 
 

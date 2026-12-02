@@ -165,7 +165,7 @@ def _figure(rows: list[dict[str, object]], pooled: dict[float, dict[str, float]]
                      ticktext=["1 m", "2 m", "3 m"], tickangle=0, row=1, col=3)
     fig.update_yaxes(title_text="signed error assuming 1 m (°)", range=[-Y_LIM_DEG, Y_LIM_DEG], row=1, col=3)
     fig.update_layout(title="E8 · Parallax: what assuming 1 m does, and what the numbers fit",
-                      width=1600, height=760, template="plotly_white", margin=dict(b=330, t=130),
+                      width=1600, height=1000, template="plotly_white", margin=dict(b=330, t=140),
                       legend=dict(orientation="h", y=-0.13))
     fig.add_annotation(text="<b>Why:</b> the scene camera sits b ≈ 16 cm above the eye. A gaze point placed at 1 m "
                             "instead of at its true distance d is seen by the camera<br>shifted by about "
@@ -177,7 +177,7 @@ def _figure(rows: list[dict[str, object]], pooled: dict[float, dict[str, float]]
                             "<b>3:</b> grey = each session's points and fitted line, red = the pooled fit; c = error "
                             "left at every distance, b = the camera offset the errors behave as if it had.<br>"
                             f"▲ / ▼ = a session point beyond ±{Y_LIM_DEG:g}° (a failed session; values in results.csv).",
-                       xref="paper", yref="paper", x=0, y=-0.6, showarrow=False, align="left",
+                       xref="paper", yref="paper", x=0, y=-0.42, showarrow=False, align="left",
                        font=dict(size=11, color="#555"), xanchor="left")
     return fig
 
