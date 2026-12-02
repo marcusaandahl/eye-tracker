@@ -329,3 +329,10 @@ Project decisions. Technical decisions go in `docs/adr/`.
 242. **Only work on issues** (researcher, 2 Dec): anything not yet an issue is made one and grilled first; the report skeleton rewrite gets issue #42 after the fact (Q199).
 243. **The default calibration stays for now; improvements are collected and the experiments re-run with them eventually** (Q200): each improvement found (here: kappa from grid targets / progressive recalibration) is a finding of the original method; a later re-run with all improvements gives each experiment a short "with the improvements" result. The re-run is a new issue, grilled first.
 244. **#41 closes with the report notes** (Q201); the cornea, the top row's vertical stretch and a pupil-size knob move to future work.
+
+## 2026-12-02 — Re-run issue round (Q202–Q205)
+
+245. **One final re-run with the improvements** (Q202), together with the re-run on all five people (decision 202); issue #43.
+246. **An improvement** (Q203) = a change a finished experiment showed to lower the error without adding calibration time, approved by the researcher; listed in #43 as experiments finish (so far: grid-target calibration and progressive recalibration from #41).
+247. **Abbreviated results** (Q204): figures stay those of the original method; each experiment gets a short "with the improvements" line in results.csv and the report; only E1 gets a redrawn side-by-side figure.
+248. **The improved pipeline calibrates progressively** (Q205): each target scored with kappa from earlier targets only, starting without the calibration recording.
