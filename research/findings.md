@@ -341,8 +341,24 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 | best N (13 random targets) | 3.38° | −0.02° |
 | 1 m board only, N = 1…9 | 4.0–4.5° (1 m held out), 3.5–4.5° (2–3 m) | −0.8…+1.2° |
 
-- **The upward offset is not caused by fitting kappa on one target: any single grid target removes it** (c −2.5° → 0.0°). Against today's default, the agreed criterion (decision 232) is met: the offset is gone and the combined error drops ~1.0° (4.34° → 3.38°).
+- **The upward offset is not caused by fitting kappa on one target: any single grid target removes it** (c −2.5° → 0.0°). Against today's default, the agreed criterion (decision 232) is met for the offset. *Corrected 2 Dec (#41, F28):* the combined error gains only at 2–3 m (2 m 4.58 → 3.73°, 3 m 4.27 → 3.32° with one random target), not at 1 m (4.34 → 4.30°); the earlier "~1° (4.34° → 3.38°)" compared the median of boards with the 1 m value.
 - **Against one random target, more targets help little:** 3.73° → 3.38° (0.36°), the offset is already ~0. By the criterion as worded (best N vs N = 1) that is "not met"; the researcher is asked (decision 232).
 - **The calibration recording itself differs:** fitting kappa on grid target 13 (the same spot, recorded ~25 s later) instead of the calibration step turns kappa's vertical part 0.7–3.7° lower in 6 of 7 runs and lowers the median error 0.4–0.9° where comparable. The calibration is the first fixation after the warm-up (~12 s into the run): the eye or head may not have settled yet. Not yet tested why.
 - **Picking only from the 1 m board** leaves a −0.8…−1.2° horizontal lean on the other boards and does worse at 2–3 m than picking from all boards.
 - Kappa from many targets: horizontal ≈ −3.0°, vertical ≈ −2.4° (today's: −2.3°, −2.0°), spread between sessions ±1°.
+
+## F28 — Why the calibration recording differs (#41, tests 0–5): not timing, settle or the eye model; a shrinking pupil is the lead
+*2026-12-02, `uv run experiment CAL` on the 7 full S01 runs (decision 239: "explains" = on the calibration step, kappa within 0.5° of the grid targets' kappa and at least half of the offset removed, in ≥ 5 of 7 runs). Output: `figures/experiments/CAL/2026-12-02_190028/`.*
+
+| Test | Kappa − grid kappa (vertical, median) | Offset c (median) | Runs meeting the criterion |
+|---|---|---|---|
+| today (calibration step, after 0.5 s) | +2.3° | −2.2° | — |
+| 1 timing: 0.5 s windows, 0–2.5 s | +1.4 … +3.1° | −1.5 … −3.3° | 0 of 7 each |
+| 1 timing: **last window, 2.5–3 s** | **+0.7°** | **−0.55°** | 0 of 7 (kappa not within 0.5° in enough runs) |
+| 2 settle 1 s / 2 s | +2.1° | −2.2 / −1.9° | 0 of 7 |
+| 3 pye3d as is (no eyeball fixing) | +1.3° | −2.3° | 0 of 7 |
+
+- **Test 0, pupil size:** the pupil (the ellipse's long axis) is larger during the calibration step than at the same target later in all 7 runs (+0.8 to +3.4 px, 5–21 %), and kappa shifts most where it shrank most (13:35, 12:38, 13:55, 14:05: −2.8 … −3.7°; 14:28, 12:07: −0.7, −1.9°); 11:49 is the exception (+2.7 px, +0.9°; also its eyeball at 86 mm, F21). Consistent with the pupil-size artefact (0.3–5° in the literature, research/2026-12-02-progressive-recalibration.md); not proof with 7 runs. The pupil is also larger at 2–3 m than at 1 m (near viewing narrows it).
+- **Tests 1–3 do not explain it** by the criterion. The eye model's fixing moment is not the cause (test 3). Longer settling does not help (test 2), but the very end of the 3 s hold comes close (test 1: +0.7°, −0.55°): something changes *during* the hold, as a pupil still shrinking after the warm-up would.
+- **Test 4:** kappa from any single grid target removes the offset (c −0.1 … +0.3° on the other targets, against −2.2° from the calibration step), but the combined error on the other targets is about the same (4.3–4.7° against 4.5°): the gain is in direction (no lean), at 2–3 m in size (F27 corrected).
+- **Test 5, progressive recalibration** (kappa from all targets fixated so far, each scored only with the earlier ones): median error 4.14° starting from the calibration step, 4.08° starting without it; the first 9 targets 4.4°, the last 18 3.9°: about 0.5° gained once ~10 targets are known, at no extra calibration time (decision 240).

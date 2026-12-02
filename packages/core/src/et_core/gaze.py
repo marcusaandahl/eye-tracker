@@ -401,7 +401,8 @@ def _moved_targets(targets: dict[int, PointMM | None], knobs: Knobs) -> dict[int
     return moved
 
 
-def evaluate(track: EyeTrack, knobs: Knobs = Knobs(), kappa_steps: Sequence[int] | None = None) -> Evaluation:
+def evaluate(track: EyeTrack, knobs: Knobs = Knobs(), kappa_steps: Sequence[int] | None = None,
+             kappa_window: tuple[float, float] | None = None) -> Evaluation:
     """Kappa, gaze points and errors with the knobs applied. Writes nothing."""
     s, targets = track.session, _moved_targets(track.targets, knobs)
     rig = s.rig
@@ -427,7 +428,8 @@ def evaluate(track: EyeTrack, knobs: Knobs = Knobs(), kappa_steps: Sequence[int]
 
     # kappa from the calibration target, after settling (DECISIONS 100); the eyeball offset is
     # seen by the fit (what really happens) unless switched to after it (DECISIONS 123).
-    # kappa_steps: fit on these recorded steps instead, the median per target then over targets (DECISION 230)
+    # kappa_steps: fit on these recorded steps instead, the median per target then over targets (DECISION 230);
+    # kappa_window: only the frames this many seconds after each step starts (default: after SETTLE_S) (#41)
     fit_segs = ([g for g in s.segments if g.step in set(kappa_steps)] if kappa_steps is not None
                 else [next(g for g in s.segments if g.is_calibration)])
     per_target: list[Kappa] = []
@@ -437,8 +439,9 @@ def evaluate(track: EyeTrack, knobs: Knobs = Knobs(), kappa_steps: Sequence[int]
         if target is None:
             continue
         target_rig = geo.scene_origin + geo.scene_R @ target
+        lo, hi = kappa_window if kappa_window is not None else (SETTLE_S, np.inf)  # seconds after the step starts
         eyes = [r.eye for r in frames if r.eye is not None and r.eye.warmed_up and r.seg is seg
-                and r.t >= seg.start + SETTLE_S]
+                and seg.start + lo <= r.t < seg.start + hi]
         if eyes:
             per_target.append(Kappa.fit([e.optical_rig for e in eyes],
                                         [target_rig - (e.eye_rig if knobs.eyeball_offset_before_kappa else e.eye_true_rig)

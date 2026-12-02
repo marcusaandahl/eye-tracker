@@ -180,7 +180,7 @@ def _band(ns: list[int], lo: list[object], hi: list[object]) -> tuple[list[float
     """A closed outline for a spread band, leaving out the N's where it is missing (NaN)."""
     keep = [(n, float(a), float(b)) for n, a, b in zip(ns, lo, hi)  # type: ignore[arg-type]
             if np.isfinite(float(a)) and np.isfinite(float(b))]  # type: ignore[arg-type]
-    xs = [k[0] for k in keep]
+    xs = [float(k[0]) for k in keep]
     return xs + xs[::-1], [k[2] for k in keep] + [k[1] for k in keep][::-1]
 
 
