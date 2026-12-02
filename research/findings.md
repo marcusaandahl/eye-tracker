@@ -316,3 +316,17 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **E5: a fresh pye3d per board leans the gaze 6–8° to the left at 2–3 m** (fixed or not), besides misplacing the eyeball's depth (F21); the default's lean is the smallest.
 - **E2: turning refraction off moves the gaze 1.3° down** (towards the targets, halving the upward lean) while moving kappa 8.4°; turning the crop off leans it 5.9° left and 3.9° down; the other parts move it ≤ 0.7°.
 - **E10: each simulated error's direction is as geometry says**: a kappa error moves the gaze only along its own axis; eyeball and scene-camera errors move it mostly up/down (the camera sits above the eye).
+
+## F26 — E11: the measured errors explain about half of the real error; every error would have to be ~1.9× larger (issue #28)
+*2026-12-02, `uv run experiment E11` on the 7 full S01 runs: 200 simulated people of today's rig, each with their own true eye (1.6 mm spread around S01's, kappa ±1.3–1.5°) and every error from SIZES at once (fixed errors N(0, size), random errors at their size), each from its own seed; 40 people per k for the scaling. 0 of 200 could not be fitted. Output: `figures/experiments/E11/2026-12-02_140133/`. Took 5.3 min on 4 processes.*
+
+| Board | Real median | Simulated median | Real's percentile | Share explained | k to match |
+|---|---|---|---|---|---|
+| 1 m | 4.34° | 2.37° | 97.5 | 55 % | 1.84 |
+| 2 m | 4.58° | 2.19° | 99.0 | 48 % | 1.98 |
+| 3 m | 4.27° | 2.17° | 98.0 | 51 % | 1.93 |
+
+- **The errors we measured explain about half of the real error.** A simulated person with every measured error at its realistic size has a median ~2.2–2.4°; the real one 4.3–4.6°, at the 97.5–99th percentile of the simulated people.
+- **Every error would have to be ~1.9× larger** (k = 1.84–1.98) for the simulation to match reality. The simulated median grows almost linearly with k (1.1° at k = 0.5, 2.3° at 1, 4.6° at 2, 9.4° at 4).
+- **The horizontal lean is within what random errors give** (real +0.5…+1.1° right sits at the 48–76th percentile), but **the vertical lean is not**: the real −1.9…−2.6° (up) sits at the 5.5–11th percentile, while the simulated people centre on 0. The upward offset is a systematic error the budget lacks (F22's c = −2.4°), not an unlucky draw.
+- **What is missing, candidates:** the cornea (the simulator has none; refraction off moves the real gaze 1.3° down, F25), the vertical stretch of the top row (F25), and errors not in the budget (head movement within the chin rest, the eye's own fixation movements during calibration).
