@@ -115,8 +115,9 @@ def run(sessions: list[SessionData], participants: Participants) -> ExperimentRe
 
 def _figure(rows: list[dict[str, object]], pooled: dict[float, dict[str, float]], fit: ParallaxFit) -> go.Figure:
     fig = make_subplots(rows=1, cols=3, horizontal_spacing=0.08, subplot_titles=(
-        "1. Shift: measured vs predicted", "2. Signed vertical error",
-        "3. Fit: error = c + b × (1/1 m − 1/d)"))
+        "1. Does assuming 1 m move the gaze<br>as geometry predicts?",
+        "2. Where does the gaze land:<br>above (−) or below (+) the target?",
+        "3. Which camera offset b and constant<br>offset c explain the errors?"))
     sess = [r for r in rows if r["level"] == "session"]
     # 1. the shift
     for d, colour in BOARD_COLOURS.items():
@@ -155,22 +156,28 @@ def _figure(rows: list[dict[str, object]], pooled: dict[float, dict[str, float]]
                                   f"c = {fit.c_deg:+.1f}°"), 1, 3)
     fig.add_hline(y=0, line=dict(color="#999", width=1), row=1, col=3)  # type: ignore[arg-type]
 
-    fig.update_xaxes(title_text="predicted shift (°)", row=1, col=1)
-    fig.update_yaxes(title_text="measured shift (°)", row=1, col=1)
+    fig.update_xaxes(title_text="predicted shift (°), from the rig's geometry", row=1, col=1)
+    fig.update_yaxes(title_text="measured shift (°): assume-1 m point vs known-depth point", row=1, col=1)
     fig.update_xaxes(title_text="target distance (m)", tickvals=[1, 2, 3], row=1, col=2)
     fig.update_yaxes(title_text="signed vertical error (°), − = above the target", range=[-Y_LIM_DEG, Y_LIM_DEG],
                      row=1, col=2)
-    fig.update_xaxes(title_text="1/1 m − 1/d  (1/m)", row=1, col=3)
+    fig.update_xaxes(title_text="1/(1 m) − 1/d: 0, 0.5, 0.67 per metre  ·  slope = b", tickvals=[0, 0.5, 2 / 3],
+                     ticktext=["1 m", "2 m", "3 m"], tickangle=0, row=1, col=3)
     fig.update_yaxes(title_text="signed error assuming 1 m (°)", range=[-Y_LIM_DEG, Y_LIM_DEG], row=1, col=3)
     fig.update_layout(title="E8 · Parallax: what assuming 1 m does, and what the numbers fit",
-                      width=1600, height=680, template="plotly_white", margin=dict(b=240),
-                      legend=dict(orientation="h", y=-0.14))
-    fig.add_annotation(text="1: one dot per session and board; on the dotted line = parallax as geometry predicts.  "
-                            "2: black lines pooled over people (each once), grey dots sessions.<br>"
-                            "3: grey = each session's points and fitted line; red = the pooled fit. c = error left at "
-                            "every distance; b = the offset the parallax behaves as if it had.<br>"
+                      width=1600, height=760, template="plotly_white", margin=dict(b=330, t=130),
+                      legend=dict(orientation="h", y=-0.13))
+    fig.add_annotation(text="<b>Why:</b> the scene camera sits b ≈ 16 cm above the eye. A gaze point placed at 1 m "
+                            "instead of at its true distance d is seen by the camera<br>shifted by about "
+                            "b × (1/(1 m) − 1/d) radians: 0 at 1 m, b/2 at 2 m, 2b/3 at 3 m.<br>"
+                            "<b>1:</b> one dot per session and board; on the dotted line = parallax exactly as "
+                            "predicted.<br>"
+                            "<b>2:</b> black lines pooled over people (each once), grey dots sessions; known depth has "
+                            "no parallax, so its offset is the pipeline's own.<br>"
+                            "<b>3:</b> grey = each session's points and fitted line, red = the pooled fit; c = error "
+                            "left at every distance, b = the camera offset the errors behave as if it had.<br>"
                             f"▲ / ▼ = a session point beyond ±{Y_LIM_DEG:g}° (a failed session; values in results.csv).",
-                       xref="paper", yref="paper", x=0, y=-0.4, showarrow=False, align="left",
+                       xref="paper", yref="paper", x=0, y=-0.6, showarrow=False, align="left",
                        font=dict(size=11, color="#555"), xanchor="left")
     return fig
 

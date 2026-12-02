@@ -263,3 +263,10 @@ Project decisions. Technical decisions go in `docs/adr/`.
 203. **E8 measures two things** (Q164, Q164b): the shift ("assume 1 m" vs known-depth gaze point, against the exact prediction and b × |1/d − 1/1 m|) as the check of the geometry, and the signed vertical error (− = above the target) at known depth and assuming 1 m as what the user sees; per session → person → pooled; horizontal in `results.csv` only.
 204. **E8 fits the errors by least squares** (Q166, the researcher's idea): "assume 1 m" signed error = c + b × (1/1 m − 1/d) per session, person and pooled; c = offset left at every distance, b = the offset the parallax behaves as if it had, next to the rig's measured b; d_cal fixed at 1 m (fitted only in simulation, where it is known).
 205. **E8's figure** (Q165b): shift measured vs predicted with y = x; signed vertical error vs distance (known depth solid, assume 1 m dashed); the fit (sessions grey, pooled red, b and c in the legend); session points beyond ±8° at the edge.
+206. **E8's figure explains itself** (researcher, 2 Dec, after Q165b): each panel's title is the question it answers; panel 3's axis shows the boards at 0, 0.5 and 0.67 per metre; the caption says where b × (1/(1 m) − 1/d) comes from (a point at 1 m instead of d, seen from a camera b above the eye).
+
+## 2026-12-02 — Issue #25 round (Q167–Q170)
+
+207. **Ellipse noise** (Q167, Q168): per-frame normal noise on the pupil ellipse's centre (x and y), axes and angle, with chosen SDs; before pye3d, so part of the settings pye3d runs with; `--knob ellipse=CENTRE_SD,AXES_SD,ANGLE_SD`; works on real and simulated sessions.
+208. **Target position error** (Q169): a fixed offset (`--knob target=X,Y,Z` mm) added to every target, and random depth noise (`--knob targetnoise=SD` mm) drawn per target; both after pye3d.
+209. **One seed for every random knob** (Q170), default 0, saved with the run.

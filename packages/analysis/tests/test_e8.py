@@ -51,5 +51,6 @@ def test_the_fit_gives_back_the_rig_b_and_no_offset(run):
 def test_figure_has_three_labelled_panels(run):
     _, result = run
     titles = " ".join(a.text for a in result.figure.layout.annotations)
-    assert "shift" in titles.lower() and "signed" in titles.lower() and "fit" in titles.lower()
-    assert "above" in titles.lower() or "above" in result.about.lower()
+    assert "assuming 1 m" in titles and "above" in titles and "explain" in titles  # each panel asks its question
+    captions = " ".join(a.text for a in result.figure.layout.annotations)
+    assert "1/(1 m) − 1/d" in captions and "b ≈ 16 cm" in captions  # where the formula comes from
