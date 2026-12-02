@@ -330,3 +330,19 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **Every error would have to be ~1.9× larger** (k = 1.84–1.98) for the simulation to match reality. The simulated median grows almost linearly with k (1.1° at k = 0.5, 2.3° at 1, 4.6° at 2, 9.4° at 4).
 - **The horizontal lean is within what random errors give** (real +0.5…+1.1° right sits at the 48–76th percentile), but **the vertical lean is not**: the real −1.9…−2.6° (up) sits at the 5.5–11th percentile, while the simulated people centre on 0. The upward offset is a systematic error the budget lacks (F22's c = −2.4°), not an unlucky draw.
 - **What is missing, candidates:** the cornea (the simulator has none; refraction off moves the real gaze 1.3° down, F25), the vertical stretch of the top row (F25), and errors not in the budget (head movement within the chin rest, the eye's own fixation movements during calibration).
+
+## F27 — E6: the upward offset comes from the dedicated calibration recording, not from using one target (issue #29)
+*2026-12-02, `uv run experiment E6` on the 7 full S01 runs, 50 random picks per N (decision 229 asked 200; 50 for time, Q193 pending), kappa from N targets (median per target, then over targets). Error on the targets left out. 14.7 min on 4 processes. Output: `figures/experiments/E6/2026-12-02_174028/`.*
+
+| Kappa fitted on | Combined error left out (median of boards) | Offset c (E8's fit) |
+|---|---|---|
+| **today: the dedicated calibration target** (first fixation after the warm-up) | 4.34° | **−2.48°** |
+| one random grid target | 3.73° | **+0.01°** |
+| best N (13 random targets) | 3.38° | −0.02° |
+| 1 m board only, N = 1…9 | 4.0–4.5° (1 m held out), 3.5–4.5° (2–3 m) | −0.8…+1.2° |
+
+- **The upward offset is not caused by fitting kappa on one target: any single grid target removes it** (c −2.5° → 0.0°). Against today's default, the agreed criterion (decision 232) is met: the offset is gone and the combined error drops ~1.0° (4.34° → 3.38°).
+- **Against one random target, more targets help little:** 3.73° → 3.38° (0.36°), the offset is already ~0. By the criterion as worded (best N vs N = 1) that is "not met"; the researcher is asked (decision 232).
+- **The calibration recording itself differs:** fitting kappa on grid target 13 (the same spot, recorded ~25 s later) instead of the calibration step turns kappa's vertical part 0.7–3.7° lower in 6 of 7 runs and lowers the median error 0.4–0.9° where comparable. The calibration is the first fixation after the warm-up (~12 s into the run): the eye or head may not have settled yet. Not yet tested why.
+- **Picking only from the 1 m board** leaves a −0.8…−1.2° horizontal lean on the other boards and does worse at 2–3 m than picking from all boards.
+- Kappa from many targets: horizontal ≈ −3.0°, vertical ≈ −2.4° (today's: −2.3°, −2.0°), spread between sessions ±1°.

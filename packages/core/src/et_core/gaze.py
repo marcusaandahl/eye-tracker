@@ -401,7 +401,7 @@ def _moved_targets(targets: dict[int, PointMM | None], knobs: Knobs) -> dict[int
     return moved
 
 
-def evaluate(track: EyeTrack, knobs: Knobs = Knobs()) -> Evaluation:
+def evaluate(track: EyeTrack, knobs: Knobs = Knobs(), kappa_steps: Sequence[int] | None = None) -> Evaluation:
     """Kappa, gaze points and errors with the knobs applied. Writes nothing."""
     s, targets = track.session, _moved_targets(track.targets, knobs)
     rig = s.rig
@@ -426,17 +426,28 @@ def evaluate(track: EyeTrack, knobs: Knobs = Knobs()) -> Evaluation:
         frames.append(EvaluatedFrame(f.frame, f.t, f.drop, step_of(f.t), eye))
 
     # kappa from the calibration target, after settling (DECISIONS 100); the eyeball offset is
-    # seen by the fit (what really happens) unless switched to after it (DECISIONS 123)
-    cal = next(g for g in s.segments if g.is_calibration)
-    cal_target = targets.get(cal.step)
-    if cal_target is None:
-        raise SystemExit("The calibration target's tag was never seen: kappa can't be measured.")
-    cal_target_rig = geo.scene_origin + geo.scene_R @ cal_target
-    cal_eyes = [r.eye for r in frames if r.eye is not None and r.eye.warmed_up and r.seg is cal
-                and r.t >= cal.start + SETTLE_S]
-    fitted = Kappa.fit([e.optical_rig for e in cal_eyes],
-                       [cal_target_rig - (e.eye_rig if knobs.eyeball_offset_before_kappa else e.eye_true_rig)
-                        for e in cal_eyes])
+    # seen by the fit (what really happens) unless switched to after it (DECISIONS 123).
+    # kappa_steps: fit on these recorded steps instead, the median per target then over targets (DECISION 230)
+    fit_segs = ([g for g in s.segments if g.step in set(kappa_steps)] if kappa_steps is not None
+                else [next(g for g in s.segments if g.is_calibration)])
+    per_target: list[Kappa] = []
+    fit_frames = 0  # frames kappa was fitted on
+    for seg in fit_segs:
+        target = targets.get(seg.step)
+        if target is None:
+            continue
+        target_rig = geo.scene_origin + geo.scene_R @ target
+        eyes = [r.eye for r in frames if r.eye is not None and r.eye.warmed_up and r.seg is seg
+                and r.t >= seg.start + SETTLE_S]
+        if eyes:
+            per_target.append(Kappa.fit([e.optical_rig for e in eyes],
+                                        [target_rig - (e.eye_rig if knobs.eyeball_offset_before_kappa else e.eye_true_rig)
+                                         for e in eyes]))
+            fit_frames += len(eyes)
+    if not per_target:
+        raise SystemExit("No calibration target's tag or pupil was usable: kappa can't be measured.")
+    fitted = Kappa(float(np.median([k.horizontal_deg for k in per_target])),
+                   float(np.median([k.vertical_deg for k in per_target])))
     kappa = Kappa(fitted.horizontal_deg + knobs.kappa_error_deg[0], fitted.vertical_deg + knobs.kappa_error_deg[1])
 
     # every frame on a target: line of sight, gaze points at both depths, errors
@@ -497,7 +508,7 @@ def evaluate(track: EyeTrack, knobs: Knobs = Knobs()) -> Evaluation:
             e = geo.rig_to_scene(f.eye.eye_rig)
             eyeball_rows.append({"frame": f.frame, "t": f.t, "warmed_up": f.eye.warmed_up,
                                  "eye_x": float(e[0]), "eye_y": float(e[1]), "eye_z": float(e[2])})
-    return Evaluation(kappa, gaze_rows, results, eyeball_rows, len(cal_eyes))
+    return Evaluation(kappa, gaze_rows, results, eyeball_rows, fit_frames)
 
 
 def process_gaze(folder: Path, settings: GazeSettings = GazeSettings()) -> GazeResult:

@@ -303,3 +303,13 @@ Project decisions. Technical decisions go in `docs/adr/`.
 
 226. **E11's true eye moves little** (Q186, refines decision 217): each simulated person's true eye position is drawn around S01's with the eyeball's left/right spread (1.6 mm) in every direction; pye3d's much larger depth scatter (23 mm) is drawn only as its estimation error, not twice. True kappa keeps its 1.3–1.5° spread.
 227. **A simulated person pye3d cannot fit is a failure** (Q187): counted and reported as a failure rate, as for real runs (decision 156); the run does not crash and the person is not silently dropped.
+
+## 2026-12-02 — Issue #29 round (Q188–Q192)
+
+228. **If kappa from more targets does not help, investigate what the error budget is missing** (researcher, 2 Dec): the cornea in the simulator, the top row's vertical stretch, head or eye movement during calibration; issue #41, grilled before building.
+229. **E6 picks targets two ways** (Q188): any of the 27 grid targets (N = 1…26, the rest held out) and the 1 m board only (N = 1…9); random picks per N; error on the held-out targets per board.
+230. **Kappa from several targets: median per target, then the median over targets** (Q189), so each target counts once; N = 1 at the centre equals today's fit. **To revisit if it does badly** (researcher).
+231. **E6 reports** (Q190) per N and board: the held-out error (combined, signed horizontal and vertical), the fitted kappa and their spread over picks, and E8's least-squares offset c, to see whether it shrinks.
+232. **"More targets help" if the best N removes at least half of the upward offset (c above −1.2°) or at least 1° of combined error** (Q191); the researcher finds the first part steep: if it is not met, the question is asked again with the results before #41 starts.
+233. **Issue #41 holds the candidates** (Q192), blocked by #29; closed as not needed, with the reason, if more targets help.
+234. **`evaluate(..., kappa_steps=…)`**: kappa can be fitted on any recorded steps (median per target, then over targets, decision 230); the default (the calibration step) is unchanged.
