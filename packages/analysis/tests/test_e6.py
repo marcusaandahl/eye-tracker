@@ -44,3 +44,8 @@ def test_verdict_criterion_on_known_numbers():
     assert e6.verdict([row(1, 4.0, -2.4), row(9, 3.5, -1.0)])["helps"]  # half the offset removed
     assert e6.verdict([row(1, 4.0, -2.4), row(9, 2.9, -2.3)])["helps"]  # 1.1° gained
     assert not e6.verdict([row(1, 4.0, -2.4), row(9, 3.5, -2.0)])["helps"]
+
+
+def test_bands_leave_out_missing_points():
+    xs, ys = e6._band([1, 2, 3], [0.0, float("nan"), 1.0], [2.0, 3.0, 4.0])
+    assert xs == [1, 3, 3, 1] and ys == [2.0, 4.0, 1.0, 0.0]
