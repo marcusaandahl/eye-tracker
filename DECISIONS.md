@@ -270,3 +270,9 @@ Project decisions. Technical decisions go in `docs/adr/`.
 207. **Ellipse noise** (Q167, Q168): per-frame normal noise on the pupil ellipse's centre (x and y), axes and angle, with chosen SDs; before pye3d, so part of the settings pye3d runs with; `--knob ellipse=CENTRE_SD,AXES_SD,ANGLE_SD`; works on real and simulated sessions.
 208. **Target position error** (Q169): a fixed offset (`--knob target=X,Y,Z` mm) added to every target, and random depth noise (`--knob targetnoise=SD` mm) drawn per target; both after pye3d.
 209. **One seed for every random knob** (Q170), default 0, saved with the run.
+
+## 2026-12-02 — Issue #26 round (Q171–Q173)
+
+210. **Spread = the SD of a person's sessions, with MAD × 1.48 beside it** (Q171, researcher: "start with the SD and see if it matches"); the median over people.
+211. **Sizes measured** (Q172): pye3d's fixed eyeball (x, y, z, eye camera axes) and kappa between sessions; the ellipse's wobble within a target's hold after settling (centre, axes, angle; also per grid group), an upper bound on detection noise. Scene camera position and tilt and target depth come from the literature.
+212. **`uv run experiment SIZES`** (Q173): one row per error with measured (per person and pooled), literature value and source, and E10's sweep size = 2 × the larger of measured and literature; bars per unit.

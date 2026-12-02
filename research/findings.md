@@ -267,3 +267,23 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **Signed vertical error, pooled:** known depth −2.3 / −2.1 / −1.8° (above the target at every distance); assume 1 m −2.3 / +1.6 / +3.4°: parallax cancels the offset, then overshoots (as F18).
 - **Least-squares fit** of the "assume 1 m" signed error to c + b × (1/1 m − 1/d): pooled **b = 149 mm** (rig: 159 mm) and **c = −2.4°** (rms 0.2°). Per working session b = 102–221 mm and c = −0.3 to −3.4°; 13:35 does not fit (b = 1200 mm, rms 13°). So the rig's b is about right (the parallax behaves as if 6% smaller), and the unexplained part is a constant offset of 2.4° upward, not a depth effect.
 - **To look into:** 11:49 has almost no offset (c = −0.3°) and is also the run whose fixed eyeball sits at 86 mm (F21). Whether the offset depends on where pye3d puts the eyeball is a hypothesis, not tested.
+
+## F23 — SIZES on the pilot runs: kappa and eyeball x within ~1.5; the eyeball's depth moves by centimetres (issue #26)
+*2026-12-02, `uv run experiment SIZES` on the 7 full S01 runs (one person, so "pooled" = S01). Spread between sessions (SD; MAD × 1.48 beside it) and the ellipse's wobble within a target's hold. Output: `figures/experiments/SIZES/2026-12-02_115453/`.*
+
+| Error | SD | MAD × 1.48 | Literature | E10 sweeps to |
+|---|---|---|---|---|
+| eyeball x | 1.6 mm | 1.3 mm | ~1 mm (reasoned) | 3.1 mm |
+| eyeball y | 1.7 mm | 0.4 mm | ~1 mm | 3.3 mm |
+| eyeball z (depth) | **22.8 mm** | **11.7 mm** | ~1 mm | 45.6 mm |
+| kappa horizontal | 1.5° | 1.1° | 0.6–1° | 3.1° |
+| kappa vertical | 1.3° | 0.9° | 0.6–1° | 2.6° |
+| ellipse centre (within a hold) | 0.61 px | — | 0.3–1.7 px (EllSeg) | 3.4 px |
+| ellipse axes | 0.47 px | — | (as centre) | 3.4 px |
+| ellipse angle | 3.0° | — | none (guess 5°) | 10° |
+| scene camera position / tilt, target depth | not measurable | | 1 mm / 1° / 12 mm | 2 mm / 2° / 24 mm |
+
+- **SD and MAD agree for eyeball x and kappa** (within ~1.5×), so those spreads are not driven by one run. **They disagree for eyeball y (1.7 vs 0.4 mm) and depth (23 vs 12 mm)**: one or two runs (13:35, 11:49 at 86 mm) pull the SD.
+- **The eyeball's depth moves by 1–2 cm between sessions in the same chin rest**, far beyond the ~1 mm assumed in the literature table. Since the gaze comes from the ellipse's shape, depth costs little (F21); it matters for E10's eyeball sweep, which now goes to 46 mm.
+- **Kappa varies by 1–1.5° between sessions**, at or above the literature's 0.6–1°: the one-point kappa fit is a real error source (E6 will show how much more targets help).
+- **The ellipse wobbles 0.6 px (centre), 0.5 px (axes) and 3° (angle) within a hold**, the same at the centre, edges and corners (0.60–0.73 px). It is an upper bound on detection noise (the eye's own small movements are in it), and within the literature's EllSeg range.
