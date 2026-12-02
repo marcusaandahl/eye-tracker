@@ -1,0 +1,17 @@
+% Shared by both reports (decision 168). About 0.5 page.
+\subsection{Way of working}\label{sec:way-of-working} \pages{0.5} \partly
+\note{The software-engineering practice behind the project (supervisor, 25 Nov: worth points).}
+\begin{itemize}
+  \item \textbf{PRDs $\rightarrow$ issues $\rightarrow$ test-first $\rightarrow$ decisions.} Each piece of work starts as a
+        product requirements document (PRD, \texttt{docs/prd/}), is cut into issues with acceptance criteria
+        (GitHub), is built test-first (a failing test, then the code), and closes with a commit.
+  \item \textbf{Grill rounds:} open choices are asked as numbered questions with a recommended answer; every answer
+        becomes a numbered decision (\texttt{DECISIONS.md}), technical ones an ADR (\texttt{docs/adr/}).
+  \item \textbf{Traceability:} a one-line log per discussion (\texttt{LOG.md}), findings with numbers
+        (\texttt{research/findings.md}), every experiment one command writing its numbers, figure and description.
+  \item \textbf{Counts} \missing: PRDs (9), issues (39), decisions ($>$200), ADRs (8), automatic tests ($>$200), findings
+        (F1--F24+). \note{fill in at the end}
+  \item \textbf{One traced example} \missing: e.g.\ E5's fixed eyeball: the flipped 2\,m board (F17) $\rightarrow$
+        grill Q107--Q109 $\rightarrow$ decision 150 / ADR 0008 $\rightarrow$ issue \#18 $\rightarrow$ test $\rightarrow$
+        experiment E5 (F21).
+\end{itemize}

@@ -1,114 +1,158 @@
 \documentclass[11pt,a4paper]{article}
-\usepackage[margin=2.5cm]{geometry}
-\usepackage{amsmath}
-\usepackage{graphicx}
-\usepackage{booktabs}
-\usepackage[dvipsnames]{xcolor}
-\usepackage{hyperref}
+\input{../shared/preamble}
 
-% Draft status of a section: material exists / partly / missing.
-% F-numbers refer to research/findings.md.
-\newcommand{\done}{\textcolor{ForestGreen}{[done]}}
-\newcommand{\partly}{\textcolor{Orange}{[partly]}}
-\newcommand{\missing}{\textcolor{red}{[missing]}}
-\newcommand{\note}[1]{\textcolor{gray}{\small\emph{#1}}}
+\title{How far is a perfect simulation from a real eye tracker?}
+\author{Marcus Aandahl\\IT University of Copenhagen}
+\date{Draft skeleton, \today}
 
-\title{Making a simulation as wrong as reality}
-\author{Marcus Aandahl}
-\date{Draft structure, \today}
+% Budget: 15 pages without appendix and references (researcher, 2 Dec).
+% Intro 1.5 · Background 2.5 · Simulator 2.5 · Method 2.5 · Results 4 · Discussion 1.5 · Conclusion 0.5 = 15
+% Experiment numbers as approved by the supervisor (27 Nov; decision 174): E10-E11 here; the real side is Project A.
 
 \begin{document}
 \maketitle
 
+\begin{abstract}
+\note{$\approx$150 words, written last.} A perfect simulation of a physical eye tracker gives 0$^\circ$; the real one
+3--5$^\circ$. Errors measured on the real rig (between repeat sessions) are put into the simulation, alone (E10) and
+all together in 200 simulated people (E11), to see how much of the real error they explain and how much larger they
+would have to be to explain all of it. \missing
+\end{abstract}
+
 \paragraph{Problem statement.}
 How far is a perfect simulated eye tracker from the real one?
-\note{Approved by the supervisor, 27 Nov (decisions 155, 174). Experiments E10--E11; the real side comes from Project A.}
+\note{Approved by the supervisor, 27 Nov (decisions 155, 174).}
 
-\section{Introduction}
-\note{about 1.5 pages}
+% =====================================================================
+\section{Introduction}\label{sec:intro} \pages{1.5}
 \begin{itemize}
-  \item Simulation in eye tracking: synthetic data, the zero-error claim.
-  \item Why a simulation that is ``wrong like reality'' is useful: predicting a design's error
-        before building it, and an error budget without hardware.
-  \item Problem statement, contributions, the link to Project A (the real measurements).
+  \item \textbf{Simulation in eye tracking} \missing: synthetic eyes are used to develop and test gaze methods, and
+        geometric pipelines often come out exact in simulation, parallax included.
+  \item \textbf{Why a simulation that is wrong like reality helps} \missing: predicting a design's error before
+        building it; an error budget without hardware; knowing which errors are worth fixing.
+  \item \textbf{Approach} \partly: a simulator that copies the real rig and recording, processed by the same code;
+        errors measured on the real rig put in at their realistic sizes; the gap to reality measured.
+  \item \textbf{Contributions} \partly: (1) the simulator and its null result; (2) realistic error sizes measured from
+        repeat sessions (SIZES); (3) each error's cost alone (E10); (4) all errors together vs real people, and the
+        scale factor that would close the gap (E11).
+  \item \textbf{Relation to Project A} \done: Project A provides the rig, the code and the real measurements.
 \end{itemize}
 
-\section{Background}
-\note{about 4 pages}
-\subsection{Synthetic eyes and simulators} \missing
-E.g.\ UnityEyes, NVGaze, RIT-Eyes, and what they leave out.
-\subsection{Geometric gaze estimation in short} \partly
-Refers to Project A, or shared text.
-\subsection{Error sources and their expected shapes} \missing
-The same table as Project A, seen as things to put \emph{into} a simulation.
+% =====================================================================
+\section{Background}\label{sec:background} \pages{2.5}
+\subsection{Synthetic eyes and simulators} \pages{0.6} \missing
+Image-based synthetic eyes (e.g.\ UnityEyes, NVGaze, RIT-Eyes) vs geometric simulation; what they leave out.
 
-\section{The simulator}
-\note{about 4 pages}
-\subsection{A virtual copy of the rig} \done
-The same \texttt{rig.json}, lenses and protocol; the same session files as a recording.
-\note{docs/guide/6-simulator-and-analysis.md}
-\subsection{The perfect eye} \done
-Exact pupil ellipses and tag corners, no images (decision 9), and the truth file.
-\subsection{The same processing code} \done
-Differences between real and simulated come from the inputs only.
-\subsection{What it leaves out} \done
-Images and pupil detection, the cornea (why it runs with refraction off, F2), distortion.
+\subsection{Geometric gaze estimation, in short} \pages{0.6} \partly
+Pupil ellipse $\rightarrow$ 3D eye model~\cite{swirski2013,dierkes2018} $\rightarrow$ kappa $\rightarrow$ gaze point;
+details in Project A.
 
-\section{The null result}
-\note{about 2 pages}
+\subsection{Error sources and their expected shapes} \pages{0.8} \partly
+The error budget: eyeball position, kappa, rig measurements, target position, pupil-detection noise, parallax
+($b\,(1/d_\text{cal}-1/d)$~\cite{mardanbegi2012parallax}), refraction, slippage~\cite{niehorster2020slippage}; how
+each should change with distance.
+
+\subsection{Realistic sizes in the literature} \pages{0.5} \partly
+Kappa $4.96\pm1.38^\circ$~\cite{gharaee2014kappa}; one-point calibration 0.6--1$^\circ$~\cite{guestrin2006}; EllSeg
+0.3--1.7\,px~\cite{kothari2021ellseg}; AprilTag depth $\approx$1--12\,mm at 1--3\,m~\cite{wang2016apriltag2}; no
+measured value for the eyeball centre's error (\texttt{research/2026-12-01-realistic-error-sizes.md}).
+
+% =====================================================================
+\section{The simulator}\label{sec:simulator} \pages{2.5}
+\subsection{A copy of the real rig} \pages{0.5} \done
+Today's rig and lenses (\texttt{calibration/}), the real 1-2-3\,m protocol, S01's measured eye (5.3, $-$0.7,
+31.4)\,mm and kappa ($-2.26^\circ$, $-1.96^\circ$) by default (decision 213); the same session files as a recording.
+
+\subsection{The perfect eye} \pages{0.5} \done
+Exact pupil ellipses and tag corners, no images (decision 9), and a truth file; no cornea, so it is processed with
+refraction off (F2).
+
+\subsection{The same processing code} \pages{0.4} \done
+Real and simulated sessions go through the same gaze stage, so any difference comes from the inputs.
+
+\subsection{Putting errors in: the knobs} \pages{0.8} \done
+After pye3d: eyeball offset (seen by the kappa fit or not), kappa error, scene camera position and tilt, target
+offset and per-target depth noise. Before pye3d: per-frame noise on the ellipse's centre, axes and angle. Random
+knobs repeat with a seed (decisions 123, 207--209); the explorer shows them live (ADR 0007).
+\figplaceholder{explorer snapshot}{The explorer: a simulated session with knobs.}
+
+\subsection{What it leaves out} \pages{0.3} \done
+Eye images and the pupil detector itself (only its noise), the cornea, lens distortion, headset slippage.
+
+% =====================================================================
+\section{Method}\label{sec:method} \pages{2.5}
+\input{../shared/way-of-working}
+
+\subsection{Real data} \pages{0.3} \partly
+Project A's sessions: five people, 5--6 sessions each (S01's pilot runs so far); the real error per person and
+board, size and signed direction (E1, E8).
+
+\subsection{The null result} \pages{0.4} \done
+A perfect simulated session: 0.0002$^\circ$ at known depth (F1, F11, F14); "assume 1\,m" gives pure parallax,
+matching the prediction within 5\% (F18).
+
+\subsection{Measuring realistic sizes (SIZES)} \pages{0.5} \partly
+A person's repeat sessions in the same chin rest: the spread of pye3d's eyeball and of kappa between sessions (SD,
+MAD$\times$1.48 beside it); the ellipse's wobble within a hold (an upper bound on detection noise); literature for what
+the data cannot measure (decisions 210--212).
+
+\subsection{E10: One error at a time} \pages{0.4} \done
+Each error swept from 0 to twice the larger of its measured and literature size, both ways for fixed errors, 5 seeds
+for random ones; error per board at the realistic size and its share of the real error (decisions 214--215).
+
+\subsection{E11: All errors together} \pages{0.4} \planned
+200 simulated people, each with its own eye and all errors at once drawn at their realistic sizes; their spread of
+error per board (size and signed vertical) vs the real people; the percentile of the real median; the share
+explained; the factor $k$ by which every size must grow for the simulation to match (Q178--Q181).
+
+% =====================================================================
+\section{Results}\label{sec:results} \pages{4}
+\note{Numbers below are from S01's 7 pilot runs; re-run on all five people (decision 202).}
+
+\subsection{The null result} \pages{0.4} \done
+\figplaceholder{figures/<null-test>/}{The null test: a perfect eye gives $\approx$0$^\circ$; "assume 1\,m" gives parallax.}
+
+\subsection{Realistic sizes (SIZES)} \pages{0.9} \partly
+Kappa 1.3--1.5$^\circ$ between sessions (literature 0.6--1$^\circ$); eyeball x/y 1.6--1.7\,mm, depth 23\,mm (SD) / 12\,mm
+(MAD); ellipse wobble 0.6\,px, 0.5\,px, 3$^\circ$ (F23).
+\figplaceholder{figures/experiments/SIZES/<latest>/figure.png}{Realistic sizes: measured vs literature.}
+
+\subsection{E10: Each error alone} \pages{1.2} \partly
+At realistic sizes: kappa $\approx$1.5$^\circ$ (horizontal) and 1.35$^\circ$ (vertical), ellipse-angle noise
+$\approx$1.5$^\circ$ (each $\le$40\% of the real 4.3$^\circ$); eyeball depth $\le$0.6$^\circ$; everything else
+$\le$0.4$^\circ$ (F24).
+\figplaceholder{figures/experiments/E10/<latest>/figure.png}{E10: each error swept alone; its share of the real error.}
+
+\subsection{E11: All errors together vs reality} \pages{1.5} \planned
+\figplaceholder{figures/experiments/E11/<latest>/figure.png}{E11: simulated people vs real people; the factor $k$.}
+
+% =====================================================================
+\section{Discussion}\label{sec:discussion} \pages{1.5}
 \begin{itemize}
-  \item A perfect simulated session comes out exact at known depth (F11, F14). \done
-  \item ``Assume 1\,m'' gives pure parallax: 4--10$^\circ$ on this rig, matching the prediction
-        (F14, F18). This is the baseline the other errors are added to. \done
+  \item \textbf{How far is the simulation from reality?} The share explained and $k$ (E11). \planned
+  \item \textbf{Which errors matter:} kappa and the ellipse's shape, not the eyeball's position or the rig (E10). The
+        one-point calibration as a real error source. \partly
+  \item \textbf{What random errors cannot explain:} the constant 2.4$^\circ$ upward offset (Project A, E8); a systematic
+        error the budget is missing. \partly
+  \item \textbf{Measured vs literature sizes:} the eyeball's depth moves far more than assumed (23 vs $\sim$1\,mm) yet
+        costs little; kappa varies more than the literature suggests. \partly
+  \item \textbf{Upper bounds:} the ellipse wobble includes the eye's own movements, so ellipse noise is a worst case.
+        \partly
+  \item \textbf{Limitations:} no images, no cornea, sizes from five people's repeats, errors assumed independent.
+        \partly
 \end{itemize}
 
-\section{Way of working}
-\note{about 1 page; shared with Project A (decision 168)} \missing
+% =====================================================================
+\section{Conclusion and future work}\label{sec:conclusion} \pages{0.5}
+Answer to the problem statement in a paragraph. \missing\\
+Future work: the cornea (refraction) and slippage in the simulator; image-based simulation so the detector itself
+runs; correlated errors; other rigs. \done
 
-\section{Putting errors in}
-\note{about 3 pages}
-\begin{itemize}
-  \item The knobs: eyeball offset (before or after the kappa fit), kappa error, scene camera
-        position and tilt; the explorer. \done
-  \item Each knob's shape over distance, explained geometrically (F15). \done
-  \item New: noise on the pupil ellipse, and an error in the target's position. \missing \note{PRD 09}
-  \item Realistic sizes: the between-run spread of each person's 5--6 sessions (eyeball, kappa),
-        frame-to-frame ellipse wobble during fixation, and literature values as a stand-in and
-        cross-check (decision 160). \partly \note{SIZES, F23: measured for S01; SD with MAD beside it}
-  \item Not built: cornea, uncorrected distortion, slip. \note{limitations, future work}
-\end{itemize}
-
-\section{Experiments}
-\note{about 2 pages}
-\subsection{E10: One error at a time} \missing
-Each error swept from 0 to beyond its realistic size; error at 1 / 2 / 3\,m vs size, realistic range marked.
-\subsection{E11: All errors together} \missing
-$\sim$200 simulated people, every error drawn at random at its realistic size; their error spread per
-distance (size and signed direction) next to the five real people.
-
-\section{Results}
-\note{about 6 pages}
-\subsection{E10: The shape and cost of each error} \missing
-\subsection{E11: Simulated people vs real people} \missing
-\begin{itemize}
-  \item The real error's shape from Project A: size per distance, signed vertical offset, grid
-        pattern (F16--F18). \partly
-  \item The gap: how much of the real median error the simulation explains per distance, and which
-        errors would have to be larger to close it. \missing
-\end{itemize}
-
-\section{Discussion}
-\note{about 2.5 pages}
-\begin{itemize}
-  \item Is ``wrong in the same shape'' reached? Which sources are needed, which are not?
-  \item Limits: no images, no cornea, five people's real data, sizes partly from the literature.
-\end{itemize}
-
-\section{Conclusion and future work}
-\note{about 1 page}
+\bibliographystyle{plainnat}
+\bibliography{../shared/refs}
 
 \appendix
 \section{Knobs}
-Definitions, sign conventions, and the commands that reproduce each figure.
+Definitions, units, sign conventions and the commands that reproduce each figure. \partly
 
 \end{document}
