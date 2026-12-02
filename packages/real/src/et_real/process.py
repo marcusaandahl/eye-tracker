@@ -14,7 +14,7 @@ import shutil
 from pathlib import Path
 
 from et_core.session import image_stage_done
-from et_core.gaze import GazeSettings, KNOB_HELP, ResultRow, parse_knobs, process_gaze
+from et_core.gaze import GazeSettings, KNOB_HELP, ResultRow, parse_knobs, process_gaze, split_ellipse_noise
 
 
 def main() -> None:
@@ -43,11 +43,13 @@ def main() -> None:
     parser.add_argument("--redo-images", action="store_true", help="re-run EllSeg and tag detection")
     parser.add_argument("--no-video", action="store_true", help="skip gaze.mp4")
     parser.add_argument("--knob", action="append", default=[], metavar="NAME=VALUES", help=KNOB_HELP)
+    parser.add_argument("--seed", type=int, default=0, help="for the random knobs (ellipse, targetnoise)")
     parser.add_argument("--knob-after-kappa", action="store_true",
                         help="apply the eyeball knob after the kappa fit (the raw error) instead of before it")
     a = parser.parse_args()
     try:
-        knobs = parse_knobs(a.knob, a.knob_after_kappa)
+        specs, ellipse_noise = split_ellipse_noise(a.knob)
+        knobs = parse_knobs(specs, a.knob_after_kappa, a.seed)
     except ValueError as e:
         parser.error(str(e))
     settings = GazeSettings(refraction=not a.no_refraction, lens_centre_correction=not a.no_lens_centre,
@@ -55,7 +57,8 @@ def main() -> None:
                             eye_crop=not a.no_eye_crop,
                             min_confidence=a.min_confidence, check_darker=not a.no_check_darker,
                             check_size=not a.no_check_size, fixed_eyeball=not a.no_fixed_eyeball,
-                            fresh_per_board=a.fresh_per_board, knobs=knobs)
+                            fresh_per_board=a.fresh_per_board, ellipse_noise=ellipse_noise,
+                            seed=a.seed, knobs=knobs)
     images = image_run_dir(a.folder, settings.undistort, settings.eye_crop)
     if a.redo_images or not image_stage_done(images):
         print(f"Image stages (undistort {'on' if settings.undistort else 'off'}): EllSeg + tags ...")

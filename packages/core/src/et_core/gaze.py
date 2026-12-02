@@ -55,10 +55,13 @@ class Knobs:
     kappa_error_deg: tuple[float, float] = (0.0, 0.0)  # added to the fitted kappa (horizontal, vertical)
     scene_camera_offset_mm: tuple[float, float, float] = (0.0, 0.0, 0.0)  # added to the rig's scene pivot
     scene_camera_tilt_error_deg: float = 0.0  # added to the rig's scene camera tilt
+    target_offset_mm: tuple[float, float, float] = (0.0, 0.0, 0.0)  # added to every target, scene frame (DECISIONS 208)
+    target_noise_sd_mm: float = 0.0  # random error in each target's depth, drawn per target (DECISIONS 208)
+    seed: int = 0  # for the random knobs (DECISIONS 209)
 
     @property
     def is_off(self) -> bool:
-        return self == Knobs(eyeball_offset_before_kappa=self.eyeball_offset_before_kappa)
+        return replace(self, seed=0) == Knobs(eyeball_offset_before_kappa=self.eyeball_offset_before_kappa)
 
     @property
     def name(self) -> str:
@@ -75,18 +78,41 @@ class Knobs:
             parts.append(f"scenecam{v(self.scene_camera_offset_mm)}")
         if self.scene_camera_tilt_error_deg:
             parts.append(f"scenetilt{self.scene_camera_tilt_error_deg:g}")
+        if self.target_offset_mm != (0.0, 0.0, 0.0):
+            parts.append(f"target{v(self.target_offset_mm)}")
+        if self.target_noise_sd_mm:
+            parts.append(f"targetnoise{self.target_noise_sd_mm:g}-seed{self.seed}")
         return "".join(f"_knob-{p}" for p in parts)
 
 
-KNOB_HELP = ("an error put in on purpose, after pye3d (issue #10); repeatable: eyeball=X,Y,Z (mm, level rig "
-             "frame: right, down, forward), kappa=H,V (deg), scenecam=X,Y,Z (mm), scenetilt=DEG")
+KNOB_HELP = ("an error put in on purpose (issues #10, #25); repeatable: eyeball=X,Y,Z (mm, level rig frame: right, "
+             "down, forward), kappa=H,V (deg), scenecam=X,Y,Z (mm), scenetilt=DEG, target=X,Y,Z (mm, every target), "
+             "targetnoise=SD (mm, each target's depth), ellipse=CENTRE_SD,AXES_SD,ANGLE_SD (px, px, deg; before "
+             "pye3d); random ones use --seed")
 
 
-def parse_knobs(specs: list[str], eyeball_after_kappa: bool = False) -> Knobs:
+def split_ellipse_noise(specs: list[str]) -> tuple[list[str], tuple[float, float, float]]:
+    """Take `ellipse=CENTRE_SD,AXES_SD,ANGLE_SD` out of the `--knob` values: it acts before pye3d,
+    so it is a setting (GazeSettings.ellipse_noise), not an after-pye3d knob (DECISIONS 207)."""
+    rest, noise = [], (0.0, 0.0, 0.0)
+    for spec in specs:
+        name, _, raw = spec.partition("=")
+        if name != "ellipse":
+            rest.append(spec)
+            continue
+        nums = tuple(float(x) for x in raw.split(","))
+        if len(nums) != 3:
+            raise ValueError(f"knob ellipse takes 3 numbers (centre, axes, angle SD), got {raw!r}")
+        noise = (nums[0], nums[1], nums[2])
+    return rest, noise
+
+
+def parse_knobs(specs: list[str], eyeball_after_kappa: bool = False, seed: int = 0) -> Knobs:
     """`--knob` values, e.g. ["eyeball=2,0,0", "kappa=0.5,0"], as Knobs."""
     fields = {"eyeball": ("eyeball_offset_mm", 3), "kappa": ("kappa_error_deg", 2),
-              "scenecam": ("scene_camera_offset_mm", 3), "scenetilt": ("scene_camera_tilt_error_deg", 1)}
-    values: dict = {"eyeball_offset_before_kappa": not eyeball_after_kappa}
+              "scenecam": ("scene_camera_offset_mm", 3), "scenetilt": ("scene_camera_tilt_error_deg", 1),
+              "target": ("target_offset_mm", 3), "targetnoise": ("target_noise_sd_mm", 1)}
+    values: dict = {"eyeball_offset_before_kappa": not eyeball_after_kappa, "seed": seed}
     for spec in specs:
         name, _, raw = spec.partition("=")
         if name not in fields:
@@ -111,6 +137,8 @@ class GazeSettings:
     check_size: bool = True  # drop pupils more than half the iris's width (DECISIONS 145)
     fixed_eyeball: bool = True  # eyeball fixed after the first warm-up, gaze from ellipse shape (DECISIONS 150)
     fresh_per_board: bool = False  # a new pye3d at each board's warm-up; fixed after each one if fixed_eyeball (DECISIONS 199)
+    ellipse_noise: tuple[float, float, float] = (0.0, 0.0, 0.0)  # SD of centre (px), axes (px), angle (deg) (DECISIONS 207)
+    seed: int = 0  # for the ellipse noise (DECISIONS 209)
     knobs: Knobs = Knobs()  # errors put in on purpose (issue #10)
 
     @property
@@ -121,6 +149,8 @@ class GazeSettings:
                 + ("" if self.check_darker else "_darker-off") + ("" if self.check_size else "_size-off")
                 + ("" if self.fixed_eyeball else "_fixed-off")
                 + ("_fresh-per-board" if self.fresh_per_board else "")
+                + (f"_noise-ellipse{','.join(f'{x:g}' for x in self.ellipse_noise)}_seed{self.seed}"
+                   if any(self.ellipse_noise) else "")
                 + self.knobs.name)
 
     @property
@@ -320,6 +350,8 @@ def track_eye(folder: Path, settings: GazeSettings = GazeSettings()) -> EyeTrack
     restarts = [g.start for g in warm_ups[1:]] if settings.fresh_per_board else []
     fix_times = [g.end for g in (warm_ups if settings.fresh_per_board else warm_ups[:1])] if settings.fixed_eyeball else []
     board = 0  # which warm-up's model is running
+    noise_rng = np.random.default_rng(settings.seed)  # ellipse noise, drawn per kept frame in order (DECISIONS 207)
+    c_sd, a_sd, ang_sd = settings.ellipse_noise
     tracked: list[TrackedFrame] = []
     for r in _read_ellipses(images / "ellipses.csv"):
         t = float(r["t"])
@@ -338,6 +370,10 @@ def track_eye(folder: Path, settings: GazeSettings = GazeSettings()) -> EyeTrack
         sample = None
         if drop is None:
             e = Ellipse((float(r["cx"]), float(r["cy"])), float(r["major"]), float(r["minor"]), float(r["angle"]))
+            if any(settings.ellipse_noise):
+                dx, dy, dmaj, dmin, dang = noise_rng.normal(0.0, [c_sd, c_sd, a_sd, a_sd, ang_sd])
+                major, minor = sorted((max(e.major + dmaj, 0.1), max(e.minor + dmin, 0.1)), reverse=True)
+                e = Ellipse((e.center[0] + dx, e.center[1] + dy), major, minor, e.angle + dang)
             est = model.update(e, t, confidence=1.0)
             sample = EyeSample(est.warmed_up, np.asarray(est.eyeball_centre_mm, float),
                                np.asarray(est.gaze_direction, float), e)
@@ -345,9 +381,29 @@ def track_eye(folder: Path, settings: GazeSettings = GazeSettings()) -> EyeTrack
     return EyeTrack(s, settings, tracked, targets, tag_seen)
 
 
+def _moved_targets(targets: dict[int, PointMM | None], knobs: Knobs) -> dict[int, PointMM | None]:
+    """The target knobs (DECISIONS 208): a fixed offset, then each target's depth (its distance from
+    the scene camera) off by its own random amount, drawn in step order from the seed."""
+    if knobs.target_offset_mm == (0.0, 0.0, 0.0) and not knobs.target_noise_sd_mm:
+        return targets
+    rng = np.random.default_rng(knobs.seed)
+    moved: dict[int, PointMM | None] = {}
+    for step in sorted(targets):
+        t = targets[step]
+        if t is None:
+            moved[step] = None
+            continue
+        t = np.asarray(t, float) + np.asarray(knobs.target_offset_mm, float)
+        if knobs.target_noise_sd_mm:
+            n = float(np.linalg.norm(t))
+            t = t * (n + rng.normal(0.0, knobs.target_noise_sd_mm)) / n
+        moved[step] = t
+    return moved
+
+
 def evaluate(track: EyeTrack, knobs: Knobs = Knobs()) -> Evaluation:
     """Kappa, gaze points and errors with the knobs applied. Writes nothing."""
-    s, targets = track.session, track.targets
+    s, targets = track.session, _moved_targets(track.targets, knobs)
     rig = s.rig
     if rig is None:  # track_eye refuses such a session already
         raise SystemExit(f"Rig file not usable: {s.rig_problem}")
