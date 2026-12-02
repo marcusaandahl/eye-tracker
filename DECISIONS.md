@@ -298,3 +298,8 @@ Project decisions. Technical decisions go in `docs/adr/`.
 223. **E1's bias map** (Q183): one small panel per board drawn like the board: the 9 target positions, each with an arrow from the target to where the gaze lands on average (pooled), at true angular scale.
 224. **E10's signed lines** (Q184): two black lines per panel, signed horizontal (dotted) and signed vertical (dashed), averaged over the boards; per-board values in `results.csv`.
 225. **#40 before E11** (Q185), so E11 uses the shared signed-error function from the start.
+
+## 2026-12-02 — Issue #28 follow-up (Q186–Q187)
+
+226. **E11's true eye moves little** (Q186, refines decision 217): each simulated person's true eye position is drawn around S01's with the eyeball's left/right spread (1.6 mm) in every direction; pye3d's much larger depth scatter (23 mm) is drawn only as its estimation error, not twice. True kappa keeps its 1.3–1.5° spread.
+227. **A simulated person pye3d cannot fit is a failure** (Q187): counted and reported as a failure rate, as for real runs (decision 156); the run does not crash and the person is not silently dropped.
