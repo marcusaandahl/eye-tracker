@@ -258,3 +258,12 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **The default stays: it has the lowest error and a third of the failures.** Re-fitting all the time flips whole boards (12:38, 13:55, 12:07 at 2 m: 52–79°).
 - **A fresh pye3d per board does worse, because its eyeball lands 80–106 mm from the camera** (the 1 m warm-up gives 22–52 mm, plus 86 mm on 11:49). Likely cause: the 2 and 3 m warm-ups look at corners only ±10–15° apart, too narrow a range of eye turns for pye3d to place the eyeball; the 1 m warm-up was enough. So re-seating is not what hurts; a short, narrow warm-up is.
 - **The eyeball's depth can be far off without the gaze being off:** 11:49 has its fixed eyeball at 86 mm yet the lowest error (3.0 / 2.7 / 2.9° at 1 / 2 / 3 m), because the gaze comes from the ellipse's shape (decision 150). 13:35 fails at 22 mm. Where the eyeball sits sideways or up/down, not its depth, is the next suspect for 13:35.
+- **To discuss in the report** (researcher, 2 Dec): why these results come out this way; the explanations above are hypotheses, not tested.
+
+## F22 — E8 on the pilot runs: parallax as predicted (slightly less), and a constant 2.4° upward offset (issue #24)
+*2026-12-02, `uv run experiment E8` on the 7 full S01 runs, defaults. Output: `figures/experiments/E8/2026-12-02_102921/`.*
+
+- **The shift ("assume 1 m" vs known depth) follows the geometry:** pooled 3.9° at 2 m (predicted 4.3°), 5.3° at 3 m (predicted 5.8°), about 9% under the prediction on every working run. Only 13:35 is off (0.6° and 1.2°: its gaze is flipped).
+- **Signed vertical error, pooled:** known depth −2.3 / −2.1 / −1.8° (above the target at every distance); assume 1 m −2.3 / +1.6 / +3.4°: parallax cancels the offset, then overshoots (as F18).
+- **Least-squares fit** of the "assume 1 m" signed error to c + b × (1/1 m − 1/d): pooled **b = 149 mm** (rig: 159 mm) and **c = −2.4°** (rms 0.2°). Per working session b = 102–221 mm and c = −0.3 to −3.4°; 13:35 does not fit (b = 1200 mm, rms 13°). So the rig's b is about right (the parallax behaves as if 6% smaller), and the unexplained part is a constant offset of 2.4° upward, not a depth effect.
+- **To look into:** 11:49 has almost no offset (c = −0.3°) and is also the run whose fixed eyeball sits at 86 mm (F21). Whether the offset depends on where pye3d puts the eyeball is a hypothesis, not tested.

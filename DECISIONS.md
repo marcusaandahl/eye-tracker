@@ -256,3 +256,10 @@ Project decisions. Technical decisions go in `docs/adr/`.
 199. **`fresh_per_board`** (Q160): a new pye3d at each later board's warm-up, fixed after it when `fixed_eyeball` is on; `--fresh-per-board` on `process-session`, run-name suffix `_fresh-per-board`. E5 compares four variants: as is, fixed (default), fresh per board, fresh per board + fixed.
 200. **E5 reports pye3d's eyeball distance from the eye camera** per variant and board (Q161), as a diagnostic.
 201. **E5's figure has three panels** (Q162, Q161): error vs distance per variant (pooled lines, session dots, ▲ above 15°), failures per variant and board, the eyeball distance per session.
+202. **When an experiment changes the default, every experiment is re-run on the new default** (Q163); E2 stays "one part at a time, against the default"; interactions between parts belong to E9. #39 gets a "re-run everything on the final default" box.
+
+## 2026-12-02 — Issue #24 round (Q164–Q166)
+
+203. **E8 measures two things** (Q164, Q164b): the shift ("assume 1 m" vs known-depth gaze point, against the exact prediction and b × |1/d − 1/1 m|) as the check of the geometry, and the signed vertical error (− = above the target) at known depth and assuming 1 m as what the user sees; per session → person → pooled; horizontal in `results.csv` only.
+204. **E8 fits the errors by least squares** (Q166, the researcher's idea): "assume 1 m" signed error = c + b × (1/1 m − 1/d) per session, person and pooled; c = offset left at every distance, b = the offset the parallax behaves as if it had, next to the rig's measured b; d_cal fixed at 1 m (fitted only in simulation, where it is known).
+205. **E8's figure** (Q165b): shift measured vs predicted with y = x; signed vertical error vs distance (known depth solid, assume 1 m dashed); the fit (sessions grey, pooled red, b and c in the legend); session points beyond ±8° at the edge.
