@@ -291,3 +291,10 @@ Project decisions. Technical decisions go in `docs/adr/`.
 219. **E11 finds the factor k** (Q180) by which every size must grow together for the fake median to meet the real one, per board.
 220. **E11's figure** (Q181): error per board (fake people as box plots, real as dots); the same signed; fake median vs k with the real median, the crossing marked; a "how to read" line per panel.
 221. **Report skeletons, 15 pages each without appendix and references** (researcher, 2 Dec): every section and subsection with a page budget, status (done / partly / missing / planned), content notes with F-numbers and figure placeholders; both cover everything done and planned. Shared files in `report/shared/`: preamble (drafting marks), the way-of-working section, one bibliography (entries to be checked before submission).
+222. **Combined, signed horizontal and signed vertical error everywhere** (Q182): the combined angle stays the main number; signed horizontal (+ = right of the target, subject's view) and signed vertical (+ = below) are reported beside it in every experiment, so the real runs' vertical lean does not hide other errors. Done for E1, E2, E5, E8, E10 in issue #40; E11 and later experiments have it from the start.
+
+## 2026-12-02 — Issue #40 round (Q183–Q185)
+
+223. **E1's bias map** (Q183): one small panel per board drawn like the board: the 9 target positions, each with an arrow from the target to where the gaze lands on average (pooled), at true angular scale.
+224. **E10's signed lines** (Q184): two black lines per panel, signed horizontal (dotted) and signed vertical (dashed), averaged over the boards; per-board values in `results.csv`.
+225. **#40 before E11** (Q185), so E11 uses the shared signed-error function from the start.

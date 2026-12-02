@@ -54,3 +54,12 @@ def test_figure_has_three_labelled_panels(run):
     assert "assuming 1 m" in titles and "above" in titles and "explain" in titles  # each panel asks its question
     captions = " ".join(a.text for a in result.figure.layout.annotations)
     assert "1/(1 m) − 1/d" in captions and "b ≈ 16 cm" in captions  # where the formula comes from
+
+
+def test_horizontal_is_reported_and_fitted_beside_vertical(run):
+    _, result = run
+    for r in result.rows:
+        if r["level"] == "session":
+            assert abs(r["known_right_deg"]) < 0.1  # no horizontal error at known depth for a perfect eye
+        if r["level"].startswith("fit"):  # rig v1's camera sits 29.5 mm to the side: the fit explains it, no offset
+            assert "b_fit_h_mm" in r and abs(r["c_fit_h_deg"]) < 0.3 and r["rms_h_deg"] < 0.2

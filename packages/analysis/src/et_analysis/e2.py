@@ -17,7 +17,8 @@ import plotly.graph_objects as go
 
 from et_analysis.e1 import failures
 from et_analysis.experiments import (EXPERIMENTS, KNOWN, BoardMedian, Experiment, ExperimentResult, Participants,
-                                     SessionData, default_settings, per_person, pooled, target_faults, track)
+                                     SessionData, board_signed, default_settings, per_person, pooled, target_faults,
+                                     track)
 from et_core.gaze import GazeSettings, evaluate
 from et_core.session import image_stage_done
 
@@ -59,7 +60,10 @@ is computed the same way: a part can look harmless because the kappa fit at 1 m 
 error, change in kappa, change in failures."""
 
 
-def _changes(s: SessionData, switch: Switch) -> tuple[list[BoardMedian], dict[float, int], tuple[float, float]] | None:
+Changes = tuple[list[BoardMedian], dict[float, int], tuple[float, float], dict[float, tuple[float, float]]]
+
+
+def _changes(s: SessionData, switch: Switch) -> Changes | None:
     """Per board: (switched − default) median error and failures; the kappa change. None when the
     switched run's image stage does not exist for this session."""
     base_settings = default_settings(s.folder)
@@ -85,27 +89,39 @@ def _changes(s: SessionData, switch: Switch) -> tuple[list[BoardMedian], dict[fl
     fails = {d: failures(new[d]) - failures(base[d]) for d in sorted(base) if d in new}
     k = (ev.kappa.horizontal_deg - s.evaluation.kappa.horizontal_deg,
          ev.kappa.vertical_deg - s.evaluation.kappa.vertical_deg)
-    return boards, fails, k
+    before, after = board_signed(s), board_signed(s, ev)  # signed horizontal, vertical (DECISION 222)
+    signed = {d: (after[d][0] - before[d][0], after[d][1] - before[d][1]) for d in before if d in after}
+    return boards, fails, k, signed
 
 
 def run(sessions: list[SessionData], participants: Participants) -> ExperimentResult:
     rows: list[dict[str, object]] = []
     skipped: dict[str, list[str]] = {}
     for sw in SWITCHES:
-        changes, fails, kappas = [], {}, {}
+        changes, fails, kappas, signs = [], {}, {}, {}
         for s in sessions:
             c = _changes(s, sw)
             if c is None:
                 skipped.setdefault(sw.name, []).append(s.folder.name)
                 continue
-            boards, f, k = c
+            boards, f, k, sg = c
             changes += boards
             kappas[s.folder.name] = k
             for m in boards:
                 fails[(m.session, m.distance_m)] = f[m.distance_m]
+                signs[(m.session, m.distance_m)] = sg.get(m.distance_m, (float("nan"), float("nan")))
                 rows.append({"switch": sw.name, "level": "session", "subject": m.subject, "session": m.session,
                              "distance_m": m.distance_m, "change_deg": m.value, "failures_change": f[m.distance_m],
-                             "kappa_change_h_deg": k[0], "kappa_change_v_deg": k[1]})
+                             "kappa_change_h_deg": k[0], "kappa_change_v_deg": k[1],
+                             "signed_h_change_deg": signs[(m.session, m.distance_m)][0],
+                             "signed_v_change_deg": signs[(m.session, m.distance_m)][1]})
+
+        def signed_median(d: float, axis: int, subjects: set[str] | None) -> float:
+            per: dict[str, list[float]] = {}
+            for m in changes:
+                if m.distance_m == d and (subjects is None or m.subject in subjects):
+                    per.setdefault(m.subject, []).append(signs[(m.session, d)][axis])
+            return float(np.median([np.median(v) for v in per.values()])) if per else float("nan")
         if not changes:
             continue
 
@@ -121,12 +137,16 @@ def run(sessions: list[SessionData], participants: Participants) -> ExperimentRe
             rows.append({"switch": sw.name, "level": "person", "subject": subject, "session": "", "distance_m": d,
                          "change_deg": v, "failures_change": sum(fails[(m.session, d)] for m in mine),
                          "kappa_change_h_deg": kappa_median({subject}, 0),
-                         "kappa_change_v_deg": kappa_median({subject}, 1)})
+                         "kappa_change_v_deg": kappa_median({subject}, 1),
+                         "signed_h_change_deg": signed_median(d, 0, {subject}),
+                         "signed_v_change_deg": signed_median(d, 1, {subject})})
         for d, v in pooled(changes).items():
             rows.append({"switch": sw.name, "level": "pooled", "subject": "", "session": "", "distance_m": d,
                          "change_deg": v, "failures_change": sum(fails[(m.session, d)] for m in changes
                                                                  if m.distance_m == d),
-                         "kappa_change_h_deg": kappa_median(None, 0), "kappa_change_v_deg": kappa_median(None, 1)})
+                         "kappa_change_h_deg": kappa_median(None, 0), "kappa_change_v_deg": kappa_median(None, 1),
+                         "signed_h_change_deg": signed_median(d, 0, None),
+                         "signed_v_change_deg": signed_median(d, 1, None)})
 
     about = ABOUT + "\n\n**The switches.**\n" + "\n".join(f"- *{s.name}*: {s.what}." for s in SWITCHES)
     if skipped:
@@ -143,7 +163,11 @@ def _figure(rows: list[dict[str, object]]) -> go.Figure:
 
     def label(n: str) -> str:
         r = next(r for r in pooled_rows if r["switch"] == n)
-        return f"{n}  (Δκ {float(r['kappa_change_h_deg']):+.1f}°, {float(r['kappa_change_v_deg']):+.1f}°)"  # type: ignore[arg-type]
+        rs = [x for x in pooled_rows if x["switch"] == n]
+        dh = float(np.nanmedian([float(x["signed_h_change_deg"]) for x in rs]))  # type: ignore[arg-type]
+        dv = float(np.nanmedian([float(x["signed_v_change_deg"]) for x in rs]))  # type: ignore[arg-type]
+        return (f"<b>{n}</b>  Δκ {float(r['kappa_change_h_deg']):+.1f}°, {float(r['kappa_change_v_deg']):+.1f}°"  # type: ignore[arg-type]
+                f"<br>lean: right {dh:+.1f}°, down {dv:+.1f}°")
 
     labels = {n: label(n) for n in order}
     fig = go.Figure()
@@ -180,15 +204,17 @@ def _figure(rows: list[dict[str, object]]) -> go.Figure:
                                 "·  + = worse without it", zeroline=False, range=[-X_MAX_DEG, X_MAX_DEG])
     fig.update_yaxes(categoryorder="array", categoryarray=[labels[n] for n in order])
     fig.update_layout(title="E2 · One component at a time: what each part of the pipeline is worth",
-                      width=1300, height=300 + 60 * len(order), template="plotly_white", margin=dict(l=380, b=280),
-                      legend=dict(orientation="h", y=-0.14))
+                      width=1300, height=300 + 60 * len(order), template="plotly_white", margin=dict(l=380, t=140, b=260),
+                      legend=dict(orientation="h", y=1.02, yanchor="bottom"))
     fig.add_annotation(text="<b>How to read:</b> each row turns one part of the pipeline off. Right of the black line = "
                             "the error gets worse without it, so the part helps; left = better without it.<br>"
                             "Diamonds: pooled over people (each once); faint dots: each session.<br>"
                             "Δκ: how far kappa moves (horizontal, vertical); a part can look harmless because "
                             "the kappa fit at 1 m absorbs its error.<br>"
+                            "Lean: how the gaze's average position moves (signed, median over boards): + right, + down."
+                            "<br>"
                             f"▶ / ◀ = beyond ±{X_MAX_DEG:g}° (value shown).",
-                       xref="paper", yref="paper", x=-0.42, y=-0.36, align="left", showarrow=False, font=dict(size=11, color="#555"),
+                       xref="paper", yref="paper", x=-0.42, y=-0.15, yanchor="top", align="left", showarrow=False, font=dict(size=11, color="#555"),
                        xanchor="left")
     return fig
 

@@ -46,6 +46,14 @@ def test_switches_without_their_image_stage_are_skipped_and_listed(run):
 def test_figure_has_a_row_per_switch_and_a_zero_line(run):
     _, result = run
     labels = {y for t in result.figure.data for y in (t.y or []) if isinstance(y, str)}
-    assert any(label.startswith("refraction") for label in labels)
-    assert any(label.startswith("lens centre") for label in labels)
+    assert any("<b>refraction</b>" in label and "lean: right" in label for label in labels)
+    assert any("<b>lens centre</b>" in label for label in labels)
     assert any(s.x0 == 0 for s in result.figure.layout.shapes)
+
+
+def test_signed_changes_are_reported(run):
+    _, result = run
+    for r in result.rows:
+        assert "signed_h_change_deg" in r and "signed_v_change_deg" in r
+        if r["switch"] == "pupil check: darker":
+            assert r["signed_h_change_deg"] == pytest.approx(0, abs=1e-9)

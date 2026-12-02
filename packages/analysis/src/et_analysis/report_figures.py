@@ -53,6 +53,8 @@ class ParallaxRow(TypedDict):
     shift_deg: float  # measured: how far "assume 1 m" moves the gaze point
     measured_deg: float  # "assume 1 m" error minus known-depth error (sizes)
     known_down_deg: float  # signed vertical error at known depth, + = below the target
+    known_right_deg: float  # signed horizontal error at known depth, + = right of the target (DECISION 222)
+    assume_1m_right_deg: float  # the same, assuming 1 m
     assume_1m_down_deg: float  # the same, assuming 1 m
     known_deg: float
     assume_1m_deg: float
@@ -111,6 +113,9 @@ def parallax_table(ev: Evaluation) -> list[ParallaxRow]:
         target = np.array([[x["target_x"], x["target_y"], x["target_z"]] for x in g])
         cos = np.sum(known * at_1m, axis=1) / np.linalg.norm(known, axis=1) / np.linalg.norm(at_1m, axis=1)
 
+        def right(p: np.ndarray) -> np.ndarray:  # signed horizontal angle from the target; + = right
+            return np.degrees(np.arctan2(p[:, 0], p[:, 2]) - np.arctan2(target[:, 0], target[:, 2]))
+
         def down(p: np.ndarray) -> np.ndarray:  # p: (N, 3) points  # signed vertical angle from the target, seen from the scene camera; + = below
             return np.degrees(np.arctan2(p[:, 1], p[:, 2]) - np.arctan2(target[:, 1], target[:, 2]))
         rows.append({"distance_m": d, "depth_mm": depth, "b_mm": b,
@@ -120,6 +125,8 @@ def parallax_table(ev: Evaluation) -> list[ParallaxRow]:
                      "shift_deg": float(np.median(np.degrees(np.arccos(np.clip(cos, -1, 1))))),
                      "measured_deg": float(np.median(gap)) if gap else np.nan,
                      "known_down_deg": float(np.median(down(known))),
+                     "known_right_deg": float(np.median(right(known))),
+                     "assume_1m_right_deg": float(np.median(right(at_1m))),
                      "assume_1m_down_deg": float(np.median(down(at_1m))),
                      "known_deg": float(np.nanmedian([_num(r[KNOWN]) for r in targets])),
                      "assume_1m_deg": float(np.nanmedian([_num(r[ASSUME]) for r in targets]))})
