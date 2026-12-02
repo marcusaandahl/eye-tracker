@@ -1,0 +1,27 @@
+% Shared by both reports. Compile from report/project-a/ or report/project-b/:
+%   latexmk -pdf main.tex
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[numbers]{natbib}
+\usepackage{hyperref}
+
+% ---- drafting marks (delete before submission) ----
+% Status of a section's material: exists / partly / missing. F-numbers: research/findings.md.
+\newcommand{\done}{\textcolor{ForestGreen}{[done]}}
+\newcommand{\partly}{\textcolor{Orange}{[partly]}}
+\newcommand{\missing}{\textcolor{red}{[missing]}}
+\newcommand{\planned}{\textcolor{RoyalBlue}{[planned]}}
+\newcommand{\note}[1]{\textcolor{gray}{\small\emph{#1}}}
+% Page budget of a section (15 pages per report without appendix and references).
+\newcommand{\pages}[1]{\hfill\textcolor{gray}{\small[$\approx$#1\,p]}}
+% A figure still to be placed: where it comes from, and what it shows.
+\newcommand{\figplaceholder}[2]{%
+  \begin{figure}[h]\centering
+  \fbox{\parbox{0.9\linewidth}{\centering\vspace{1.2em}\textcolor{gray}{\texttt{#1}}\vspace{1.2em}}}
+  \caption{#2}\end{figure}}

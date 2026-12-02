@@ -144,10 +144,10 @@ PANELS = (
     ("px", "<b>Errors in pixels.</b> The pupil ellipse's wobble while the eye holds still on a target (centre, "
            "axes).<br>It also holds the eye's own small movements, so it is an upper bound on detection noise."),
 )
-BARS = (("measured_sd", "measured: SD between sessions (ellipse: within a hold)", "#1f77b4"),
-        ("measured_mad", "measured: MAD × 1.48 (ignores single outlier sessions)", "#9ecae1"),
-        ("literature", "literature value", "#ff7f0e"),
-        ("sweep_to", "E10 sweeps to (2 × the larger)", "#bbbbbb"))
+BARS = (("measured_sd", "measured: SD", "#1f77b4"),
+        ("measured_mad", "measured: MAD × 1.48", "#9ecae1"),
+        ("literature", "literature", "#ff7f0e"),
+        ("sweep_to", "E10 sweeps to", "#bbbbbb"))
 
 
 def _figure(rows: list[dict[str, object]]) -> go.Figure:
@@ -166,11 +166,13 @@ def _figure(rows: list[dict[str, object]]) -> go.Figure:
         a.update(x=0, xanchor="left", font=dict(size=13), align="left")
     fig.update_layout(title="SIZES · How big is each error? Measured from a person's repeat sessions, next to the "
                             "literature", barmode="group", width=1400, height=1450, template="plotly_white",
-                      margin=dict(l=190, r=80, t=170, b=200), legend=dict(orientation="h", y=-0.045),
+                      margin=dict(l=190, r=80, t=230, b=140), legend=dict(orientation="h", y=1.05, yanchor="bottom"),
                       bargap=0.25, uniformtext=dict(minsize=11, mode="show"))
-    fig.add_annotation(text="Measured values: the median over people of each person's spread. E10 puts each error "
-                            "into the simulation from 0 up to the grey bar.",
-                       xref="paper", yref="paper", x=0, y=-0.13, showarrow=False, align="left",
+    fig.add_annotation(text="<b>How to read:</b> SD = the spread between a person's sessions (ellipse: within a hold); "
+                            "MAD × 1.48 = the same, but ignoring single outlier sessions; both the median over people."
+                            "<br>Literature: research/2026-12-01-realistic-error-sizes.md. Grey: E10 sweeps each error "
+                            "from 0 up to twice the larger of measured and literature.",
+                       xref="paper", yref="paper", x=0, y=-0.075, showarrow=False, align="left",
                        font=dict(size=12, color="#555"), xanchor="left")
     return fig
 
