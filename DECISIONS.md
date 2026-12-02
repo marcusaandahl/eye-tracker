@@ -323,3 +323,9 @@ Project decisions. Technical decisions go in `docs/adr/`.
 239. **#41's tests and criterion** (Q197): explained = on the calibration step, kappa within 0.5° of the grid targets' kappa and at least half of the offset removed, in at least 5 of 7 runs. Order: (0) pupil size (the pupil-size artefact, research/2026-12-02-progressive-recalibration.md), (1) timing within the calibration step and since target onset, (2) settle time 1 s and 2 s, (3) the eye-model fixing moment, (4) other single targets as calibration with the rest as validation, (5) progressive recalibration, each target scored only with the targets before it.
 240. **No second calibration target in the protocol** (Q198, rejected by the researcher): it takes time from looking and adds calibration time; the aim is to *shorten* calibration while improving accuracy, which favours progressive recalibration on the targets people look at anyway.
 241. **`evaluate(..., kappa_window=(lo, hi))`** (#41, tests 1–2): the kappa fit uses only frames lo–hi seconds after each step starts (default: after the 0.5 s settle).
+
+## 2026-12-02 — #41 closing round (Q199–Q201)
+
+242. **Only work on issues** (researcher, 2 Dec): anything not yet an issue is made one and grilled first; the report skeleton rewrite gets issue #42 after the fact (Q199).
+243. **The default calibration stays for now; improvements are collected and the experiments re-run with them eventually** (Q200): each improvement found (here: kappa from grid targets / progressive recalibration) is a finding of the original method; a later re-run with all improvements gives each experiment a short "with the improvements" result. The re-run is a new issue, grilled first.
+244. **#41 closes with the report notes** (Q201); the cornea, the top row's vertical stretch and a pupil-size knob move to future work.
