@@ -110,6 +110,7 @@ class GazeSettings:
     check_darker: bool = True  # drop pupils not darker than around them (DECISIONS 145)
     check_size: bool = True  # drop pupils more than half the iris's width (DECISIONS 145)
     fixed_eyeball: bool = True  # eyeball fixed after the first warm-up, gaze from ellipse shape (DECISIONS 150)
+    fresh_per_board: bool = False  # a new pye3d at each board's warm-up; fixed after each one if fixed_eyeball (DECISIONS 199)
     knobs: Knobs = Knobs()  # errors put in on purpose (issue #10)
 
     @property
@@ -119,6 +120,7 @@ class GazeSettings:
                 + ("" if self.square_pixel_correction else "_squarepx-off") + ("" if self.eye_crop else "_crop-off")
                 + ("" if self.check_darker else "_darker-off") + ("" if self.check_size else "_size-off")
                 + ("" if self.fixed_eyeball else "_fixed-off")
+                + ("_fresh-per-board" if self.fresh_per_board else "")
                 + self.knobs.name)
 
     @property
@@ -306,14 +308,24 @@ def track_eye(folder: Path, settings: GazeSettings = GazeSettings()) -> EyeTrack
         targets[seg.step] = np.median(hits, axis=0) if hits else None
 
     # pye3d on every kept frame, in time order (warm-up first); confidence gate is ours (DECISIONS 99)
-    model = EyeModel(s.eye_lens, refraction=settings.refraction, lens_centre_correction=settings.lens_centre_correction,
-                     square_pixel_correction=settings.square_pixel_correction)
-    # chin rest: the eyeball is fixed once the first warm-up is over (DECISIONS 150)
-    fix_at = next((g.end for g in s.segments if g.tag_id is None), None) if settings.fixed_eyeball else None
+    def new_model() -> EyeModel:
+        return EyeModel(s.eye_lens, refraction=settings.refraction,
+                        lens_centre_correction=settings.lens_centre_correction,
+                        square_pixel_correction=settings.square_pixel_correction)
+
+    model = new_model()
+    # chin rest: the eyeball is fixed once the first warm-up is over (DECISIONS 150); with
+    # fresh_per_board, a new model starts at each later board's warm-up and is fixed after it (DECISIONS 199)
+    warm_ups = [g for g in s.segments if g.tag_id is None]
+    restarts = [g.start for g in warm_ups[1:]] if settings.fresh_per_board else []
+    fix_times = [g.end for g in (warm_ups if settings.fresh_per_board else warm_ups[:1])] if settings.fixed_eyeball else []
+    board = 0  # which warm-up's model is running
     tracked: list[TrackedFrame] = []
     for r in _read_ellipses(images / "ellipses.csv"):
         t = float(r["t"])
-        if fix_at is not None and t >= fix_at and not model.eyeball_fixed:
+        if board < len(restarts) and t >= restarts[board]:
+            model, board = new_model(), board + 1
+        if board < len(fix_times) and t >= fix_times[board] and not model.eyeball_fixed:
             model.fix_eyeball()
 
         def measure(key: str, r: dict[str, str] = r) -> float | None:  # older image runs lack the column

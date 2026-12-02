@@ -250,3 +250,9 @@ Project decisions. Technical decisions go in `docs/adr/`.
 196. **E2 measures the signed change vs the default** (Q158), per session → person → pooled, plus the change in kappa and in failures. The researcher's idea of a combined-switch experiment (turning on together the parts that each lower the error) is noted in PRD 06's open questions, not decided.
 197. **E2's figure** (Q159): one row per switch, sorted by size; x = change in error (+ = worse without it) with a line at 0; pooled diamonds per board and faint session dots; Δκ beside each label; changes beyond ±15° drawn at the edge with their value.
 198. **An image stage is done only when both `ellipses.csv` and `tags.csv` exist** (found in #22: a stage still running looked finished); used by the runner, E2, `process-all` and `process-session`.
+
+## 2026-12-01/02 — Issue #23 round (Q160–Q163)
+
+199. **`fresh_per_board`** (Q160): a new pye3d at each later board's warm-up, fixed after it when `fixed_eyeball` is on; `--fresh-per-board` on `process-session`, run-name suffix `_fresh-per-board`. E5 compares four variants: as is, fixed (default), fresh per board, fresh per board + fixed.
+200. **E5 reports pye3d's eyeball distance from the eye camera** per variant and board (Q161), as a diagnostic.
+201. **E5's figure has three panels** (Q162, Q161): error vs distance per variant (pooled lines, session dots, ▲ above 15°), failures per variant and board, the eyeball distance per session.

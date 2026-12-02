@@ -244,3 +244,17 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **Undistortion off is slightly better at 2–3 m** (−0.5° to −1.1°), not explained yet; kappa moves 1.5°.
 - **Square pixels and both pupil checks change nothing** measurable (≤ 0.1°) on these runs.
 - Undistort-off image stage: 6.7–14.2 min a run (the long ones ran alongside tests).
+
+## F21 — E5 on the pilot runs: the fixed eyeball stays the best; a fresh pye3d per board puts the eyeball ~10 cm away (issue #23)
+*2026-12-02, `uv run experiment E5` on the 7 full S01 runs. Four eye-model variants; median error at known depth (pooled = median of the 7 sessions), failures (targets > 10°, of 61–63 per board), pye3d's eyeball distance from the eye camera. Output: `figures/experiments/E5/2026-12-02_100236/`.*
+
+| Variant | 1 m | 2 m | 3 m | Failures 1 / 2 / 3 m | Eyeball distance (median) |
+|---|---|---|---|---|---|
+| as is (re-fitted all the time) | 4.7° | 14.5° | 4.9° | 20 / 36 / 25 | 29–33 mm |
+| **fixed after the first warm-up (default)** | **4.3°** | **4.6°** | **4.3°** | **6 / 10 / 9** | 32 mm |
+| fresh per board | 4.7° | 6.4° | 6.6° | 20 / 26 / 27 | 33 → 97 mm |
+| fresh per board, fixed | 4.3° | 8.9° | 8.5° | 6 / 24 / 27 | 32 → 95 mm |
+
+- **The default stays: it has the lowest error and a third of the failures.** Re-fitting all the time flips whole boards (12:38, 13:55, 12:07 at 2 m: 52–79°).
+- **A fresh pye3d per board does worse, because its eyeball lands 80–106 mm from the camera** (the 1 m warm-up gives 22–52 mm, plus 86 mm on 11:49). Likely cause: the 2 and 3 m warm-ups look at corners only ±10–15° apart, too narrow a range of eye turns for pye3d to place the eyeball; the 1 m warm-up was enough. So re-seating is not what hurts; a short, narrow warm-up is.
+- **The eyeball's depth can be far off without the gaze being off:** 11:49 has its fixed eyeball at 86 mm yet the lowest error (3.0 / 2.7 / 2.9° at 1 / 2 / 3 m), because the gaze comes from the ellipse's shape (decision 150). 13:35 fails at 22 mm. Where the eyeball sits sideways or up/down, not its depth, is the next suspect for 13:35.
