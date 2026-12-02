@@ -54,3 +54,19 @@ def test_runs_through_the_runner(run, tmp_path):
     out = ex.run_experiment("E1", [s.folder for s in sessions], ex.Participants({"SIM3": {"dark_iris": True}}),
                             tmp_path / "figures")
     assert {r["level"] for r in csv.DictReader(open(out / "results.csv"))} >= {"session", "person", "pooled"}
+
+
+def test_signed_errors_are_in_every_row_and_zero_for_perfect_eyes(run):
+    _, result = run
+    for r in result.rows:
+        assert abs(r["signed_h_deg"]) < 0.1 and abs(r["signed_v_deg"]) < 0.1, r
+
+
+def test_bias_map_has_every_target_and_a_panel_per_board(run):
+    sessions, result = run
+    bias = e1.grid_bias(sessions)
+    assert len(bias) == 27  # 3 boards × 9 grid positions
+    for right, up, gaze_right, gaze_up in bias.values():
+        assert abs(gaze_right - right) < 0.1 and abs(gaze_up - up) < 0.1  # a perfect eye lands on the target
+    titles = " ".join(a.text for a in result.figure.layout.annotations if a.text)
+    assert all(f"Bias map, {d} m board" in titles for d in (1, 2, 3))

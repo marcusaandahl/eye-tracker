@@ -306,3 +306,13 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **Ellipse-angle noise is the other big one**: 3° of wobble in the ellipse's angle gives ~1.5°, because the gaze comes from the ellipse's shape. Its measured size is an upper bound (it holds the eye's own small movements), so this is a worst case. Centre noise of the same scale costs almost nothing.
 - **Eyeball and rig errors at their realistic sizes are small** (≤ 0.6°), even the 23 mm of depth: the geometric model with gaze from the ellipse's shape is insensitive to them.
 - **No single error explains the real 4.3°**; the largest three are ~1.5° each. Whether they add up to the real error is E11's question.
+
+## F25 — Signed errors: the gaze leans up and a little right; the top row is stretched up (issue #40)
+*2026-12-02, E1, E2, E5, E8, E10 re-run with signed horizontal (+ = right of the target, subject's view) and signed vertical (+ = below) next to the combined error (decision 222), on the 7 full S01 runs. Outputs: `figures/experiments/E1/2026-12-02_132756/`, `E2/…_133121/`, `E5/…_133301/`, `E8/…_133328/`, `E10/…_133827/`.*
+
+- **E1: pooled signed error, 1 / 2 / 3 m: right +1.1 / +0.5 / −0.2°, down −2.6 / −2.6 / −1.9°** (combined 4.3 / 4.6 / 4.3°). The lean is mostly up, a little right.
+- **E1's bias map: not one constant shift.** On the top row the gaze overshoots up (and outward at the top corners) by 3–5°; the middle and bottom rows move up only ~1–3°, and some bottom targets barely move. That looks like a vertical scale error (the gaze's up/down movement too large) plus an offset, which a constant kappa error alone would not give. Not yet tested.
+- **E8: horizontally, the parallax behaves as if the scene camera sat 13 mm to the side (b = −13 mm; rig: 0 mm), with a constant +1.2° rightward offset** (rms 0.1°). The rig's side-to-side measurement is confirmed to about a centimetre; vertically unchanged: b = 149 mm (rig 159), c = −2.4°.
+- **E5: a fresh pye3d per board leans the gaze 6–8° to the left at 2–3 m** (fixed or not), besides misplacing the eyeball's depth (F21); the default's lean is the smallest.
+- **E2: turning refraction off moves the gaze 1.3° down** (towards the targets, halving the upward lean) while moving kappa 8.4°; turning the crop off leans it 5.9° left and 3.9° down; the other parts move it ≤ 0.7°.
+- **E10: each simulated error's direction is as geometry says**: a kappa error moves the gaze only along its own axis; eyeball and scene-camera errors move it mostly up/down (the camera sits above the eye).

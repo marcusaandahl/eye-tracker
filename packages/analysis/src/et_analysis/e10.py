@@ -22,7 +22,7 @@ from plotly.subplots import make_subplots
 
 from et_analysis import sizes as sizes_mod
 from et_analysis.experiments import (EXPERIMENTS, KNOWN, Experiment, ExperimentResult, Participants, SessionData,
-                                     board_medians, pooled)
+                                     board_medians, board_signed, pooled)
 from et_core.gaze import EyeTrack, Evaluation, GazeSettings, Knobs, evaluate, track_eye
 from et_core.rig_geometry import RigGeometry
 from et_core.session import load_session
@@ -76,17 +76,6 @@ def _knobs(name: str, size: float, geo: RigGeometry, seed: int) -> Knobs:
             "target depth noise": Knobs(target_noise_sd_mm=size, seed=seed)}.get(name, Knobs())
 
 
-def _signed_vertical(ev: Evaluation, d: float) -> float:
-    """Median signed vertical error (°, + = below the target) of the board's grid targets, at the scene camera."""
-    steps = {r["step"] for r in ev.results if r["distance_m"] == d and r["tag_id"] is not None
-             and not r["is_calibration"]}
-    rows = [g for g in ev.gaze_rows if g["step"] in steps]
-    if not rows:
-        return float("nan")
-    return float(np.median([np.degrees(np.arctan2(g["known_y"], g["known_z"]) - np.arctan2(g["target_y"], g["target_z"]))
-                            for g in rows]))
-
-
 def sweep_all(base: Path, sizes: dict[str, tuple[float, float]], steps: int = STEPS,
               seeds: int = SEEDS) -> list[dict[str, object]]:
     """Every error in `sizes` (name -> (realistic, sweep to)), swept. One row per error, size and board."""
@@ -99,7 +88,7 @@ def sweep_all(base: Path, sizes: dict[str, tuple[float, float]], steps: int = ST
         values = np.linspace(0, top, steps + 1) if err.random else np.linspace(-top, top, 2 * steps + 1)
         for size in values:
             size = float(round(size, 9))
-            per_seed: list[dict[float, tuple[float, float]]] = []
+            per_seed: list[dict[float, tuple[float, float, float]]] = []
             for seed in (range(seeds) if err.random and size else [0]):
                 if name.startswith("ellipse") and size:
                     noise = {"ellipse centre": (size, 0.0, 0.0), "ellipse axes": (0.0, size, 0.0),
@@ -108,15 +97,19 @@ def sweep_all(base: Path, sizes: dict[str, tuple[float, float]], steps: int = ST
                     ev = evaluate(tr)
                 else:
                     ev = evaluate(clean, _knobs(name, size, geo, seed))
-                s = SessionData(base, "SIM", False, ev)
+                s = SessionData(base, "SIM", False, ev, {}, list(session.segments))
                 meds = {m.distance_m: m.value for m in board_medians(s, KNOWN)}
-                per_seed.append({d: (meds.get(d, float("nan")), _signed_vertical(ev, d)) for d in BOARD_COLOURS})
+                sg = board_signed(s)  # signed horizontal, vertical per board (DECISION 222)
+                nan = (float("nan"), float("nan"))
+                per_seed.append({d: (meds.get(d, float("nan")), sg.get(d, nan)[0], sg.get(d, nan)[1])
+                                 for d in BOARD_COLOURS})
             for d in BOARD_COLOURS:
                 errs = [p[d][0] for p in per_seed]
                 rows.append({"error": name, "unit": err.unit, "size": size, "distance_m": d,
                              "median_deg": float(np.median(errs)), "spread_min_deg": float(np.min(errs)),
                              "spread_max_deg": float(np.max(errs)),
-                             "signed_vertical_deg": float(np.median([p[d][1] for p in per_seed])),
+                             "signed_horizontal_deg": float(np.median([p[d][1] for p in per_seed])),
+                             "signed_vertical_deg": float(np.median([p[d][2] for p in per_seed])),
                              "seeds": len(per_seed)})
     return rows
 
@@ -168,11 +161,13 @@ def figure(rows: list[dict[str, object]], sizes: dict[str, tuple[float, float]],
                                          + [p[1]["spread_min_deg"] for p in pts][::-1], fill="toself",
                                          fillcolor=colour, opacity=0.12, line=dict(width=0), hoverinfo="skip",
                                          showlegend=False), r, c)
-            else:
-                fig.add_trace(go.Scatter(x=xs, y=[p[1]["signed_vertical_deg"] for p in pts], mode="lines",
-                                         line=dict(color=colour, width=1, dash="dot"),
-                                         name=f"{d:g} m: signed vertical (+ = below)", legendgroup=f"s{d}",
-                                         showlegend=i == 0), r, c)
+        sizes_here = sorted({float(x["size"]) for x in rows if x["error"] == name})  # type: ignore[arg-type]
+        for key, label, dash in (("signed_horizontal_deg", "signed horizontal (+ = right)", "dot"),
+                                 ("signed_vertical_deg", "signed vertical (+ = below)", "dash")):
+            ys = [float(np.nanmedian([float(x[key]) for x in rows  # type: ignore[arg-type]
+                                      if x["error"] == name and float(x["size"]) == z])) for z in sizes_here]  # type: ignore[arg-type]
+            fig.add_trace(go.Scatter(x=sizes_here, y=ys, mode="lines", line=dict(color="black", width=1.5, dash=dash),
+                                     name=f"{label}, mean of boards", legendgroup=key, showlegend=i == 0), r, c)
         fig.update_xaxes(title_text=f"size of the error ({ERRORS[name].unit})", title_font=dict(size=11),
                          row=r, col=c)
         fig.update_yaxes(title_text="error (°)", title_font=dict(size=11), row=r, col=c)
@@ -184,8 +179,8 @@ def figure(rows: list[dict[str, object]], sizes: dict[str, tuple[float, float]],
                       margin=dict(t=200, b=200), legend=dict(orientation="h", y=1.035, yanchor="bottom"))
     fig.add_annotation(text="<b>How to read:</b> each panel puts one error into a perfect simulation (today's rig, "
                             "S01's measured eye and kappa) and sweeps its size along the x-axis. Solid lines: median "
-                            "error at known depth per board.<br>Dotted: signed vertical error (fixed errors; − = gaze "
-                            "above the target). Shaded bands (random errors): the spread over 5 seeds. Green area: "
+                            "combined error at known depth per board.<br>Black lines: the signed error averaged over "
+                            "the boards, horizontal dotted (+ = right), vertical dashed (+ = below). Shaded bands (random errors): the spread over 5 seeds. Green area: "
                             "the realistic size measured by SIZES.<br>Green text: the error each board gets at that "
                             "realistic size, and what share of the real pooled error (E1) that is. A small share = "
                             "this error cannot explain the real error on its own.",

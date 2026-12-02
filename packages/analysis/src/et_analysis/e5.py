@@ -18,7 +18,8 @@ from plotly.subplots import make_subplots
 
 from et_analysis.e1 import FAILURE_DEG, failures
 from et_analysis.experiments import (EXPERIMENTS, KNOWN, BoardMedian, Experiment, ExperimentResult, Participants,
-                                     SessionData, default_settings, per_person, pooled, target_faults, track)
+                                     SessionData, board_signed, default_settings, per_person, pooled, target_faults,
+                                     track)
 from et_core.gaze import EyeTrack, evaluate
 
 Y_MAX_DEG = 15.0
@@ -67,10 +68,12 @@ def run(sessions: list[SessionData], participants: Participants) -> ExperimentRe
         boards: list[BoardMedian] = []
         values: dict[tuple[str, float], list[float]] = {}
         eyeball: dict[tuple[str, float], float] = {}
+        signs: dict[tuple[str, float], tuple[float, float]] = {}  # signed horizontal, vertical (DECISION 222)
         for s in sessions:
             tr = track(s.folder, replace(default_settings(s.folder), fixed_eyeball=v.fixed, fresh_per_board=v.fresh))
             ev = evaluate(tr)
             faults = s.target_faults | target_faults(ev)
+            sg = board_signed(replace(s, target_faults=faults), ev)
             per: dict[float, list[float]] = {}
             for r in ev.results:
                 x, d = r[KNOWN], r["distance_m"]
@@ -83,30 +86,41 @@ def run(sessions: list[SessionData], participants: Participants) -> ExperimentRe
                 boards.append(m)
                 values[(m.session, d)] = xs
                 eyeball[(m.session, d)] = _eyeball_distance(tr, d)
+                signs[(m.session, d)] = sg.get(d, (float("nan"), float("nan")))
                 rows.append({"variant": v.name, "level": "session", "subject": s.subject, "session": m.session,
                              "distance_m": d, "median_deg": m.value, "worst_deg": max(xs), "failures": failures(xs),
-                             "eyeball_distance_mm": eyeball[(m.session, d)]})
+                             "eyeball_distance_mm": eyeball[(m.session, d)], "signed_h_deg": signs[(m.session, d)][0],
+                             "signed_v_deg": signs[(m.session, d)][1]})
         subject_of = {m.session: m.subject for m in boards}
+
+        def signed_median(keys: list[tuple[str, float]], axis: int) -> float:
+            per_subject: dict[str, list[float]] = {}
+            for k in keys:
+                per_subject.setdefault(subject_of[k[0]], []).append(signs[k][axis])
+            return float(np.median([np.median(x) for x in per_subject.values()])) if per_subject else float("nan")
         for (subject, d), med in per_person(boards).items():
             keys = [k for k in values if k[1] == d and subject_of[k[0]] == subject]
             rows.append({"variant": v.name, "level": "person", "subject": subject, "session": "", "distance_m": d,
                          "median_deg": med, "worst_deg": max(x for k in keys for x in values[k]),
                          "failures": sum(failures(values[k]) for k in keys),
-                         "eyeball_distance_mm": float(np.median([eyeball[k] for k in keys]))})
+                         "eyeball_distance_mm": float(np.median([eyeball[k] for k in keys])),
+                         "signed_h_deg": signed_median(keys, 0), "signed_v_deg": signed_median(keys, 1)})
         for d, med in pooled(boards).items():
             keys = [k for k in values if k[1] == d]
             rows.append({"variant": v.name, "level": "pooled", "subject": "", "session": "", "distance_m": d,
                          "median_deg": med, "worst_deg": max(x for k in keys for x in values[k]),
                          "failures": sum(failures(values[k]) for k in keys),
-                         "eyeball_distance_mm": float(np.median([eyeball[k] for k in keys]))})
+                         "eyeball_distance_mm": float(np.median([eyeball[k] for k in keys])),
+                         "signed_h_deg": signed_median(keys, 0), "signed_v_deg": signed_median(keys, 1)})
     about = ABOUT + "\n\n**The variants.**\n" + "\n".join(f"- *{v.name}*: {v.what}." for v in VARIANTS)
     return ExperimentResult(rows, _figure(rows), about)
 
 
 def _figure(rows: list[dict[str, object]]) -> go.Figure:
-    fig = make_subplots(rows=1, cols=3, horizontal_spacing=0.08, column_widths=[0.4, 0.3, 0.3], subplot_titles=(
+    fig = make_subplots(rows=1, cols=4, horizontal_spacing=0.07, column_widths=[0.32, 0.22, 0.22, 0.24],
+                        subplot_titles=(
         "Error vs distance (pooled line, sessions as dots)", f"Failures (targets > {FAILURE_DEG:g}°)",
-        "pye3d's eyeball: distance from the eye camera"))
+        "pye3d's eyeball: distance from the eye camera", "Lean: where the gaze sits on average"))
     offsets = {v.name: (i - 1.5) * 0.06 for i, v in enumerate(VARIANTS)}  # spread the dots sideways a little
     for v in VARIANTS:
         c = VARIANT_COLOURS[v.name]
@@ -134,6 +148,19 @@ def _figure(rows: list[dict[str, object]]) -> go.Figure:
                                  y=[r["eyeball_distance_mm"] for r in sess], mode="markers",
                                  marker=dict(color=c, size=8, opacity=0.6), name=v.name, legendgroup=v.name,
                                  showlegend=False, hovertext=[str(r["session"]) for r in sess]), 1, 3)
+    symbols = {1.0: "circle", 2.0: "square", 3.0: "diamond"}
+    for v in VARIANTS:
+        pts = [r for r in rows if r["variant"] == v.name and r["level"] == "pooled"]
+        fig.add_trace(go.Scatter(x=[r["signed_h_deg"] for r in pts], y=[-float(r["signed_v_deg"]) for r in pts],  # type: ignore[arg-type]
+                                 mode="markers+lines", line=dict(color=VARIANT_COLOURS[v.name], width=1),
+                                 marker=dict(color=VARIANT_COLOURS[v.name], size=11,
+                                             symbol=[symbols.get(float(r["distance_m"]), "circle") for r in pts]),  # type: ignore[arg-type]
+                                 text=[f"{float(r['distance_m']):g} m" for r in pts], legendgroup=v.name,  # type: ignore[arg-type]
+                                 showlegend=False, name=f"{v.name} lean"), 1, 4)
+    fig.add_hline(y=0, line=dict(color="#999", width=1), row=1, col=4)  # type: ignore[arg-type]
+    fig.add_vline(x=0, line=dict(color="#999", width=1), row=1, col=4)  # type: ignore[arg-type]
+    fig.update_xaxes(title_text="right of the target (°)", row=1, col=4)
+    fig.update_yaxes(title_text="above the target (°)", row=1, col=4)
     fig.update_xaxes(title_text="target distance (m)", tickvals=[1, 2, 3], row=1, col=1)
     fig.update_xaxes(title_text="board", row=1, col=2)
     fig.update_xaxes(title_text="board (m)", tickvals=[1, 2, 3], row=1, col=3)
@@ -141,13 +168,15 @@ def _figure(rows: list[dict[str, object]]) -> go.Figure:
     fig.update_yaxes(title_text="targets over the line", row=1, col=2)
     fig.update_yaxes(title_text="eye camera → eyeball centre (mm), each session", row=1, col=3)
     fig.update_layout(title="E5 · The eye model: fixed eyeball vs pye3d as is vs a fresh model per board",
-                      barmode="group", width=1600, height=820, template="plotly_white", margin=dict(b=260),
+                      barmode="group", width=1900, height=820, template="plotly_white", margin=dict(b=260),
                       legend=dict(orientation="h", y=-0.13))
     fig.add_annotation(text="<b>How to read:</b> four ways of running pye3d's eye model on the same sessions. Left: "
                             "lower is better. Middle: fewer failures is better. Right: where pye3d put the eyeball; "
                             "the 1 m warm-up gives 22–52 mm,<br>a fresh model at 2–3 m puts it 80–106 mm away "
                             "(see findings F21). "
-                            "Lines: pooled over people (each once); faint dots: each session; ▲ = above "
+                            "Lean (right): pooled signed error per board (circle 1 m, square 2 m, diamond 3 m); the crossing "
+                            "lines = on target. Lines: pooled over people (each once); faint dots: each session; "
+                            "▲ = above "
                             f"{Y_MAX_DEG:g}° (pooled lines are clipped there too).<br>Fresh per board: a new pye3d at "
                             "each board's warm-up (the researcher leaves the chin rest to change boards).",
                        xref="paper", yref="paper", x=0, y=-0.36, showarrow=False, align="left",

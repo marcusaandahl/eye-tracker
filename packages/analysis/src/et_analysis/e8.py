@@ -31,7 +31,17 @@ Y_LIM_DEG = 8.0  # panels 2 and 3 show ±this; session points beyond it are draw
 def _clip(ys: list[float]) -> tuple[list[float], list[str]]:
     return ([float(np.clip(y, -Y_LIM_DEG * 0.97, Y_LIM_DEG * 0.97)) for y in ys],
             ["triangle-up" if y > Y_LIM_DEG else "triangle-down" if y < -Y_LIM_DEG else "circle" for y in ys])
-MEASURES = ("shift_deg", "predicted_deg", "approx_deg", "known_down_deg", "assume_1m_down_deg", "depth_mm", "b_mm")
+MEASURES = ("shift_deg", "predicted_deg", "approx_deg", "known_down_deg", "assume_1m_down_deg", "known_right_deg",
+            "assume_1m_right_deg", "depth_mm", "b_mm")
+
+
+def _fit_row(level: str, subject: str, session: str, depths: list[float], down: list[float], right: list[float],
+             b_measured: float) -> dict[str, object]:
+    """Both fits for one level: vertical (b = the up/down offset of the camera) and horizontal (DECISION 222)."""
+    v, h = fit_parallax(depths, down), fit_parallax(depths, right)
+    return {"level": level, "subject": subject, "session": session, "b_fit_mm": v.b_mm, "b_measured_mm": b_measured,
+            "c_fit_deg": v.c_deg, "rms_deg": v.rms_deg, "b_fit_h_mm": h.b_mm, "c_fit_h_deg": h.c_deg,
+            "rms_h_deg": h.rms_deg}
 
 
 @dataclass(frozen=True)
@@ -82,10 +92,9 @@ def run(sessions: list[SessionData], participants: Participants) -> ExperimentRe
         for r in table:
             rows.append({"level": "session", "subject": s.subject, "session": s.folder.name,
                          "distance_m": r["distance_m"], **{k: r[k] for k in MEASURES}})  # type: ignore[literal-required]
-        f = fit_parallax([r["depth_mm"] for r in table], [r["assume_1m_down_deg"] for r in table])
-        rows.append({"level": "fit, session", "subject": s.subject, "session": s.folder.name, "b_fit_mm": f.b_mm,
-                     "b_measured_mm": float(np.median([r["b_mm"] for r in table])), "c_fit_deg": f.c_deg,
-                     "rms_deg": f.rms_deg})
+        rows.append(_fit_row("fit, session", s.subject, s.folder.name, [r["depth_mm"] for r in table],
+                             [r["assume_1m_down_deg"] for r in table], [r["assume_1m_right_deg"] for r in table],
+                             float(np.median([r["b_mm"] for r in table]))))
 
     # per person: median of their sessions per board; pooled: median over people
     subject_of = {s.folder.name: s.subject for s in sessions}
@@ -98,25 +107,26 @@ def run(sessions: list[SessionData], participants: Participants) -> ExperimentRe
             person.setdefault(subject, {})[d] = vals
             rows.append({"level": "person", "subject": subject, "session": "", "distance_m": d, **vals})
     for subject, boards in person.items():
-        f = fit_parallax([v["depth_mm"] for v in boards.values()], [v["assume_1m_down_deg"] for v in boards.values()])
-        rows.append({"level": "fit, person", "subject": subject, "session": "", "b_fit_mm": f.b_mm,
-                     "b_measured_mm": float(np.median([v["b_mm"] for v in boards.values()])), "c_fit_deg": f.c_deg,
-                     "rms_deg": f.rms_deg})
+        bs = list(boards.values())
+        rows.append(_fit_row("fit, person", subject, "", [v["depth_mm"] for v in bs], [v["assume_1m_down_deg"] for v in bs],
+                             [v["assume_1m_right_deg"] for v in bs], float(np.median([v["b_mm"] for v in bs]))))
     pooled: dict[float, dict[str, float]] = {}
     for d in sorted({d for b in person.values() for d in b}):
         pooled[d] = {k: float(np.median([b[d][k] for b in person.values() if d in b])) for k in MEASURES}
         rows.append({"level": "pooled", "subject": "", "session": "", "distance_m": d, **pooled[d]})
-    f = fit_parallax([p["depth_mm"] for p in pooled.values()], [p["assume_1m_down_deg"] for p in pooled.values()])
-    rows.append({"level": "fit, pooled", "subject": "", "session": "", "b_fit_mm": f.b_mm,
-                 "b_measured_mm": float(np.median([p["b_mm"] for p in pooled.values()])), "c_fit_deg": f.c_deg,
-                 "rms_deg": f.rms_deg})
-    return ExperimentResult(rows, _figure(rows, pooled, f), ABOUT)
+    ps = list(pooled.values())
+    f = fit_parallax([p["depth_mm"] for p in ps], [p["assume_1m_down_deg"] for p in ps])
+    fh = fit_parallax([p["depth_mm"] for p in ps], [p["assume_1m_right_deg"] for p in ps])
+    rows.append(_fit_row("fit, pooled", "", "", [p["depth_mm"] for p in ps], [p["assume_1m_down_deg"] for p in ps],
+                         [p["assume_1m_right_deg"] for p in ps], float(np.median([p["b_mm"] for p in ps]))))
+    return ExperimentResult(rows, _figure(rows, pooled, f, fh), ABOUT)
 
 
-def _figure(rows: list[dict[str, object]], pooled: dict[float, dict[str, float]], fit: ParallaxFit) -> go.Figure:
+def _figure(rows: list[dict[str, object]], pooled: dict[float, dict[str, float]], fit: ParallaxFit,
+            fit_h: ParallaxFit | None = None) -> go.Figure:
     fig = make_subplots(rows=1, cols=3, horizontal_spacing=0.08, subplot_titles=(
         "1. Does assuming 1 m move the gaze<br>as geometry predicts?",
-        "2. Where does the gaze land:<br>above (−) or below (+) the target?",
+        "2. Where does the gaze land? Vertical (black:<br>+ = below) and horizontal (blue: + = right)",
         "3. Which camera offset b and constant<br>offset c explain the errors?"))
     sess = [r for r in rows if r["level"] == "session"]
     # 1. the shift
@@ -136,6 +146,15 @@ def _figure(rows: list[dict[str, object]], pooled: dict[float, dict[str, float]]
                                  name=f"{name}, each session"), 1, 2)
         fig.add_trace(go.Scatter(x=ds, y=[pooled[d][key] for d in ds], mode="lines+markers",
                                  line=dict(color="black", width=3, dash=dash), name=f"{name} (pooled)"), 1, 2)
+    for key, name, dash in (("known_right_deg", "known depth", "solid"), ("assume_1m_right_deg", "assume 1 m", "dash")):
+        if key not in pooled[ds[0]]:
+            continue
+        ys, sym = _clip([float(r[key]) for r in sess])  # type: ignore[arg-type]
+        fig.add_trace(go.Scatter(x=[float(r["distance_m"]) + 0.04 for r in sess], y=ys, mode="markers",  # type: ignore[arg-type]
+                                 marker=dict(color="#1f77b4", size=6, opacity=0.3, symbol=sym), showlegend=False,
+                                 name=f"{name}, horizontal, each session"), 1, 2)
+        fig.add_trace(go.Scatter(x=ds, y=[pooled[d][key] for d in ds], mode="lines+markers",
+                                 line=dict(color="#1f77b4", width=3, dash=dash), name=f"{name}, horizontal (pooled)"), 1, 2)
     fig.add_hline(y=0, line=dict(color="#999", width=1), row=1, col=2)  # type: ignore[arg-type]
     # 3. the fit
     xs = np.linspace(0, max(1 / D_CAL_MM - 1 / pooled[d]["depth_mm"] for d in ds) * 1000 * 1.05, 50)  # 1/m units
@@ -154,18 +173,27 @@ def _figure(rows: list[dict[str, object]], pooled: dict[float, dict[str, float]]
                              line=dict(color="#d62728", width=3),
                              name=f"pooled fit: b = {fit.b_mm:.0f} mm (rig: {b_measured:.0f} mm), "
                                   f"c = {fit.c_deg:+.1f}°"), 1, 3)
+    if fit_h is not None and "assume_1m_right_deg" in pooled[ds[0]]:
+        xp = [1000 * (1 / D_CAL_MM - 1 / pooled[d]["depth_mm"]) for d in ds]
+        fig.add_trace(go.Scatter(x=xp, y=[pooled[d]["assume_1m_right_deg"] for d in ds], mode="markers",
+                                 marker=dict(color="#1f77b4", size=9), showlegend=False, name="horizontal (pooled)"), 1, 3)
+        fig.add_trace(go.Scatter(x=xs, y=fit_h.c_deg + np.degrees(fit_h.b_mm * xs / 1000), mode="lines",
+                                 line=dict(color="#1f77b4", width=3),
+                                 name=f"horizontal fit: b = {fit_h.b_mm:.0f} mm (rig: ~0), c = {fit_h.c_deg:+.1f}°"),
+                      1, 3)
     fig.add_hline(y=0, line=dict(color="#999", width=1), row=1, col=3)  # type: ignore[arg-type]
 
     fig.update_xaxes(title_text="predicted shift (°), from the rig's geometry", row=1, col=1)
     fig.update_yaxes(title_text="measured shift (°): assume-1 m point vs known-depth point", row=1, col=1)
     fig.update_xaxes(title_text="target distance (m)", tickvals=[1, 2, 3], row=1, col=2)
-    fig.update_yaxes(title_text="signed vertical error (°), − = above the target", range=[-Y_LIM_DEG, Y_LIM_DEG],
+    fig.update_yaxes(title_text="signed error (°): vertical + = below, horizontal + = right",
+                     range=[-Y_LIM_DEG, Y_LIM_DEG],
                      row=1, col=2)
     fig.update_xaxes(title_text="1/(1 m) − 1/d: 0, 0.5, 0.67 per metre  ·  slope = b", tickvals=[0, 0.5, 2 / 3],
                      ticktext=["1 m", "2 m", "3 m"], tickangle=0, row=1, col=3)
     fig.update_yaxes(title_text="signed error assuming 1 m (°)", range=[-Y_LIM_DEG, Y_LIM_DEG], row=1, col=3)
     fig.update_layout(title="E8 · Parallax: what assuming 1 m does, and what the numbers fit",
-                      width=1600, height=1000, template="plotly_white", margin=dict(b=330, t=140),
+                      width=1700, height=1050, template="plotly_white", margin=dict(b=350, t=140),
                       legend=dict(orientation="h", y=-0.13))
     fig.add_annotation(text="<b>Why:</b> the scene camera sits b ≈ 16 cm above the eye. A gaze point placed at 1 m "
                             "instead of at its true distance d is seen by the camera<br>shifted by about "
@@ -174,7 +202,8 @@ def _figure(rows: list[dict[str, object]], pooled: dict[float, dict[str, float]]
                             "predicted.<br>"
                             "<b>2:</b> black lines pooled over people (each once), grey dots sessions; known depth has "
                             "no parallax, so its offset is the pipeline's own.<br>"
-                            "<b>3:</b> grey = each session's points and fitted line, red = the pooled fit; c = error "
+                            "<b>3:</b> grey = each session's points and fitted line, red = the pooled vertical fit, blue = the "
+                            "horizontal fit (the camera sits straight above the eye, so its b should be ≈ 0); c = error "
                             "left at every distance, b = the camera offset the errors behave as if it had.<br>"
                             f"▲ / ▼ = a session point beyond ±{Y_LIM_DEG:g}° (a failed session; values in results.csv).",
                        xref="paper", yref="paper", x=0, y=-0.42, showarrow=False, align="left",

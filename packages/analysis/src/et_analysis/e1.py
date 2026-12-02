@@ -16,7 +16,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from et_analysis.experiments import (EXPERIMENTS, KNOWN, Experiment, ExperimentResult, Participants, SessionData,
-                                     board_medians, per_person, pooled)
+                                     board_medians, board_signed, per_person, pooled, target_signed)
 from et_analysis.report_figures import GROUPS
 
 # A target "fails" when its error is over this line (DECISIONS 192). Not a literature value:
@@ -67,37 +67,80 @@ def run(sessions: list[SessionData], participants: Participants) -> ExperimentRe
     boards = [m for s in sessions for m in board_medians(s)]
     subject_of = {s.folder.name: s.subject for s in sessions}
 
+    signed = {s.folder.name: board_signed(s) for s in sessions}  # (horizontal, vertical) per board (DECISION 222)
+
+    def signed_median(names: list[str], d: float, axis: int, by_person: bool) -> float:
+        """Median signed error of these sessions' boards; by_person: median per person first."""
+        vals: dict[str, list[float]] = {}
+        for n in names:
+            if d in signed[n]:
+                vals.setdefault(subject_of[n] if by_person else n, []).append(signed[n][d][axis])
+        return float(np.median([np.median(v) for v in vals.values()])) if vals else float("nan")
+
     # sessions
     for m in boards:
         vals = [v for d, _, v in targets[m.session] if d == m.distance_m]
+        hv = signed[m.session].get(m.distance_m, (float("nan"), float("nan")))
         rows.append({"level": "session", "subject": m.subject, "session": m.session, "distance_m": m.distance_m,
                      "median_deg": m.value, "worst_deg": max(vals), "targets": len(vals), "failures": failures(vals),
-                     "sessions": 1})
+                     "sessions": 1, "signed_h_deg": hv[0], "signed_v_deg": hv[1]})
     # people
     for (subject, d), med in per_person(boards).items():
         vals = [v for name, ts in targets.items() if subject_of[name] == subject for dd, _, v in ts if dd == d]
         n = len({m.session for m in boards if m.subject == subject and m.distance_m == d})
+        mine = [x for x in signed if subject_of[x] == subject]
         rows.append({"level": "person", "subject": subject, "session": "", "distance_m": d, "median_deg": med,
-                     "worst_deg": max(vals), "targets": len(vals), "failures": failures(vals), "sessions": n})
+                     "worst_deg": max(vals), "targets": len(vals), "failures": failures(vals), "sessions": n,
+                     "signed_h_deg": signed_median(mine, d, 0, False), "signed_v_deg": signed_median(mine, d, 1, False)})
     # pooled, with and without the dark iris
     for level, leave_out in (("pooled", set()), ("pooled without dark iris", participants.dark_iris)):
         for d, med in pooled(boards, leave_out).items():
             vals = [v for name, ts in targets.items() if subject_of[name] not in leave_out for dd, _, v in ts if dd == d]
             rows.append({"level": level, "subject": "", "session": "", "distance_m": d, "median_deg": med,
                          "worst_deg": max(vals), "targets": len(vals), "failures": failures(vals),
-                         "sessions": len({m.session for m in boards if m.subject not in leave_out})})
-    return ExperimentResult(rows, _figure(rows, sessions, targets, participants), ABOUT)
+                         "sessions": len({m.session for m in boards if m.subject not in leave_out}),
+                         "signed_h_deg": signed_median([x for x in signed if subject_of[x] not in leave_out], d, 0, True),
+                         "signed_v_deg": signed_median([x for x in signed if subject_of[x] not in leave_out], d, 1, True)})
+    return ExperimentResult(rows, _figure(rows, sessions, targets, participants, grid_bias(sessions)), ABOUT)
+
+
+def grid_bias(sessions: list[SessionData]) -> dict[tuple[float, int], tuple[float, float, float, float]]:
+    """Per (board, grid position): where the target is and where the gaze lands on average, as angles seen
+    from the scene camera: (target right, target up, gaze right, gaze up) in degrees; median per session,
+    then per person, then over people (each person once)."""
+    per: dict[tuple[float, int], dict[str, list[tuple[float, float, float, float]]]] = {}
+    for s in sessions:
+        signed = target_signed(s)
+        for r in s.evaluation.results:
+            d, g, step = r["distance_m"], r["grid_pos"], r["step"]
+            if (r["tag_id"] is None or r["is_calibration"] or r["tag_id"] in s.target_faults or d is None or g is None
+                    or step not in signed or r["target_x"] is None or r["target_y"] is None or r["target_z"] is None):
+                continue
+            tx, ty, tz = float(r["target_x"]), float(r["target_y"]), float(r["target_z"])
+            right, up = float(np.degrees(np.arctan2(tx, tz))), float(-np.degrees(np.arctan2(ty, tz)))
+            h, v = signed[step]
+            per.setdefault((d, g), {}).setdefault(s.subject, []).append((right, up, right + h, up - v))
+    out: dict[tuple[float, int], tuple[float, float, float, float]] = {}
+    for k, people in sorted(per.items()):
+        med = [np.median(np.array(v), axis=0) for v in people.values()]  # per person
+        a, b, c, d = (float(x) for x in np.median(np.array(med), axis=0))  # over people
+        out[k] = (a, b, c, d)
+    return out
 
 
 def _figure(rows: list[dict[str, object]], sessions: list[SessionData], targets: dict[str, list],
-            participants: Participants) -> go.Figure:
+            participants: Participants,
+            bias: dict[tuple[float, int], tuple[float, float, float, float]] | None = None) -> go.Figure:
     pooled_rows = [r for r in rows if r["level"] == "pooled"]
     n_fail = sum(int(r["failures"]) for r in pooled_rows)  # type: ignore[arg-type]
     n_targets = sum(int(r["targets"]) for r in pooled_rows)  # type: ignore[arg-type]
-    fig = make_subplots(rows=1, cols=2, horizontal_spacing=0.1, subplot_titles=(
-        "Error vs distance: each person (line), each session (dots), pooled (black)",
-        "Error by grid position (pooled over people)"))
-
+    fig = make_subplots(rows=2, cols=6, horizontal_spacing=0.08, vertical_spacing=0.14,
+                        specs=[[{"colspan": 3}, None, None, {"colspan": 3}, None, None],
+                               [{"colspan": 2}, None, {"colspan": 2}, None, {"colspan": 2}, None]],
+                        subplot_titles=(
+                            "Error vs distance: each person (line), each session (dots), pooled (black)",
+                            "Error by grid position (pooled over people)",
+                            "Bias map, 1 m board", "Bias map, 2 m board", "Bias map, 3 m board"))
     subjects = sorted({s.subject for s in sessions})
     for i, subject in enumerate(subjects):
         colour = PERSON_COLOURS[i % len(PERSON_COLOURS)]
@@ -141,22 +184,40 @@ def _figure(rows: list[dict[str, object]], sessions: list[SessionData], targets:
             if per_subject:
                 xs.append(f"{d:g} m")
                 ys.append(float(np.median([np.median(v) for v in per_subject.values()])))
-        fig.add_trace(go.Bar(x=xs, y=ys, name=group, marker_color=GROUP_COLOURS[group]), 1, 2)
+        fig.add_trace(go.Bar(x=xs, y=ys, name=group, marker_color=GROUP_COLOURS[group]), 1, 4)
 
     fig.update_xaxes(title_text="target distance (m)", tickvals=[1, 2, 3], row=1, col=1)
-    fig.update_xaxes(title_text="board", row=1, col=2)
+    fig.update_xaxes(title_text="board", row=1, col=4)
     fig.update_yaxes(title_text="median error at known depth (°)", range=[0, Y_MAX_DEG], row=1, col=1)
-    fig.update_yaxes(title_text="median error (°)", rangemode="tozero", row=1, col=2)
+    fig.update_yaxes(title_text="median error (°)", rangemode="tozero", row=1, col=4)
+    for col, d in ((1, 1.0), (3, 2.0), (5, 3.0)):  # the bias maps: arrows from each target to the average gaze
+        cells = {g: v for (dd, g), v in (bias or {}).items() if dd == d}
+        sub = fig.get_subplot(2, col)
+        xref = sub.xaxis.plotly_name.replace("axis", "")  # type: ignore[union-attr]
+        yref = sub.yaxis.plotly_name.replace("axis", "")  # type: ignore[union-attr]
+        fig.add_trace(go.Scatter(x=[v[0] for v in cells.values()], y=[v[1] for v in cells.values()], mode="markers",
+                                 marker=dict(color="black", size=9, symbol="square-open"), name="target",
+                                 legendgroup="target", showlegend=col == 1), 2, col)
+        fig.add_trace(go.Scatter(x=[v[2] for v in cells.values()], y=[v[3] for v in cells.values()], mode="markers",
+                                 marker=dict(color="#d62728", size=7), name="average gaze (pooled)",
+                                 legendgroup="gaze", showlegend=col == 1), 2, col)
+        for v in cells.values():
+            fig.add_annotation(x=v[2], y=v[3], ax=v[0], ay=v[1], xref=xref, yref=yref, axref=xref, ayref=yref,
+                               showarrow=True, arrowhead=2, arrowsize=1, arrowwidth=1.5, arrowcolor="#d62728", text="")
+        fig.update_xaxes(title_text="right of the camera's axis (°)", row=2, col=col)
+        fig.update_yaxes(title_text="up (°)", scaleanchor=xref, scaleratio=1, row=2, col=col)
     fig.update_layout(
         title=f"E1 · Total error — {len(subjects)} {'person' if len(subjects) == 1 else 'people'}, "
               f"{len(sessions)} sessions · "
               f"failures (target > {FAILURE_DEG:g}°): {n_fail} of {n_targets} targets",
-        barmode="group", width=1300, height=640, template="plotly_white", margin=dict(b=190),
-        legend=dict(orientation="h", y=-0.16))
+        barmode="group", width=1400, height=1250, template="plotly_white", margin=dict(t=150, b=170),
+        legend=dict(orientation="h", y=1.03, yanchor="bottom"))
     fig.add_annotation(text="Median per target after settling → per board → per person → pooled (each person once). "
                             "Centre = grid position 4, edges = 1, 3, 5, 7, corners = 0, 2, 6, 8. "
-                            f"▲ = a session above {Y_MAX_DEG:g}° (value shown).",
-                       xref="paper", yref="paper", x=0, y=-0.3, showarrow=False, font=dict(size=11, color="#555"),
+                            f"▲ = a session above {Y_MAX_DEG:g}° (value shown).<br><b>Bias maps:</b> each board as the "
+                            "scene camera sees it, at true angular scale; arrows go from each target (square) to where "
+                            "the gaze lands on average (pooled). Arrows all pointing one way = a constant lean.",
+                       xref="paper", yref="paper", x=0, y=-0.1, showarrow=False, font=dict(size=11, color="#555"),
                        xanchor="left")
     return fig
 

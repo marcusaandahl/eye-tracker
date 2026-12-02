@@ -49,3 +49,11 @@ def test_figure_has_three_labelled_panels(run):
     assert any("Failures" in t for t in titles)
     assert any("eyeball" in t.lower() for t in titles)
     assert {v.name for v in e5.VARIANTS} <= {t.name for t in result.figure.data}
+
+
+def test_signed_errors_per_variant_and_a_lean_panel(run):
+    _, result = run
+    for r in result.rows:
+        assert abs(r["signed_h_deg"]) < 0.5 and abs(r["signed_v_deg"]) < 0.5, r  # a perfect eye
+    titles = " ".join(a.text for a in result.figure.layout.annotations if a.text)
+    assert "Lean" in titles

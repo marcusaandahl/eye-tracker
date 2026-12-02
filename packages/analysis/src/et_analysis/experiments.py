@@ -31,7 +31,8 @@ import numpy as np
 import plotly.graph_objects as go
 from et_core.gaze import ErrorKey, Evaluation, EyeTrack, GazeSettings, evaluate, track_eye
 from et_core.protocol import solo_protocol
-from et_core.session import full_sessions, image_stage_done, load_session
+from et_core.gaze import SETTLE_S
+from et_core.session import Segment, full_sessions, image_stage_done, load_session
 
 from et_analysis.explorer import _write_png
 
@@ -105,13 +106,15 @@ class SessionData:
     dark_iris: bool
     evaluation: Evaluation
     target_faults: dict[int, str] = field(default_factory=dict)
+    segments: list[Segment] = field(default_factory=list)  # the recorded steps, for settling times
 
     @classmethod
     def load(cls, folder: Path, participants: Participants, settings: GazeSettings | None = None) -> SessionData:
-        info = load_session(folder).info
-        subject = str(info.get("subject", "?"))
+        session = load_session(folder)
+        subject = str(session.info.get("subject", "?"))
         ev = evaluate(track(folder, settings))
-        return cls(Path(folder), subject, subject in participants.dark_iris, ev, target_faults(ev))
+        return cls(Path(folder), subject, subject in participants.dark_iris, ev, target_faults(ev),
+                   list(session.segments))
 
 
 def target_faults(ev: Evaluation) -> dict[int, str]:
@@ -125,6 +128,50 @@ def target_faults(ev: Evaluation) -> dict[int, str]:
         elif not r["frames_used"]:
             faults[r["tag_id"]] = "pupil never found"
     return faults
+
+
+# ---- signed errors (DECISION 222) ----
+
+def signed_angles(points: np.ndarray, targets: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Signed angles (°) of points from their targets, seen from the scene camera (scene frame, mm):
+    horizontal + = right of the target (the image's right = the subject's right), vertical + = below."""
+    p, t = np.atleast_2d(np.asarray(points, float)), np.atleast_2d(np.asarray(targets, float))
+    h = np.degrees(np.arctan2(p[:, 0], p[:, 2]) - np.arctan2(t[:, 0], t[:, 2]))
+    v = np.degrees(np.arctan2(p[:, 1], p[:, 2]) - np.arctan2(t[:, 1], t[:, 2]))
+    return h, v
+
+
+def target_signed(s: SessionData, ev: Evaluation | None = None, which: str = "known") -> dict[int, tuple[float, float]]:
+    """Per recorded target step: the median (horizontal, vertical) signed error after settling.
+    which: "known" (gaze point at the target's depth) or "assume1m"."""
+    ev = ev or s.evaluation
+    start = {g.step: g.start for g in s.segments}
+    by_step: dict[int, list] = {}
+    for g in ev.gaze_rows:
+        if g["t"] >= start.get(g["step"], -np.inf) + SETTLE_S:
+            by_step.setdefault(g["step"], []).append(g)
+    out = {}
+    for step, rows in by_step.items():
+        p = np.array([[g[f"{which}_x"], g[f"{which}_y"], g[f"{which}_z"]] for g in rows])  # type: ignore[literal-required]
+        t = np.array([[g["target_x"], g["target_y"], g["target_z"]] for g in rows])
+        h, v = signed_angles(p, t)
+        out[step] = (float(np.median(h)), float(np.median(v)))
+    return out
+
+
+def board_signed(s: SessionData, ev: Evaluation | None = None, which: str = "known") -> dict[float, tuple[float, float]]:
+    """Per board: the median (horizontal, vertical) signed error of its grid targets, faulty ones left out."""
+    ev = ev or s.evaluation
+    per = target_signed(s, ev, which)
+    boards: dict[float, list[tuple[float, float]]] = {}
+    for r in ev.results:
+        d = r["distance_m"]
+        if r["tag_id"] is None or r["is_calibration"] or r["tag_id"] in s.target_faults or d is None:
+            continue
+        if r["step"] in per:
+            boards.setdefault(d, []).append(per[r["step"]])
+    return {d: (float(np.median([x[0] for x in v])), float(np.median([x[1] for x in v])))
+            for d, v in sorted(boards.items())}
 
 
 # ---- statistics (DECISIONS 159, 187) ----

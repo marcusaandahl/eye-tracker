@@ -54,3 +54,12 @@ def test_figure_has_a_panel_per_error_with_its_explanation(sweep):
 def test_at_realistic_takes_the_worse_side(sweep):
     at = e10.at_realistic(sweep, "kappa vertical", 0.5)
     assert set(at) == {1.0, 2.0, 3.0} and all(v == pytest.approx(0.5, abs=0.15) for v in at.values())
+
+
+def test_signed_horizontal_and_vertical_in_every_row(sweep):
+    for r in sweep:
+        assert "signed_horizontal_deg" in r and "signed_vertical_deg" in r
+        if r["size"] == 0:
+            assert abs(r["signed_horizontal_deg"]) < 0.1 and abs(r["signed_vertical_deg"]) < 0.1
+    up = [r for r in sweep if r["error"] == "kappa vertical" and r["size"] == 1.0]
+    assert all(r["signed_vertical_deg"] < -0.5 for r in up)  # gaze turned up = above the target = negative
