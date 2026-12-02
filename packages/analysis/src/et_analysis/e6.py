@@ -176,6 +176,14 @@ def run(sessions: list[SessionData], participants: Participants) -> ExperimentRe
     return ExperimentResult(rows, figure(summary, v, base), ABOUT + f"\n\n**Verdict on these sessions.** {v}")
 
 
+def _band(ns: list[int], lo: list[object], hi: list[object]) -> tuple[list[float], list[float]]:
+    """A closed outline for a spread band, leaving out the N's where it is missing (NaN)."""
+    keep = [(n, float(a), float(b)) for n, a, b in zip(ns, lo, hi)  # type: ignore[arg-type]
+            if np.isfinite(float(a)) and np.isfinite(float(b))]  # type: ignore[arg-type]
+    xs = [k[0] for k in keep]
+    return xs + xs[::-1], [k[2] for k in keep] + [k[1] for k in keep][::-1]
+
+
 def figure(summary: list[dict[str, object]], v: dict[str, object], base: dict[str, float] | None = None) -> go.Figure:
     fig = make_subplots(rows=2, cols=2, horizontal_spacing=0.1, vertical_spacing=0.2, subplot_titles=(
         "1. Error on the targets left out (combined)", "2. Signed error left out, mean of boards",
@@ -193,14 +201,15 @@ def figure(summary: list[dict[str, object]], v: dict[str, object], base: dict[st
             fig.add_trace(go.Scatter(x=ns, y=ys, mode="lines", line=dict(color=colour, dash=dash, width=2),
                                      name=f"signed {label}, {scheme}", legendgroup=f"s{axis}{scheme}"), 1, 2)
             key = f"kappa_{axis}_deg"
-            fig.add_trace(go.Scatter(x=ns + ns[::-1], y=[r[f"{key}_p75"] for r in rs] + [r[f"{key}_p25"] for r in rs][::-1],
+            bx, by = _band(ns, [r[f"{key}_p25"] for r in rs], [r[f"{key}_p75"] for r in rs])
+            fig.add_trace(go.Scatter(x=bx, y=by,
                                      fill="toself", fillcolor=colour, opacity=0.12, line=dict(width=0),
                                      hoverinfo="skip", showlegend=False), 2, 1)
             fig.add_trace(go.Scatter(x=ns, y=[r[key] for r in rs], mode="lines", line=dict(color=colour, dash=dash),
                                      name=f"kappa {'horizontal' if axis == 'h' else 'vertical'}, {scheme}",
                                      legendgroup=f"k{axis}{scheme}"), 2, 1)
-        fig.add_trace(go.Scatter(x=ns + ns[::-1], y=[r["offset_c_deg_p75"] for r in rs]
-                                 + [r["offset_c_deg_p25"] for r in rs][::-1], fill="toself", fillcolor="#555",
+        bx, by = _band(ns, [r["offset_c_deg_p25"] for r in rs], [r["offset_c_deg_p75"] for r in rs])
+        fig.add_trace(go.Scatter(x=bx, y=by, fill="toself", fillcolor="#555",
                                  opacity=0.1, line=dict(width=0), hoverinfo="skip", showlegend=False), 2, 2)
         fig.add_trace(go.Scatter(x=ns, y=[r["offset_c_deg"] for r in rs], mode="lines+markers",
                                  line=dict(color="black", dash=dash), marker=dict(size=4),
