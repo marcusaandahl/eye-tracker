@@ -336,3 +336,24 @@ Project decisions. Technical decisions go in `docs/adr/`.
 246. **An improvement** (Q203) = a change a finished experiment showed to lower the error without adding calibration time, approved by the researcher; listed in #43 as experiments finish (so far: grid-target calibration and progressive recalibration from #41).
 247. **Abbreviated results** (Q204): figures stay those of the original method; each experiment gets a short "with the improvements" line in results.csv and the report; only E1 gets a redrawn side-by-side figure.
 248. **The improved pipeline calibrates progressively** (Q205): each target scored with kappa from earlier targets only, starting without the calibration recording.
+
+## 2026-12-03 — Issue #30 round (Q206–Q213)
+
+249. **E7's polynomials output the target's direction from the scene camera as two angles** (Q206); the error is the angle between predicted and true direction, the geometric pipeline's metric. The input is still open (centre only vs the whole ellipse, follow-up round).
+250. **Same frames as geometry, one fitting point per target** (Q207): the frames that pass the pupil checks, from 0.5 s after the target appears; each target's fitting point is its median input paired with its direction; testing maps every frame and takes the median error per target.
+251. **E7(c)'s prediction, as signed vectors per board** (Q211): the fitting board's own median signed error from (a) plus the parallax computed exactly per target (pye3d's median eyeball, the line eye → target crossed with the fitting distance, seen from the scene camera); b × |1/d − 1/d_fit| in results.csv for reference; fitted at 1 m and 2 m.
+252. **Perfect simulated session tolerances** (Q212): (a) median below 0.3°, (c) within 0.1° of own error + parallax on every board; the researcher finds them tight: if missed, the numbers are reported back before anything changes.
+253. **Two figures** (Q213): E7a (error per board, geometry and polynomials, pooled lines and session dots, signed horizontal and vertical) and E7c (one column per fitting distance, measured vs predicted signed error per board).
+
+## 2026-12-03 — Issue #30 follow-up (Q214–Q217)
+
+254. **Three polynomial inputs** (Q214, researcher: try all): the pupil centre (x, y); the ellipse (x, y and the two stretch numbers s, c = (1 − minor/major)·sin/cos 2θ, which do not jump at 180° and vanish for a round pupil), fitted as 1, x, y, s, c and with x², y² added; and the ellipse plus pupil size (expected to hurt: size changes with light, #41). The raw ellipse angle is not used.
+255. **E7(a) is error vs number of fitting targets** (Q215): on each board, each method is fitted on N of its 9 targets (every pick when there are at most 50, else 50 random ones) and scored on the rest of the board; geometry (kappa from the N targets) for N = 1…8, each polynomial from its number of terms to 8; N = 8 is leave one out.
+256. **The calibration recording** (Q216): geometry with kappa from it alone (today's default) is its own marker at N = 1; a variant of every polynomial adds it as an extra fitting point on the 1 m board.
+257. **Every polynomial from the research note** (Q217): linear (3 terms), Hennessey (4), 6-term second order (main), 7-term (+x²y²), Cerrolaza & Villanueva 2008, Blignaut & Wium 2013 and Blignaut 2013's third order (terms looked up), on the pupil centre; all up to 8 terms, so each fits within a board. Geometry and the 6-term are drawn bold.
+
+## 2026-12-04 — Issue #30, the perfect-eye check (Q218)
+
+258. **E7(a)'s perfect-eye test** (Q218, replaces part (a) of decision 252): geometry ≈ 0°; the 6-term polynomial's leave-one-out stays below 3.5° on every board (today 3.07/2.69/0.83° at 1/2/3 m: the pupil's path in our eye-camera image is too curved for it, even on a perfect eye). The perfect-eye numbers of every polynomial, ellipse inputs included, become a finding.
+259. **E7(c)'s prediction stays "own error + exact parallax"** (Q219, keeps decision 251, replaces part (c) of decision 252): tested on the perfect eye with "ellipse + size", the polynomial with the smallest own error (gap within 0.3° on every board, both directions); every polynomial gets a gap column (measured − predicted) in results.csv; the finding states that the gap grows with the polynomial's own error.
+260. **All polynomials are presented, not only the best** (researcher, 4 Dec): more terms fit the fitting targets better but can overfit (Blignaut 2013 and "ellipse + size 7-term" are best on their own targets and worse when one is left out), so the figures and findings show every polynomial, fitted-target and leave-one-out side by side.

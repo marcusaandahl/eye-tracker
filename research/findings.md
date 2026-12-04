@@ -362,3 +362,67 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **Tests 1–3 do not explain it** by the criterion. The eye model's fixing moment is not the cause (test 3). Longer settling does not help (test 2), but the very end of the 3 s hold comes close (test 1: +0.7°, −0.55°): something changes *during* the hold, as a pupil still shrinking after the warm-up would.
 - **Test 4:** kappa from any single grid target removes the offset (c −0.1 … +0.3° on the other targets, against −2.2° from the calibration step), but the combined error on the other targets is about the same (4.3–4.7° against 4.5°): the gain is in direction (no lean), at 2–3 m in size (F27 corrected).
 - **Test 5, progressive recalibration** (kappa from all targets fixated so far, each scored only with the earlier ones): median error 4.14° starting from the calibration step, 4.08° starting without it; the first 9 targets 4.4°, the last 18 3.9°: about 0.5° gained once ~10 targets are known, at no extra calibration time (decision 240).
+
+## F29 — A 9-point polynomial cannot follow our eye camera's view, even on a perfect eye (#30)
+*2026-12-04, perfect simulated session (`solo_full`, no noise), pupil → gaze-direction polynomials (et_core.mapping), median error per board (decisions 258–260).*
+
+| Polynomial | On its own 9 targets, 1/2/3 m | Leave one out, 1/2/3 m | E7(c) gap to "own + parallax" (worst, vertical) |
+|---|---|---|---|
+| linear | 1.89 / 1.56 / 0.77 | 3.89 / 3.12 / 1.49 | 3.07° |
+| Hennessey | 1.76 / 1.53 / 0.68 | 5.46 / 4.77 / 2.06 | 3.02° |
+| 6-term (main) | 0.92 / 0.61 / 0.18 | 3.07 / 2.69 / 0.83 | 0.91° |
+| 7-term | 0.63 / 0.54 / 0.19 | 3.65 / 3.19 / 0.94 | 1.10° |
+| Cerrolaza & Villanueva 2008 | 2.24 / 1.96 / 0.78 | 5.16 / 4.17 / 1.76 | 7.32° |
+| Blignaut & Wium 2013 | 0.33 / 0.27 / 0.09 | 1.13 / 1.05 / 0.37 | 1.37° |
+| Blignaut 2013 | 0.21 / 0.23 / 0.07 | 1.64 / 1.80 / 1.11 | 1.37° (horizontal 3.06°) |
+| ellipse | 1.81 / 1.56 / 0.73 | 4.63 / 4.22 / 1.87 | 2.68° |
+| ellipse 7-term | 0.21 / 0.21 / 0.06 | 0.97 / 1.15 / 0.39 | 0.64° |
+| ellipse + size | 0.28 / 0.32 / 0.10 | 1.15 / 1.18 / 0.36 | 0.28° |
+| ellipse + size 7-term | 0.10 / 0.15 / 0.05 | 2.02 / 2.02 / 0.63 | 0.04° (horizontal 1.53°) |
+
+- The pupil's path in our eye-camera image is curved and uneven (the camera looks up at the eye at a steep angle), so the literature's 9-point polynomials leave 1–5° on a perfect eye when one target is left out, mostly where a corner has to be extrapolated. Geometry gives ≈ 0° on the same session.
+- **More terms overfit:** Blignaut 2013 and "ellipse + size 7-term" fit their own targets best and lose most when one is left out.
+- The pupil's shape and size help on a perfect eye (its size never changes there, so the apparent size tells where the eye points).
+- **"Own error + parallax" holds when the own error is small** (0.28° for ellipse + size); with a single own-error number per board the gap grows with the polynomial's own error, which varies across the image.
+- Cerrolaza & Villanueva gives each output its own terms, assuming image x ↔ horizontal gaze; our eye image is turned relative to the scene, so it fails.
+
+## F30 — E7(a): fitted and tested on the same board, a polynomial beats geometry by ~2° (#30)
+*2026-12-04, `uv run experiment E7a` on the 7 full S01 runs. Output: `figures/experiments/E7a/2026-12-04_095941/`. Median over picks, sessions, then people; N = 8 is leave one out, N = 9 scored on its own targets.*
+
+| Method | Leave one out, 1/2/3 m | On its own 9 targets, 1/2/3 m |
+|---|---|---|
+| geometry (kappa from the 8 / 9 targets) | 4.06 / 3.34 / 3.31 | 3.74 / 3.15 / 3.16 |
+| geometry, today's default (calibration recording) | 4.3 / 4.6 / 4.3 (E1) | — |
+| linear | 1.77 / 1.45 / 2.12 | 1.44 / 0.99 / 1.39 |
+| Hennessey | 1.73 / 1.74 / 2.73 | 1.19 / 0.97 / 1.67 |
+| 6-term (main) | 1.74 / 1.97 / 1.97 | 0.97 / 0.74 / 0.99 |
+| 7-term | 2.59 / 1.87 / 2.29 | 0.91 / 0.69 / 0.79 |
+| Cerrolaza & Villanueva 2008 | 2.02 / 1.59 / 2.42 | 1.24 / 0.88 / 1.34 |
+| Blignaut & Wium 2013 | 1.40 / 1.82 / 2.80 | 1.07 / 0.77 / 1.08 |
+| Blignaut 2013 | 4.53 / 5.38 / 8.16 | 1.00 / 0.78 / 1.27 |
+| ellipse | 1.74 / 1.83 / 2.28 | 1.17 / 1.05 / 1.49 |
+| ellipse 7-term | 2.08 / 3.15 / 2.34 | 1.41 / 1.19 / 1.43 |
+| ellipse + size | 2.06 / 2.84 / 2.53 | 1.29 / 1.24 / 1.66 |
+| ellipse + size 7-term | 3.83 / 2.31 / 3.65 | 1.71 / 1.21 / 1.40 |
+| 6-term + calibration recording (1 m) | 1.95 | 1.43 |
+
+- **At the distance it was fitted at, every simple polynomial beats geometry** (1.4–2.1° against 3.3–4.1° leave one out); the linear one with only 3 targets (≈ 2.7–3.4°) already does as well as geometry with 8. Signed errors are ≈ 0 for every method fitted on grid targets.
+- **The simplest polynomials are the most robust:** linear, Hennessey, 6-term and Blignaut & Wium are within ~0.4° of each other; Blignaut 2013 (third order) and the 7-term ellipse models overfit (good on their own targets, 3.6–8° left out), as the literature warns for 9 points (Blignaut 2014).
+- **The ellipse's shape and size do not help on real data** (unlike the perfect eye, F29): size changes with light (F28).
+- **Adding the calibration recording as a fitting point hurts** at few targets (>8° at N = 5) and slightly at N = 8 (1.95 vs 1.74°): the same calibration-moment problem as F27–F28.
+- Geometry's error barely falls with N (4.6 → 4.1° at 1 m), consistent with E6 (F27).
+
+## F31 — E7(c): at the wrong distance the polynomial fails far beyond parallax, because the eye moves in the image between boards (#30)
+*2026-12-04, `uv run experiment E7c` on the 7 full S01 runs. Output: `figures/experiments/E7c/2026-12-04_094901/`. Pooled signed error (+ right, + below).*
+
+| 6-term, fitted → tested | measured h / v | own error + parallax h / v | parallax v |
+|---|---|---|---|
+| 1 m → 2 m | −2.4 / +12.6 | −0.2 / +4.4 | +4.3 |
+| 1 m → 3 m | −5.4 / +20.8 | −0.2 / +5.8 | +5.7 |
+| 2 m → 1 m | +0.7 / −14.8 | +0.2 / −4.3 | −4.3 |
+| 2 m → 3 m | −13.1 / +2.1 | +0.1 / +1.3 | +1.4 |
+
+- **The measured error is 9–16° (vertical) and up to 13° (horizontal) beyond the predicted parallax**, for every polynomial and input alike; sessions scatter from −24° to +36°. The direction of the predicted parallax is right in most cases (down for farther targets when fitted at 1 m, up for closer ones when fitted at 2 m), but its size is swamped.
+- **Why:** the pupil for each board's centre target sits 10–52 px apart between boards (median 34 px; a board's whole 3×3 grid spans ~100 px), far more than parallax explains (~16 px). The subject gets up to move each board and sits back down, so the eye sits elsewhere in the eye image; a pupil-position polynomial reads that as a gaze change. Geometry reads the gaze from the ellipse's shape with a fixed eyeball and stays at 3–4° on every board (E1).
+- Consistent with the head-worn slippage literature (Niehorster et al. 2020: pupil-only mappings without an eye-position model drift 0.8–25° when the tracker moves). On a rigid head-mounted tracker the eye would not move this much: the chin rest's re-seating is our rig's form of slippage.
+- Mardanbegi & Hansen's prediction (own error + parallax) holds on the perfect eye within the polynomial's own error (F29); on real data it cannot be checked against this larger effect. E7(d) (#32) checks the predictions in simulation and with signed vectors.
