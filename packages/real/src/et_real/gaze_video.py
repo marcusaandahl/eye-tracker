@@ -27,7 +27,7 @@ from et_core.session import load_session
 from et_core.tag_geometry import tag_centre
 
 from et_real.display import side_by_side
-from et_real.export_session import OUT_FPS, label, open_writer, time_matched_frames
+from et_real.export_session import OUT_FPS, open_writer, time_matched_frames
 from et_real.session import frames
 from et_real.undistort import Undistorter
 
@@ -94,6 +94,17 @@ def draw_eyeball(img: Image, centre_mm: Vector3Like, K: np.ndarray, warmed_up: b
     cv2.drawMarker(img, (int(round(centre[0])), int(round(centre[1]))), colour, cv2.MARKER_CROSS, 16, width)
 
 
+BANNER_LINE_PX = 28
+
+
+def banner(img: Image, lines: list[str]) -> None:
+    """Text on a dark band across the top, one line each, large enough to read in the video (decision 305)."""
+    cv2.rectangle(img, (0, 0), (img.shape[1], 8 + BANNER_LINE_PX * len(lines)), (20, 20, 20), -1)
+    for i, text in enumerate(lines):
+        cv2.putText(img, text, (10, 28 + BANNER_LINE_PX * i), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 255, 255), 2,
+                    cv2.LINE_AA)
+
+
 def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undistort: bool,
                      min_confidence: float, out: Path | None = None, check_darker: bool = True,
                      check_size: bool = True) -> Path:
@@ -130,7 +141,8 @@ def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undis
         if eb and geo is not None:
             centre = geo.scene_to_eye([float(eb[f"eye_{a}"]) for a in "xyz"])
             draw_eyeball(eye, centre, s.eye_lens.K, eb["warmed_up"] == "True")
-            eyeball_note = f"   eyeball {np.linalg.norm(centre):.0f} mm from the camera"
+            eyeball_note = (f"eyeball {np.linalg.norm(centre):.0f} mm from the camera"
+                            + ("" if eb["warmed_up"] == "True" else " (warming up)"))
         e = ellipses.get(int(ie))
         if e and e["found"] == "True":
             conf = float(e["confidence"])
@@ -138,10 +150,10 @@ def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undis
             drop = failed_check(conf, contrast, size_ratio, min_confidence, check_darker, check_size)
             box = ((float(e["cx"]), float(e["cy"])), (float(e["major"]), float(e["minor"])), float(e["angle"]))
             cv2.ellipse(eye, box, DROP_COLOURS[drop], 2)  # pyright: ignore[reportCallIssue, reportArgumentType]  # OpenCV's type stubs miss this (rotated-box) form
-            label(eye, f"pupil confidence {conf:.2f}" + ("" if drop is None else f" - dropped: {drop.replace('_', ' ')}")
-                  + eyeball_note)
+            banner(eye, [f"pupil confidence {conf:.2f}" + ("" if drop is None else f" - dropped: {drop.replace('_', ' ')}")]
+                   + ([eyeball_note] if eyeball_note else []))
         else:
-            label(eye, "no pupil found" + eyeball_note)
+            banner(eye, ["no pupil found"] + ([eyeball_note] if eyeball_note else []))
 
         seg = next((g for g in s.segments if g.start <= t < g.end), None)
         step = "between steps" if seg is None else ("warm-up" if seg.tag_id is None else
