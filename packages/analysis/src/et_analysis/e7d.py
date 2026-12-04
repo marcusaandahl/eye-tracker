@@ -26,8 +26,8 @@ import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-from et_analysis.e7 import BOARDS, FIT_DISTANCES, _pool, parallax, score, target_frames
-from et_analysis.experiments import EXPERIMENTS, Experiment, ExperimentResult, Participants, SessionData, track
+from et_analysis.e7 import BOARDS, FIT_DISTANCES, _pool, inputs_for, parallax, score
+from et_analysis.experiments import EXPERIMENTS, Experiment, ExperimentResult, Participants, SessionData
 from et_core.gaze import evaluate
 from et_core.mapping import BASE, MAIN, direction_of, fit
 from et_core.rig import Rig
@@ -67,15 +67,15 @@ def true_epipole(rig: Rig, eye_centre_mm: tuple[float, float, float], K: np.ndar
     return project(K, RigGeometry.from_rig(rig).eye_to_scene(np.asarray(eye_centre_mm, float)))
 
 
-def vectors(folder: Path, method: str, fit_m: float) -> list[dict[str, object]]:
+def vectors(folder: Path, method: str, fit_m: float, inputs: str = "pupil") -> list[dict[str, object]]:
     """Per grid target: the polynomial's error vector when fitted on the fit_m board, its image position, the
     predicted exact parallax, and its epipolar components."""
-    tr = track(folder)
+    tr, targets = inputs_for(folder, inputs)
     K = tr.session.scene_lens.K
     ev = evaluate(tr)
     eye = np.median([[g["eye_x"], g["eye_y"], g["eye_z"]] for g in ev.gaze_rows], axis=0)
     epi = np.array(project(K, eye))
-    grid = [t for t in target_frames(tr) if not t.is_calibration]
+    grid = [t for t in targets if not t.is_calibration]
     segs = {g.step: g for g in tr.session.segments}
     on = [t for t in grid if t.distance_m == fit_m]
     p = BASE[method]
@@ -226,20 +226,23 @@ def _median_real(rows: list[dict[str, object]], fit_m: float) -> list[dict[str, 
     return out
 
 
-def figure_vectors(real: list[dict[str, object]], sim: list[dict[str, object]]) -> go.Figure:
+def figure_vectors(real: list[dict[str, object]], sim: list[dict[str, object]], real_only: bool = False) -> go.Figure:
     up = [r for r in sim if r["case"] == "forward 0 mm" and r["fit_m"] == 1.0 and r["method"] == SIM_METHOD]
     fwd = [r for r in sim if r["case"] == "forward 50 mm" and r["fit_m"] == 1.0 and r["method"] == SIM_METHOD]
     panels = [(_median_real(real, 1.0), "Real S01 (median of the runs), fitted at 1 m · errors ×1", 1.0),
               (_median_real(real, 2.0), "Real S01 (median of the runs), fitted at 2 m · errors ×1", 1.0),
               (up, f"Simulated, camera only above the eyeball, fitted at 1 m · errors ×{ARROW_SCALE:g}", ARROW_SCALE),
               (fwd, f"Simulated, camera 50 mm forward, fitted at 1 m · errors ×{ARROW_SCALE:g}", ARROW_SCALE)]
-    fig = make_subplots(rows=2, cols=2, subplot_titles=[t for _, t, _ in panels], horizontal_spacing=0.08,
-                        vertical_spacing=0.12)
+    if real_only:  # PCCR: the simulator has no glints
+        panels = panels[:2]
+    fig = make_subplots(rows=len(panels) // 2, cols=2, subplot_titles=[t for _, t, _ in panels],
+                        horizontal_spacing=0.08, vertical_spacing=0.12)
     for i, (rows, _, scale) in enumerate(panels):
         if rows:
             _drawing(fig, rows, i // 2 + 1, i % 2 + 1, legend=i == 0, scale=scale)
     fig.update_layout(title="E7d · Parallax error vectors and epipolar lines (polynomial: ellipse + size)", width=1700,
-                      height=1400, template="plotly_white", margin=dict(t=200, b=150),
+                      height=900 if real_only else 1400, template="plotly_white",
+                      margin=dict(t=200, b=260 if real_only else 150),
                       legend=dict(orientation="h", y=1.04, yanchor="bottom", font=dict(size=12)))
     fig.add_annotation(text="<b>How to read:</b> each dot is a target in the scene image (grey box: the image), its arrow "
                             f"the polynomial's error, scaled as each title says (real 10-20°, simulated 5-7°), from the target to where the gaze lands.<br>Grey lines: "
@@ -247,8 +250,8 @@ def figure_vectors(real: list[dict[str, object]], sim: list[dict[str, object]]) 
                             "Mardanbegi & Hansen 2012: errors point along these lines;<br>with the camera only above the eye "
                             "the epipole is far away and every arrow is the same; a forward offset brings it in and makes them "
                             "vary. Real arrows also carry the eye moving between boards (F31).",
-                       xref="paper", yref="paper", x=0, y=-0.05, yanchor="top", xanchor="left", showarrow=False,
-                       align="left", font=dict(size=12, color="#444"))
+                       xref="paper", yref="paper", x=0, y=-0.2 if real_only else -0.05, yanchor="top", xanchor="left",
+                       showarrow=False, align="left", font=dict(size=12, color="#444"))
     return fig
 
 

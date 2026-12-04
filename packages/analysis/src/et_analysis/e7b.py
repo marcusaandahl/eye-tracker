@@ -26,9 +26,9 @@ import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-from et_analysis.e7 import (BOARDS, GEOMETRY, KEYS, TargetFrames, _board_row, _pool, score, target_frames)
+from et_analysis.e7 import (BOARDS, GEOMETRY, KEYS, TargetFrames, _board_row, _pool, inputs_for, score)
 from et_analysis.experiments import (EXPERIMENTS, KNOWN, Experiment, ExperimentResult, Participants, SessionData,
-                                     target_signed, track)
+                                     target_signed)
 from et_core.gaze import EyeTrack, evaluate
 from et_core.mapping import BASE, MAIN, POLYNOMIALS, Polynomial, fit, with_board_offsets, with_depth
 from et_core.session import load_session
@@ -57,21 +57,21 @@ def _geometry(tr: EyeTrack, data: SessionData, kappa_steps: list[int], test_step
     return _board_row(sc) if sc else None  # type: ignore[arg-type]
 
 
-def _load(folder: Path) -> tuple[EyeTrack, SessionData, dict[float, list[TargetFrames]]]:
-    tr = track(folder)
+def _load(folder: Path, inputs: str = "pupil") -> tuple[EyeTrack, SessionData, dict[float, list[TargetFrames]]]:
+    tr, targets = inputs_for(folder, inputs)
     session = load_session(folder)
     data = SessionData(Path(folder), str(session.info.get("subject", "?")), False, evaluate(tr), {},
                        list(session.segments))
-    grid = [t for t in target_frames(tr) if not t.is_calibration]
+    grid = [t for t in targets if not t.is_calibration]
     return tr, data, {b: [t for t in grid if t.distance_m == b] for b in BOARDS}
 
 
 # ---- 1: leave one board out ----
 
-def leave_one_board_out(folders: list[Path]) -> list[dict[str, object]]:
+def leave_one_board_out(folders: list[Path], inputs: str = "pupil") -> list[dict[str, object]]:
     rows: list[dict[str, object]] = []
     for folder in folders:
-        tr, data, boards = _load(folder)
+        tr, data, boards = _load(folder, inputs)
         base = {"session": Path(folder).name, "subject": data.subject}
         for left in BOARDS:
             test = boards[left]
@@ -94,14 +94,16 @@ def leave_one_board_out(folders: list[Path]) -> list[dict[str, object]]:
 
 # ---- 2: n targets per board ----
 
-def _job(args: tuple[Path, int, int]) -> list[dict[str, object]]:
-    folder, picks, seed = args
-    tr, data, boards = _load(folder)
+def _job(args: tuple[Path, int, int, str]) -> list[dict[str, object]]:
+    folder, picks, seed, inputs = args
+    tr, data, boards = _load(folder, inputs)
     rng = np.random.default_rng(seed)
     present = [b for b in BOARDS if boards[b]]
     rows: list[dict[str, object]] = []
     for n in range(1, 10):
         for i in range(1 if n == 9 else picks):
+            if any(n > len(boards[b]) and n < 9 for b in present):
+                continue  # a board that lost targets (PCCR) cannot give n of them
             chosen = {b: [boards[b][j] for j in sorted(rng.choice(len(boards[b]), size=min(n, len(boards[b])),
                                                                   replace=False))] for b in present}
             train = [t for b in present for t in chosen[b]]
@@ -123,8 +125,9 @@ def _job(args: tuple[Path, int, int]) -> list[dict[str, object]]:
     return rows
 
 
-def per_board_n(folders: list[Path], picks: int = PICKS, workers: int = WORKERS) -> list[dict[str, object]]:
-    jobs = [(Path(f), picks, 1000 * i + 7) for i, f in enumerate(folders)]
+def per_board_n(folders: list[Path], picks: int = PICKS, workers: int = WORKERS,
+                inputs: str = "pupil") -> list[dict[str, object]]:
+    jobs = [(Path(f), picks, 1000 * i + 7, inputs) for i, f in enumerate(folders)]
     if workers <= 1:
         return [r for j in jobs for r in _job(j)]
     with ProcessPoolExecutor(max_workers=workers) as ex:
