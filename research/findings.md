@@ -485,3 +485,18 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **Prediction 1 by sign and size order only:** fitted at 1 m the gaze lands below the farther targets, more at 3 m than at 2 m; fitted at 2 m it lands above the closer 1 m board, and the closer board's error is larger (35° vs 13°).
 - **Prediction 2 cannot be confirmed on real data:** the vectors are 19–56° off the epipolar lines, and what varies over a board after taking out its mean is 2–4°, ten times the predicted 0.1–0.3°. The eye moving in the image between boards (F31) dominates, also in the horizontal direction (−13° at 2 → 3 m).
 - Kappa across people waits for the five people (#43, decision 271).
+
+## F34 — E3: the glint crop works as well as today's EllSeg crop; glints never show for the top row (#33)
+*2026-12-04, `uv run experiment E3` on the 7 full S01 runs (decisions 276–283). Output: `figures/experiments/E3/2026-12-04_132625/`. Pooled (median per person, then over people); signed horizontal + right, vertical + below.*
+
+| Crop | 1 m: combined / h / v | 2 m | 3 m | target frames dropped | failures (> 10°) |
+|---|---|---|---|---|---|
+| whole image | 45.4° / −4.8 / +1.6 | 18.7° / −6.0 / +0.3 | 28.8° / −6.1 / +6.8 | 23 / 6.5 / 2.6 % | 7–9 per board |
+| EllSeg crop (today) | 4.34° / +1.1 / −2.6 | 4.58° / +0.5 / −2.6 | 4.27° / −0.2 / −1.9 | 0 % | 0 |
+| glint crop | 4.56° / +1.0 / −1.9 | 4.72° / +0.7 / −2.5 | 4.62° / +0.1 / −1.7 | 0 % | 0 |
+
+- **The glint crop is as good as today's crop, not better:** 0.15–0.35° more combined error, a slightly smaller upward lean (−1.7 to −2.5° vs −1.9 to −2.6°), no dropped frames or failures. It is easier to explain (the LEDs' reflection, not a first EllSeg pass) but brings no accuracy.
+- **Where the crop came from (share of eye frames):** glint crop 48 % from the glints, 26 % around the last good pupil, 26 % the whole image (warm-ups, blinks and frames after a failed pupil; today's crop starts from the whole image as often, 26 %).
+- **Glints are a rig constraint (decision 282):** found (full square or pair) on 82–100 % of the frames of every middle- and bottom-row target at every distance, and on **0 %** of the top-row targets: looking up, the LEDs' reflection leaves the cornea or is hidden by the upper lid. Full squares are rare (0–99 frames per target over 7 runs); mostly a pair shows.
+- **The whole image** is far worse (19–45°, a quarter of the 1 m frames dropped): EllSeg's halved whole-image input loses the ~13 px pupil (F16), confirmed on all 7 runs.
+- Labelled frames: inside the last iris the glints are found on all 7 good frames where they are visible (3 full, 4 pairs) and the glint crop contains the pupil; the earlier whole-image search found false clusters on the skin and lid (decision 283).
