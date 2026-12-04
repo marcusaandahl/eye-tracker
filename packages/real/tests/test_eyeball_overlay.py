@@ -54,11 +54,11 @@ def test_drawing_changes_the_image_and_colours_by_warm_up():
 
 
 def test_the_label_sits_on_a_dark_band_in_large_text():
-    """Decision 305: readable in the video: a dark band across the top, one line each, large white text."""
+    """Decision 305: readable but small: a thin dark band across the top, one line each, white text."""
     from et_real.gaze_video import banner
     img = np.full((480, 640, 3), 200, np.uint8)
     banner(img, ["pupil confidence 0.99", "eyeball 52 mm from the camera"])
-    band = img[:60]
+    band = img[:40]
     assert (band < 60).mean() > 0.8  # mostly dark
     assert (band > 220).any()  # with bright text on it
-    assert (img[100:] == 200).all()  # nothing below the band
+    assert (img[45:] == 200).all()  # a thin band: nothing below 45 px

@@ -94,14 +94,14 @@ def draw_eyeball(img: Image, centre_mm: Vector3Like, K: np.ndarray, warmed_up: b
     cv2.drawMarker(img, (int(round(centre[0])), int(round(centre[1]))), colour, cv2.MARKER_CROSS, 16, width)
 
 
-BANNER_LINE_PX = 28
+BANNER_LINE_PX = 18
 
 
 def banner(img: Image, lines: list[str]) -> None:
-    """Text on a dark band across the top, one line each, large enough to read in the video (decision 305)."""
-    cv2.rectangle(img, (0, 0), (img.shape[1], 8 + BANNER_LINE_PX * len(lines)), (20, 20, 20), -1)
+    """Small text on a thin dark band across the top, one line each (decision 305; kept small, researcher 5 Dec)."""
+    cv2.rectangle(img, (0, 0), (img.shape[1], 6 + BANNER_LINE_PX * len(lines)), (20, 20, 20), -1)
     for i, text in enumerate(lines):
-        cv2.putText(img, text, (10, 28 + BANNER_LINE_PX * i), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 255, 255), 2,
+        cv2.putText(img, text, (8, 17 + BANNER_LINE_PX * i), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1,
                     cv2.LINE_AA)
 
 

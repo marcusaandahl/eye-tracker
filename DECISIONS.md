@@ -425,5 +425,5 @@ Project decisions. Technical decisions go in `docs/adr/`.
 
 ## 2026-12-05 — Issue #34 check (Q267–Q268)
 
-305. **#34 closes with its outcome** (Q267, researcher's check: the cross mostly offset, the outline far too big, the label unreadable, the outline nearly always blue): the overlay shows pye3d's eyeball faithfully (projection checked against pye3d's own conventions) and that eyeball is wrong; the label is made readable (larger text on a dark band), the two videos regenerated; "blue almost always" is expected (fixed after the first warm-up, decision 150).
+305. **#34 closes with its outcome** (Q267, researcher's check: the cross mostly offset, the outline far too big, the label unreadable, the outline nearly always blue): the overlay shows pye3d's eyeball faithfully (projection checked against pye3d's own conventions) and that eyeball is wrong; the label is made readable (a dark band; text kept small at the researcher's request), the two videos regenerated; "blue almost always" is expected (fixed after the first warm-up, decision 150).
 306. **A new issue: why pye3d's eyeball does not match the pupil** (Q268): #45, grilled before building, before E9 (#37); candidates: the undistortion and our ellipse adjustments, pye3d's short- vs long-term models, the warm-up's gaze range, the close steep camera view (refraction ruled out).
