@@ -69,3 +69,47 @@ def test_angles_and_directions_round_trip():
     hv = angles_of(pts)
     d = direction_of(hv)
     np.testing.assert_allclose(d / d[:, 2:3], pts / pts[:, 2:3], atol=1e-12)
+
+
+# ---- #31: distance as an input, per-board constants (DECISIONS 261, 263) ----
+
+from et_core.mapping import BASE, THIRD_ORDER, with_board_offsets, with_depth  # noqa: E402
+
+
+def _with_depth(fs: list[Features], seed: int = 2) -> list[Features]:
+    rng = np.random.default_rng(seed)
+    out = []
+    for f in fs:
+        board = float(rng.choice([1.0, 2.0, 3.0]))
+        out.append({**f, "w": 1.0 / (board * 1000.0 + rng.normal(0, 30)) * 1000.0, "board": board})  # type: ignore[typeddict-item]
+    return out
+
+
+@pytest.mark.parametrize("name", ["6-term", "linear", "Blignaut 2013", "ellipse + size"])
+def test_depth_terms_give_their_coefficients_back(name):
+    p = with_depth(POLYNOMIALS[name])
+    assert p.x_terms[-3:] == ("w", "wx", "wy") and p.name == f"{name} + depth"
+    feats = _with_depth(_random_features(p.n_terms + 6))
+    rng = np.random.default_rng(3)
+    true_h = rng.normal(0, 1, len(p.x_terms)) / np.array([max(1.0, _scale(t)) for t in p.x_terms])
+    true_v = rng.normal(0, 1, len(p.y_terms)) / np.array([max(1.0, _scale(t)) for t in p.y_terms])
+    out = np.array([[sum(a * term_value(t, f) for a, t in zip(true_h, p.x_terms)),
+                     sum(a * term_value(t, f) for a, t in zip(true_v, p.y_terms))] for f in feats])
+    m = fit(p, feats, out)
+    np.testing.assert_allclose(m.coef_h, true_h, rtol=1e-5, atol=1e-10)
+    np.testing.assert_allclose(m.coef_v, true_v, rtol=1e-5, atol=1e-10)
+
+
+def test_board_offsets_replace_the_constant_with_one_per_board():
+    p = with_board_offsets(POLYNOMIALS["6-term"], [1.0, 2.0, 3.0])
+    assert "1" not in p.x_terms and p.x_terms[:3] == ("board=1", "board=2", "board=3")
+    assert p.n_terms == 8
+    f = _with_depth(_random_features(1))[0]
+    assert term_value(f"board={f['board']:g}", f) == 1.0  # type: ignore[typeddict-item]
+    assert term_value("board=9", f) == 0.0
+
+
+def test_full_third_order_and_the_base_list():
+    assert THIRD_ORDER.x_terms == ("1", "x", "y", "x2", "xy", "y2", "x3", "x2y", "xy2", "y3")
+    assert with_depth(THIRD_ORDER).n_terms == 13
+    assert set(POLYNOMIALS) | {THIRD_ORDER.name} == set(BASE)

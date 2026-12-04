@@ -426,3 +426,32 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **Why:** the pupil for each board's centre target sits 10–52 px apart between boards (median 34 px; a board's whole 3×3 grid spans ~100 px), far more than parallax explains (~16 px). The subject gets up to move each board and sits back down, so the eye sits elsewhere in the eye image; a pupil-position polynomial reads that as a gaze change. Geometry reads the gaze from the ellipse's shape with a fixed eyeball and stays at 3–4° on every board (E1).
 - Consistent with the head-worn slippage literature (Niehorster et al. 2020: pupil-only mappings without an eye-position model drift 0.8–25° when the tracker moves). On a rigid head-mounted tracker the eye would not move this much: the chin rest's re-seating is our rig's form of slippage.
 - Mardanbegi & Hansen's prediction (own error + parallax) holds on the perfect eye within the polynomial's own error (F29); on real data it cannot be checked against this larger effect. E7(d) (#32) checks the predictions in simulation and with signed vectors.
+
+## F32 — E7(b): distance as an input works on a perfect eye; on real data the eye moving between boards dominates (#31)
+*2026-12-04, `uv run experiment E7b` on the 7 full S01 runs and a perfect simulated session. Output: `figures/experiments/E7b/2026-12-04_104321/` (figure.png: leave one board out; figure_n.png: n targets per board). Combined / signed horizontal (+ right) / signed vertical (+ below), median over sessions then people. Baseline: E7(c), a polynomial fitted on one board (decision 262).*
+
+**Perfect eye, leave one board out:** the 6-term with (1/d)·[1, x, y] beats E7(c)'s one-board fits in all three on every left-out board: 1 m out 2.7° / −0.4 / −2.1 (baseline 5.1–6.6° / +0.8…+1.2 / −5.2…−6.4), 2 m out 0.6° / −0.1 / +0.1 (1.9–4.9° / −1.0…+0.3 / −1.7…+4.8), 3 m out 1.1° / −0.0 / +0.8 (1.8–7.4° / −0.4…−1.2 / +1.6…+7.4). Ellipse + size + depth: 0.2–1.2°. Geometry 0.0°.
+
+**Real data, leave one board out — decision 262 is not met:**
+
+| Left out | 6-term + depth (other two boards) | 6-term, no depth (other two) | E7(c) 6-term on one board | geometry |
+|---|---|---|---|---|
+| 1 m | 67.0° / −55.9 / −24.7 | 30.6° / +0.8 / −6.8 | 30.4–43.8° / +0.7…+21.2 / −14.8…−25.2 | 4.3° / +1.1 / +0.3 |
+| 2 m | 16.5° / +9.1 / −1.3 | 12.3° / +1.9 / +1.2 | 20.0–33.3° / −2.4…+11.0 / −3.2…+12.6 | 3.6° / −1.0 / −0.2 |
+| 3 m | 20.1° / −13.0 / −1.8 | 22.7° / −6.5 / +9.3 | 22.3–47.2° / −5.4…−13.1 / +2.1…+20.8 | 3.4° / −1.2 / −0.2 |
+
+- The distance terms mostly remove the **vertical** error (the parallax direction on our rig) at 2 and 3 m, but not the **horizontal** one, which stays at 9–13°; at 1 m (extrapolating 1/d from 0.33–0.5 to 1.0) everything gets worse. Every polynomial and input behaves alike.
+
+**Real data, n targets of every board** (6-term, n = 8 per board, 1 / 2 / 3 m):
+
+| Variant | Combined | Signed horizontal | Signed vertical |
+|---|---|---|---|
+| no distance (pooled) | 9.6 / 7.9 / 8.8° | +0.4 / +0.8 / −4.7 | −5.3 / +0.5 / +2.5 |
+| + distance | 3.2 / 4.6 / 3.2° | −0.4 / +3.0 / −1.3 | +0.0 / +0.3 / +0.0 |
+| one constant per board (diagnostic) | **1.9 / 2.3 / 2.5°** | −0.1 / −0.1 / −0.4 | −0.1 / +0.5 / +0.1 |
+| geometry (kappa from the same targets) | 4.1 / 4.3 / 3.5° | +0.1 / −0.6 / −0.4 | −0.3 / −0.3 / −0.2 |
+
+- With targets on every board, distance helps a lot over no distance (9.6 → 3.2° at 1 m) and removes the vertical error, but leaves +3.0° horizontal at 2 m and −1.3° at 3 m.
+- **One constant per board beats distance** (1.9–2.5°, both signed errors ≈ 0), about as good as fitting on the same board (E7a, F30): what separates the boards is mostly a shift of the eye in the image (re-seating, F31), in both directions, not depth. Distance can only model a shift that follows 1/d, so it captures the vertical parallax part and misses the rest.
+- More terms need more targets: third order + depth (13 terms) only becomes usable at n ≥ 8 (6.5 / 5.7 / 3.4°); the linear + depth is usable from n = 3 (5.6 / 5.7 / 6.7°).
+- **Conclusion:** distance as an input is right in principle (perfect eye) but on our rig the polynomial's real problem is the eye moving in the image between boards; #44 (an eye-movement-robust input) is the next test. Geometry stays at 3.4–4.3° throughout.
