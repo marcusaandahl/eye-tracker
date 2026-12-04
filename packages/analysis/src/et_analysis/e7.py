@@ -33,8 +33,8 @@ from plotly.subplots import make_subplots
 from et_analysis.experiments import (EXPERIMENTS, KNOWN, Experiment, ExperimentResult, Participants, SessionData,
                                      target_signed, track)
 from et_core.gaze import SETTLE_S, EyeTrack, evaluate
-from et_core.mapping import (MAIN, POLYNOMIALS, Features, Mapping, angle_between, angles_of, features, fit,
-                             median_features)
+from et_core.mapping import (MAIN, POLYNOMIALS, Features, Mapping, Stacked, angle_between, angles_of, features,
+                             fit, median_features, stack)
 from et_core.session import load_session
 
 PICKS = 50  # picks per N: every pick when there are at most this many, else this many at random (decision 255)
@@ -59,10 +59,8 @@ class TargetFrames:
     target: np.ndarray  # scene frame, mm
     frames: list[Features]
     truth: np.ndarray  # (2,) angles from the scene camera, degrees
-
-    @property
-    def point(self) -> Features:
-        return median_features(self.frames)
+    stacked: Stacked  # the frames as arrays, for fast scoring
+    point: Features  # the fitting point: the median over the frames (decision 250)
 
 
 def target_frames(tr: EyeTrack) -> list[TargetFrames]:
@@ -73,17 +71,19 @@ def target_frames(tr: EyeTrack) -> list[TargetFrames]:
         tgt = tr.targets.get(seg.step)
         if seg.tag_id is None or seg.distance_m is None or tgt is None:
             continue
-        fs = [features(f.eye.ellipse) for f in tr.frames if f.eye is not None and f.eye.warmed_up
-              and seg.start + SETTLE_S <= f.t < seg.end]
+        w = 1000.0 / float(tgt[2])  # 1 / the measured depth, 1/m (decision 261)
+        fs: list[Features] = [{**features(f.eye.ellipse), "w": w, "board": seg.distance_m}
+                              for f in tr.frames if f.eye is not None and f.eye.warmed_up
+                              and seg.start + SETTLE_S <= f.t < seg.end]
         if fs:
             out.append(TargetFrames(seg.step, seg.distance_m, seg.is_calibration, np.asarray(tgt, float), fs,
-                                    angles_of(np.asarray(tgt, float))[0]))
+                                    angles_of(np.asarray(tgt, float))[0], stack(fs), median_features(fs)))
     return out
 
 
 def score(m: Mapping, t: TargetFrames) -> tuple[float, float, float]:
     """(combined, signed horizontal, signed vertical) for one target: medians over its frames."""
-    pred = m.predict(t.frames)
+    pred = m.predict_stacked(t.stacked)
     err = angle_between(pred, np.tile(t.truth, (len(pred), 1)))
     return float(np.median(err)), float(np.median(pred[:, 0] - t.truth[0])), float(np.median(pred[:, 1] - t.truth[1]))
 

@@ -11,7 +11,7 @@ as the geometric pipeline's known-depth error (decision 249).
 Inputs (decision 254): x, y = the pupil centre; s, c = how flattened the pupil is and in which
 direction, (1 − minor/major)·sin 2θ and ·cos 2θ (0 for a round pupil, no jump at 180°); r = the
 pupil's size (mean of the two axes). A polynomial is a list of terms for each output, e.g. "x2y" = x²·y,
-"1" = the constant; the literature's models are in POLYNOMIALS (decision 257,
+"1" = the constant, w = 1/d (the target's depth, #31), "board=2" = 1 on the 2 m board and 0 elsewhere; the literature's models are in POLYNOMIALS (decision 257,
 research/2026-12-01-depth-aware-polynomial.md §3, Blignaut 2014 Table 1).
 """
 
@@ -26,14 +26,19 @@ import numpy as np
 from et_core.ellipse import Ellipse
 
 
-class Features(TypedDict):
-    """What a polynomial can use from one pupil ellipse."""
-
+class _EllipseFeatures(TypedDict):
     x: float  # centre, pixels
     y: float
     s: float  # stretch: (1 − minor/major)·sin 2θ
     c: float  # stretch: (1 − minor/major)·cos 2θ
     r: float  # size: mean of the two axes, pixels
+
+
+class Features(_EllipseFeatures, total=False):
+    """What a polynomial can use from one pupil ellipse, and from where it looks (#31)."""
+
+    w: float  # 1 / the target's measured depth, 1/m (decision 261)
+    board: float  # which board (its nominal distance, m), for the per-board constants (decision 263)
 
 
 def features(e: Ellipse) -> Features:
@@ -45,10 +50,14 @@ def features(e: Ellipse) -> Features:
 
 def median_features(fs: Sequence[Features]) -> Features:
     """One fitting point per target: the median of each input over its frames (decision 250)."""
-    return {k: float(np.median([f[k] for f in fs])) for k in ("x", "y", "s", "c", "r")}  # type: ignore[return-value]
+    out = {k: float(np.median([f[k] for f in fs])) for k in ("x", "y", "s", "c", "r")}  # type: ignore[literal-required]
+    for k in ("w", "board"):
+        if k in fs[0]:
+            out[k] = float(np.median([f[k] for f in fs]))  # type: ignore[literal-required]
+    return out  # type: ignore[return-value]
 
 
-_TERM = re.compile(r"([xyscr])(\d*)")
+_TERM = re.compile(r"([xyscrw])(\d*)")
 
 
 def parse_term(term: str) -> list[tuple[str, int]]:
@@ -62,10 +71,33 @@ def parse_term(term: str) -> list[tuple[str, int]]:
 
 
 def term_value(term: str, f: Features) -> float:
+    if term.startswith("board="):  # one constant per board (decision 263)
+        return 1.0 if f.get("board") == float(term[6:]) else 0.0
     out = 1.0
     for v, e in parse_term(term):
         out *= f[v] ** e  # type: ignore[literal-required]
     return out
+
+
+Stacked = dict[str, np.ndarray]  # each input over many frames, for fast mapping
+
+
+def stack(fs: Sequence[Features]) -> Stacked:
+    return {k: np.array([f[k] for f in fs], float) for k in fs[0]}  # type: ignore[literal-required]
+
+
+def _design(terms: tuple[str, ...], st: Stacked) -> np.ndarray:
+    n = len(next(iter(st.values())))
+    cols = []
+    for term in terms:
+        if term.startswith("board="):
+            cols.append((st["board"] == float(term[6:])).astype(float))
+            continue
+        col = np.ones(n)
+        for v, e in parse_term(term):
+            col = col * st[v] ** e
+        cols.append(col)
+    return np.column_stack(cols)
 
 
 @dataclass(frozen=True)
@@ -105,10 +137,28 @@ POLYNOMIALS: dict[str, Polynomial] = {p.name: p for p in [
     _both("ellipse + size 7-term", "1 x y s c r x2 y2", "centre + stretch + size"),
 ]}
 MAIN = "6-term"
+THIRD_ORDER = _both("third order", "1 x y x2 xy y2 x3 x2y xy2 y3", "full third order; only with several boards (#31)")
+BASE: dict[str, Polynomial] = {**POLYNOMIALS, THIRD_ORDER.name: THIRD_ORDER}  # what #31 adds distance to
+DEPTH_TERMS = ("w", "wx", "wy")  # (1/d)·[1, x, y]: Narcizo & Hansen 2015's 1/depth correction as one regression
+
+
+def with_depth(p: Polynomial) -> Polynomial:
+    """p plus (1/d)·[1, x, y] on both outputs (decision 261)."""
+    return Polynomial(f"{p.name} + depth", p.x_terms + DEPTH_TERMS, p.y_terms + DEPTH_TERMS, p.source)
+
+
+def with_board_offsets(p: Polynomial, boards: Sequence[float]) -> Polynomial:
+    """p with its constant replaced by one constant per board: a diagnostic for how far the eye moved in
+    the image between boards (decision 263, F31)."""
+    offsets = tuple(f"board={b:g}" for b in boards)
+
+    def swap(terms: tuple[str, ...]) -> tuple[str, ...]:
+        return offsets + tuple(t for t in terms if t != "1")
+    return Polynomial(f"{p.name} + board offsets", swap(p.x_terms), swap(p.y_terms), p.source)
 
 
 def _solve(terms: tuple[str, ...], fs: Sequence[Features], y: np.ndarray) -> np.ndarray:
-    A = np.array([[term_value(t, f) for t in terms] for f in fs])
+    A = _design(terms, stack(fs))
     scale = np.linalg.norm(A, axis=0)  # each column to unit length, so x³ in pixels doesn't swamp the fit
     scale[scale == 0] = 1.0
     coef, *_ = np.linalg.lstsq(A / scale, y, rcond=None)
@@ -123,10 +173,11 @@ class Mapping:
 
     def predict(self, fs: Sequence[Features]) -> np.ndarray:
         """(N, 2) angles in degrees: horizontal (+ right), vertical (+ below)."""
+        return self.predict_stacked(stack(fs))
+
+    def predict_stacked(self, st: Stacked) -> np.ndarray:
         p = self.polynomial
-        h = np.array([[term_value(t, f) for t in p.x_terms] for f in fs]) @ self.coef_h
-        v = np.array([[term_value(t, f) for t in p.y_terms] for f in fs]) @ self.coef_v
-        return np.column_stack([h, v])
+        return np.column_stack([_design(p.x_terms, st) @ self.coef_h, _design(p.y_terms, st) @ self.coef_v])
 
 
 def fit(p: Polynomial, fs: Sequence[Features], angles_deg: np.ndarray) -> Mapping:

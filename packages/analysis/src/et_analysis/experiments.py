@@ -222,6 +222,7 @@ class ExperimentResult:
     rows: list[dict[str, object]]  # results.csv
     figure: go.Figure  # figure.png
     about: str  # what it shows and how, added to about.md
+    extra_figures: dict[str, go.Figure] = field(default_factory=dict)  # name -> <name>.png, when one plot is not enough
 
 
 ExperimentFn = Callable[[list[SessionData], Participants], ExperimentResult]
@@ -235,7 +236,7 @@ class Experiment:
 
 
 EXPERIMENTS: dict[str, Experiment] = {}  # filled by the experiment modules, one per issue (#21 onwards)
-EXPERIMENT_MODULES = ("et_analysis.e1", "et_analysis.e2", "et_analysis.e5", "et_analysis.e8", "et_analysis.sizes", "et_analysis.e10", "et_analysis.e11", "et_analysis.e6", "et_analysis.cal", "et_analysis.e7")
+EXPERIMENT_MODULES = ("et_analysis.e1", "et_analysis.e2", "et_analysis.e5", "et_analysis.e8", "et_analysis.sizes", "et_analysis.e10", "et_analysis.e11", "et_analysis.e6", "et_analysis.cal", "et_analysis.e7", "et_analysis.e7b")
 
 
 def load_experiments() -> None:
@@ -270,6 +271,8 @@ def run_experiment(name: str, folders: Sequence[Path], participants: Participant
         w.writeheader()
         w.writerows(result.rows)
     _write_png(result.figure, out / "figure.png")
+    for name, extra in result.extra_figures.items():
+        _write_png(extra, out / f"{name}.png")
 
     lines = [f"# {name}: {exp.question}", "", result.about, "", f"Run {datetime.now():%Y-%m-%d %H:%M}.", "",
              "## Sessions", ""]
