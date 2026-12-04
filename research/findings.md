@@ -500,3 +500,43 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **Glints are a rig constraint (decision 282):** found (full square or pair) on 82–100 % of the frames of every middle- and bottom-row target at every distance, and on **0 %** of the top-row targets: looking up, the LEDs' reflection leaves the cornea or is hidden by the upper lid. Full squares are rare (0–99 frames per target over 7 runs); mostly a pair shows.
 - **The whole image** is far worse (19–45°, a quarter of the 1 m frames dropped): EllSeg's halved whole-image input loses the ~13 px pupil (F16), confirmed on all 7 runs.
 - Labelled frames: inside the last iris the glints are found on all 7 good frames where they are visible (3 full, 4 pairs) and the glint crop contains the pupil; the earlier whole-image search found false clusters on the skin and lid (decision 283).
+
+## F35 — PCCR (glint → pupil vector) copes with the eye moving: at the wrong distance ~5° instead of ~30°, and the parallax prediction shows on real data (#36)
+*2026-12-04, `uv run experiment E7a-pccr | E7b-pccr | E7c-pccr | E7d-pccr` on the 7 full S01 runs (decisions 289, 297–304). Outputs: `figures/experiments/E7a-pccr/2026-12-05_001833/`, `E7b-pccr/2026-12-04_135233/`, `E7c-pccr/2026-12-04_133442/`, `E7d-pccr/2026-12-04_212308/`. Every result next to the pupil centre on exactly the same frames ("pupil"); combined / signed horizontal (+ right) / signed vertical (+ below), pooled.*
+
+**Coverage (a rig constraint, decision 304).** The top row never has glints (F34), so PCCR fits and scores the middle and bottom rows only: at most 6 targets a board. Frames with a cluster per session: full squares 13–52 %, pairs resolved against a recent square 3–42 %, top-row defaults 0–78 % (decision 303, in the 4 runs where ≥ 85 % of resolvable horizontal pairs are the top row), dropped 5–28 %; targets kept per board 3–6 (6 in 4 of 7 runs at 2 and 3 m). Polynomials with more terms than targets cannot be fitted (7-term, Blignaut, the 7-term ellipse ones); the 6-term and ellipse + size fit but have no leave-one-out own error.
+
+**Wrong distance (E7c, decision 302: the re-seating gap halved in both directions):**
+
+| Polynomial | gap h: PCCR vs pupil | gap v | combined | closed? |
+|---|---|---|---|---|
+| linear | 0.55° vs 4.80° | 1.29° vs 9.50° | 4.9° vs 33.0° | yes |
+| Cerrolaza & Villanueva | 0.73° vs 8.91° | 0.68° vs 6.22° | 4.8° vs 32.0° | yes |
+| ellipse | 0.96° vs 5.79° | 0.78° vs 5.44° | 5.4° vs 30.9° | yes |
+| Hennessey | 1.03° vs 11.91° | 1.83° vs 2.60° | 4.7° vs 27.9° | no (vertical) |
+| 6-term | no own error | | 5.5° vs 39.9° | — |
+
+- **PCCR closes the re-seating gap** for 3 of the 4 polynomials whose gap can be measured, and cuts the wrong-distance error from ~30° to ~5° for all of them. What is left is the parallax: fitted at 1 m the gaze lands below the farther boards as predicted, fitted at 2 m above the closer one, with the horizontal error near 0 (figure).
+
+**Same board (E7a, middle and bottom rows; N = 5 of 6 is leave one out):** PCCR linear 1.19 / 0.73 / 0.50° at 1 / 2 / 3 m, Hennessey 0.88 / 0.95 / 0.53°, against the pupil on the same frames 2.21 / 1.54 / 1.48° (linear) and geometry with kappa from the same targets 4.10 / 3.99 / 3.57°; signed errors within ±0.4° throughout. On the targets it can see, PCCR is the most accurate method so far.
+
+**Distance as an input, leave one board out (E7b; 6-term + depth, PCCR vs pupil):** 1 m out 6.9° / −4.7 / +2.6 vs 59.4° / −11.0 / +1.2; 2 m out 1.7° / +1.1 / +0.2 vs 14.2° / +8.6 / −1.1; 3 m out 2.6° / −1.5 / −0.3 vs 18.6° / −13.0 / −4.8; geometry 4.9 / 3.8 / 3.6°. With PCCR the distance terms work at 2 and 3 m (better than geometry); at 1 m (extrapolating 1/d) a −4.7° horizontal error stays.
+
+**Mardanbegi & Hansen on real data (E7d, ellipse + size, fitted at 1 m):** the error vectors are 10–11° off the epipolar lines (pupil: 19–23°), and what varies over a board after taking out its mean is 0.7–0.9° (pupil: 2–3°) against a predicted 0.1–0.3°. Fitted at 2 m the 3 m board is still off the lines (62°). Closer to the prediction than the pupil centre, not yet within it.
+
+- The 7-term and the asymmetric models (Cerrolaza, Blignaut) are not closed under shifting x and y, so they depend on where the image origin is, and subtracting the glints changes what they can fit; the linear, Hennessey, 6-term and ellipse ones are not (a test checks PCCR equals the pupil centre with fixed glints).
+
+## F36 — E4: classic non-ML detectors find the pupil less often and lose 0.5–3.5°; EllSeg stays (#35)
+*2026-12-05, `uv run experiment E4` on the 7 full S01 runs (decisions 291–296). Output: `figures/experiments/E4/RUN_E4/`. Pooled; signed horizontal + right, vertical + below.*
+
+| Detector | 1 m: combined / h / v | 2 m | 3 m | target frames dropped | failures (> 10°) per person |
+|---|---|---|---|---|---|
+| EllSeg (today's crop) | 4.34° / +1.1 / −2.6 | 4.58° / +0.5 / −2.6 | 4.27° / −0.2 / −1.9 | 0 % | 0 |
+| Hough | 4.82° / +1.5 / −0.7 | 5.63° / +0.6 / −2.5 | 5.13° / +1.4 / −3.1 | 8–14 % | 2 per board |
+| dark blob | 7.60° / +0.9 / −2.1 | 7.95° / +1.9 / −5.0 | 6.73° / +0.5 / −2.9 | 0 % | 2–3 per board |
+
+- **On the 10 labelled frames both classic detectors are as precise as EllSeg** (within 0.6 px of the label), but over whole runs they find a pupil less often: Hough in 61 % of eye frames, the blob in 71 %, EllSeg in 93 %.
+- **Hough comes closest:** 0.5–1.1° more than EllSeg, with 8–14 % of target frames dropped by the pupil checks and 2 targets above 10° per board.
+- **The dark blob is worst** (2.5–3.4° more) and on one run (14:05) found no usable pupil at the calibration target, so that run could not be calibrated (counted as failed, decisions 156, 227).
+- The single grey level and Hough's settings were tuned on 10 frames of one 20 Nov session (decision 292); lighting and pupil size change between runs, which is where a fixed threshold loses (EllSeg, trained on many eyes, does not).
+- Only S01 so far: whether a dark iris hurts EllSeg or every detector waits for the five people (#43).

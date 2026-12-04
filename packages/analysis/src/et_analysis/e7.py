@@ -21,7 +21,7 @@ settling (decisions 249-250).
 from __future__ import annotations
 
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import combinations
 from math import comb
 from pathlib import Path
@@ -63,22 +63,48 @@ class TargetFrames:
     point: Features  # the fitting point: the median over the frames (decision 250)
 
 
-def target_frames(tr: EyeTrack) -> list[TargetFrames]:
-    """Every target step with a found tag and at least one usable pupil: the same frames the geometric
-    pipeline uses (decision 250)."""
+Inputs = str  # "pupil" (E7), "pccr" or "pupil, glint frames" (issue #36, decisions 297-299)
+INPUTS = ("pupil", "pccr", "pupil, glint frames")
+MIN_GLINT_FRAMES = 5  # a target needs this many usable glint frames after settling (decision 299)
+
+
+def target_frames(tr: EyeTrack, glints: dict[int, tuple[float, float]] | None = None, subtract: bool = False,
+                  min_frames: int = 1) -> list[TargetFrames]:
+    """Every target step with a found tag and at least `min_frames` usable pupils: the same frames the geometric
+    pipeline uses (decision 250). glints: only frames with a cluster centre; subtract: x, y = pupil − centre (PCCR)."""
     out = []
     for seg in tr.session.segments:
         tgt = tr.targets.get(seg.step)
         if seg.tag_id is None or seg.distance_m is None or tgt is None:
             continue
         w = 1000.0 / float(tgt[2])  # 1 / the measured depth, 1/m (decision 261)
-        fs: list[Features] = [{**features(f.eye.ellipse), "w": w, "board": seg.distance_m}
-                              for f in tr.frames if f.eye is not None and f.eye.warmed_up
-                              and seg.start + SETTLE_S <= f.t < seg.end]
-        if fs:
+        fs: list[Features] = []
+        for f in tr.frames:
+            if f.eye is None or not f.eye.warmed_up or not seg.start + SETTLE_S <= f.t < seg.end:
+                continue
+            if glints is not None and f.frame not in glints:
+                continue
+            ft: Features = {**features(f.eye.ellipse), "w": w, "board": seg.distance_m}
+            if glints is not None and subtract:
+                ft["x"] -= glints[f.frame][0]
+                ft["y"] -= glints[f.frame][1]
+            fs.append(ft)
+        if len(fs) >= min_frames:
             out.append(TargetFrames(seg.step, seg.distance_m, seg.is_calibration, np.asarray(tgt, float), fs,
                                     angles_of(np.asarray(tgt, float))[0], stack(fs), median_features(fs)))
     return out
+
+
+def inputs_for(folder: Path, inputs: Inputs = "pupil") -> tuple[EyeTrack, list[TargetFrames]]:
+    """The default run's track (geometry, the eye's position) and the polynomial's targets for `inputs`."""
+    from et_analysis import pccr
+    from et_analysis.experiments import default_settings
+    tr = track(folder)
+    if inputs == "pupil":
+        return tr, target_frames(tr)
+    st = replace(default_settings(Path(folder)), glint_crop=True)
+    centres = pccr.resolve(pccr.load(Path(folder) / "processed" / st.image_run))
+    return tr, target_frames(track(folder, st), centres, subtract=inputs == "pccr", min_frames=MIN_GLINT_FRAMES)
 
 
 def score(m: Mapping, t: TargetFrames) -> tuple[float, float, float]:
@@ -105,13 +131,12 @@ def _picks(pool: list[int], n: int, picks: int, rng: np.random.Generator) -> lis
 
 # ---- (a): same distance ----
 
-def _job(args: tuple[Path, int, int]) -> list[dict[str, object]]:
-    folder, picks, seed = args
-    tr = track(folder)
+def _job(args: tuple[Path, int, int, str]) -> list[dict[str, object]]:
+    folder, picks, seed, inputs = args
+    tr, targets = inputs_for(folder, inputs)
     session = load_session(folder)
     subject = str(session.info.get("subject", "?"))
     data = SessionData(Path(folder), subject, False, evaluate(tr), {}, list(session.segments))
-    targets = target_frames(tr)
     cal = next((t for t in targets if t.is_calibration), None)
     rng = np.random.default_rng(seed)
     rows: list[dict[str, object]] = []
@@ -145,8 +170,9 @@ def _job(args: tuple[Path, int, int]) -> list[dict[str, object]]:
     return rows
 
 
-def all_picks(folders: list[Path], picks: int = PICKS, workers: int = WORKERS) -> list[dict[str, object]]:
-    jobs = [(Path(f), picks, 1000 * i) for i, f in enumerate(folders)]
+def all_picks(folders: list[Path], picks: int = PICKS, workers: int = WORKERS,
+              inputs: Inputs = "pupil") -> list[dict[str, object]]:
+    jobs = [(Path(f), picks, 1000 * i, inputs) for i, f in enumerate(folders)]
     if workers <= 1:
         return [r for j in jobs for r in _job(j)]
     with ProcessPoolExecutor(max_workers=workers) as ex:
@@ -217,16 +243,16 @@ def parallax(eye: np.ndarray, targets: np.ndarray, fit_depth_mm: float) -> np.nd
     return angles_of(p) - angles_of(t)
 
 
-def wrong_distance(folders: list[Path]) -> list[dict[str, object]]:
+def wrong_distance(folders: list[Path], inputs: Inputs = "pupil") -> list[dict[str, object]]:
     """Per session, fitting distance, polynomial and test board: measured signed error vs own + parallax."""
     rows: list[dict[str, object]] = []
     for folder in folders:
-        tr = track(folder)
+        tr, targets = inputs_for(folder, inputs)
         ev = evaluate(tr)
         subject = str(tr.session.info.get("subject", "?"))
         eye = np.median([[g["eye_x"], g["eye_y"], g["eye_z"]] for g in ev.gaze_rows], axis=0)
         b = float(np.hypot(eye[0], eye[1]))
-        grid = [t for t in target_frames(tr) if not t.is_calibration]
+        grid = [t for t in targets if not t.is_calibration]
         for fit_m in FIT_DISTANCES:
             on = [t for t in grid if t.distance_m == fit_m]
             if not on:
