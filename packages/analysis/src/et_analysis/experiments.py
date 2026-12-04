@@ -236,7 +236,7 @@ class Experiment:
 
 
 EXPERIMENTS: dict[str, Experiment] = {}  # filled by the experiment modules, one per issue (#21 onwards)
-EXPERIMENT_MODULES = ("et_analysis.e1", "et_analysis.e2", "et_analysis.e5", "et_analysis.e8", "et_analysis.sizes", "et_analysis.e10", "et_analysis.e11", "et_analysis.e6", "et_analysis.cal", "et_analysis.e7", "et_analysis.e7b")
+EXPERIMENT_MODULES = ("et_analysis.e1", "et_analysis.e2", "et_analysis.e5", "et_analysis.e8", "et_analysis.sizes", "et_analysis.e10", "et_analysis.e11", "et_analysis.e6", "et_analysis.cal", "et_analysis.e7", "et_analysis.e7b", "et_analysis.e7d")
 
 
 def load_experiments() -> None:

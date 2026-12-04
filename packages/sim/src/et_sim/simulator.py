@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
@@ -66,6 +67,16 @@ def target_in_scene_frame(target: Target) -> PointMM:
     d = target.distance_m * 1000.0
     s = d * np.tan(np.radians(GRID_HALF_ANGLE_DEG[target.distance_m]))
     return np.array([(target.grid_pos % 3 - 1) * s, (target.grid_pos // 3 - 1) * s, d])
+
+
+def rig_with_scene_offset(rig: Rig, eye_centre_mm: tuple[float, float, float],
+                          offset_mm: tuple[float, float, float]) -> Rig:
+    """The rig with the scene camera moved so that it sits at `offset_mm` from the eyeball centre, in the scene
+    camera's frame (x right, y down, z forward): (0, −195, 0) = straight above the eyeball (#32, DECISIONS 270)."""
+    geo = RigGeometry.from_rig(rig)
+    want = geo.eye_to_rig(np.asarray(eye_centre_mm, float)) + geo.scene_R @ np.asarray(offset_mm, float)
+    pivot = want - geo.scene_R @ np.asarray(rig.scene_pivot_to_lens_tip_mm, float)
+    return replace(rig, scene_pivot_from_eye_pivot_mm=(float(pivot[0]), float(pivot[1]), float(pivot[2])))
 
 
 def _steps(order: str) -> list[tuple[Target | None, bool, float]]:
