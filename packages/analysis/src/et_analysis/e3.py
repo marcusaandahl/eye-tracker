@@ -108,7 +108,12 @@ def compare(sessions: list[SessionData], variants: dict[str, dict[str, object] |
             if not image_stage_done(images):
                 missing.setdefault(name, []).append(s.folder.name)
                 continue
-            ev = s.evaluation if overrides is None else evaluate(track(s.folder, st))
+            try:
+                ev = s.evaluation if overrides is None else evaluate(track(s.folder, st))
+            except SystemExit as err:  # e.g. no usable pupil at the calibration target: a failed run (decisions 156, 227)
+                rows.append({"level": "failed", key: name, "subject": s.subject, "session": s.folder.name,
+                             "why": str(err)})
+                continue
             data = replace(s, evaluation=ev, target_faults=target_faults(ev))
             meds = board_medians(data, ev=ev)
             combined += meds
@@ -132,6 +137,14 @@ def compare(sessions: list[SessionData], variants: dict[str, dict[str, object] |
                          "dropped_share": _person_median(dropped.get(d, {})),
                          "failures": _person_median(fails.get(d, {}))})
     return rows, missing
+
+
+def _failed_note(rows: list[dict[str, object]], key: str) -> str:
+    failed = [r for r in rows if r["level"] == "failed"]
+    if not failed:
+        return ""
+    return ("\n\n**Runs that could not be calibrated** (counted as failed, left out): " +
+            "; ".join(f"{r[key]}: {r['session']}" for r in failed))
 
 
 def run(sessions: list[SessionData], participants: Participants) -> ExperimentResult:
@@ -160,7 +173,7 @@ def run(sessions: list[SessionData], participants: Participants) -> ExperimentRe
                                     **{k: float(np.median([float(h[k]) for h in hs])) for k in ("full", "pair", "none")}})  # type: ignore[arg-type]
     rows += summary
     about = ABOUT + ("" if not missing else "\n\n**Missing image runs** (left out): " +
-                     "; ".join(f"{c}: {', '.join(v)}" for c, v in missing.items()))
+                     "; ".join(f"{c}: {', '.join(v)}" for c, v in missing.items())) + _failed_note(rows, "crop")
     return ExperimentResult(rows, figure(rows), about)
 
 

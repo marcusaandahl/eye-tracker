@@ -527,7 +527,7 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - The 7-term and the asymmetric models (Cerrolaza, Blignaut) are not closed under shifting x and y, so they depend on where the image origin is, and subtracting the glints changes what they can fit; the linear, Hennessey, 6-term and ellipse ones are not (a test checks PCCR equals the pupil centre with fixed glints).
 
 ## F36 — E4: classic non-ML detectors find the pupil less often and lose 0.5–3.5°; EllSeg stays (#35)
-*2026-12-05, `uv run experiment E4` on the 7 full S01 runs (decisions 291–296). Output: `figures/experiments/E4/RUN_E4/`. Pooled; signed horizontal + right, vertical + below.*
+*2026-12-05, `uv run experiment E4` on the 7 full S01 runs (decisions 291–296). Output: `figures/experiments/E4/2026-12-05_001945/`. Pooled; signed horizontal + right, vertical + below.*
 
 | Detector | 1 m: combined / h / v | 2 m | 3 m | target frames dropped | failures (> 10°) per person |
 |---|---|---|---|---|---|
