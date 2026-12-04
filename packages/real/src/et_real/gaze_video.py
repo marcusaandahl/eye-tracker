@@ -2,7 +2,9 @@
 
   left:  the eye frame EllSeg saw, with its pupil ellipse
          (green = used; dropped (DECISIONS 145): orange = low confidence, magenta = not
-         darker than around it, cyan = too big for the iris; none = no pupil found)
+         darker than around it, cyan = too big for the iris; none = no pupil found),
+         and pye3d's eyeball: its centre (cross) and its own 10.39 mm sphere's outline,
+         grey before pye3d has warmed up, blue after (issue #34, DECISIONS 284-285)
   right: the scene frame, with the expected target outlined in yellow and the gaze
          points: green = known depth, red = assume 1 m (an arrow at the edge when
          the point is off the image)
@@ -19,6 +21,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from et_core.pupil_checks import failed_check
+from et_core.rig_geometry import RigGeometry
 from et_core.named_types import BGR, Image, Vector3Like
 from et_core.session import load_session
 from et_core.tag_geometry import tag_centre
@@ -60,6 +63,37 @@ def draw_gaze_point(img: Image, px: tuple[int, int] | None, colour: BGR) -> None
     cv2.arrowedLine(img, tuple(np.round(tail).astype(int)), tuple(np.round(tip).astype(int)), colour, 2, tipLength=0.4)
 
 
+PYE3D_SPHERE_MM = 10.392304845413264  # pye3d's _EYE_RADIUS_DEFAULT: the sphere the pupil moves on (decision 285)
+EYEBALL_BLUE, EYEBALL_GREY = (255, 120, 0), (160, 160, 160)
+
+
+def eyeball_outline(centre_mm: Vector3Like, K: np.ndarray, radius_mm: float = PYE3D_SPHERE_MM,
+                    n: int = 90) -> tuple[tuple[float, float], np.ndarray]:
+    """The eyeball's centre pixel and the sphere's exact outline (n points) as a pinhole camera with K sees it
+    (undistorted image). The outline is the circle where the camera's lines of sight touch the sphere."""
+    c = np.asarray(centre_mm, float)
+    D = float(np.linalg.norm(c))
+    u = c / D
+    a = np.cross(u, [0.0, 1.0, 0.0]) if abs(u[1]) < 0.9 else np.cross(u, [1.0, 0.0, 0.0])
+    a /= np.linalg.norm(a)
+    b = np.cross(u, a)
+    touch_centre = c * (1 - radius_mm ** 2 / D ** 2)
+    r = radius_mm * np.sqrt(D ** 2 - radius_mm ** 2) / D
+    th = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    pts = touch_centre + r * (np.cos(th)[:, None] * a + np.sin(th)[:, None] * b)
+    q = (np.asarray(K, float) @ pts.T).T
+    cq = np.asarray(K, float) @ c
+    return (float(cq[0] / cq[2]), float(cq[1] / cq[2])), q[:, :2] / q[:, 2:3]
+
+
+def draw_eyeball(img: Image, centre_mm: Vector3Like, K: np.ndarray, warmed_up: bool) -> None:
+    """pye3d's eyeball on the eye image: centre cross and outline; grey before warm-up, blue after (decision 284)."""
+    colour, width = (EYEBALL_BLUE, 2) if warmed_up else (EYEBALL_GREY, 1)
+    centre, outline = eyeball_outline(centre_mm, K)
+    cv2.polylines(img, [np.round(outline).astype(np.int32)], True, colour, width)
+    cv2.drawMarker(img, (int(round(centre[0])), int(round(centre[1]))), colour, cv2.MARKER_CROSS, 16, width)
+
+
 def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undistort: bool,
                      min_confidence: float, out: Path | None = None, check_darker: bool = True,
                      check_size: bool = True) -> Path:
@@ -67,6 +101,9 @@ def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undis
     ellipses = {k: v[0] for k, v in _rows_by(image_dir / "ellipses.csv", "frame").items()}
     tags = _rows_by(image_dir / "tags.csv", "frame")
     gaze = {k: v[0] for k, v in _rows_by(run_dir / "gaze.csv", "frame").items()}
+    eyeballs = ({k: v[0] for k, v in _rows_by(run_dir / "eyeball.csv", "frame").items()}
+                if (run_dir / "eyeball.csv").is_file() else {})
+    geo = RigGeometry.from_rig(s.rig) if s.rig is not None else None
     drawn = bool(s.info.get("simulated"))  # simulated videos are drawn already undistorted (DECISIONS 118)
     eye_u, scene_u = (Undistorter(s.eye_lens), Undistorter(s.scene_lens)) if undistort and not drawn else (None, None)
     K, dist = s.scene_lens.K, (np.zeros(5) if undistort or drawn else s.scene_lens.distortion)
@@ -88,6 +125,12 @@ def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undis
         eye = eye_u.image(cur["eye"]) if eye_u else cur["eye"].copy()
         scene = scene_u.image(cur["scene"]) if scene_u else cur["scene"].copy()
 
+        eb = eyeballs.get(int(ie))
+        eyeball_note = ""
+        if eb and geo is not None:
+            centre = geo.scene_to_eye([float(eb[f"eye_{a}"]) for a in "xyz"])
+            draw_eyeball(eye, centre, s.eye_lens.K, eb["warmed_up"] == "True")
+            eyeball_note = f"   eyeball {np.linalg.norm(centre):.0f} mm from the camera"
         e = ellipses.get(int(ie))
         if e and e["found"] == "True":
             conf = float(e["confidence"])
@@ -95,9 +138,10 @@ def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undis
             drop = failed_check(conf, contrast, size_ratio, min_confidence, check_darker, check_size)
             box = ((float(e["cx"]), float(e["cy"])), (float(e["major"]), float(e["minor"])), float(e["angle"]))
             cv2.ellipse(eye, box, DROP_COLOURS[drop], 2)  # pyright: ignore[reportCallIssue, reportArgumentType]  # OpenCV's type stubs miss this (rotated-box) form
-            label(eye, f"pupil confidence {conf:.2f}" + ("" if drop is None else f" - dropped: {drop.replace('_', ' ')}"))
+            label(eye, f"pupil confidence {conf:.2f}" + ("" if drop is None else f" - dropped: {drop.replace('_', ' ')}")
+                  + eyeball_note)
         else:
-            label(eye, "no pupil found")
+            label(eye, "no pupil found" + eyeball_note)
 
         seg = next((g for g in s.segments if g.start <= t < g.end), None)
         step = "between steps" if seg is None else ("warm-up" if seg.tag_id is None else
