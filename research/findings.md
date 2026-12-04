@@ -455,3 +455,33 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **One constant per board beats distance** (1.9–2.5°, both signed errors ≈ 0), about as good as fitting on the same board (E7a, F30): what separates the boards is mostly a shift of the eye in the image (re-seating, F31), in both directions, not depth. Distance can only model a shift that follows 1/d, so it captures the vertical parallax part and misses the rest.
 - More terms need more targets: third order + depth (13 terms) only becomes usable at n ≥ 8 (6.5 / 5.7 / 3.4°); the linear + depth is usable from n = 3 (5.6 / 5.7 / 6.7°).
 - **Conclusion:** distance as an input is right in principle (perfect eye) but on our rig the polynomial's real problem is the eye moving in the image between boards; #44 (an eye-movement-robust input) is the next test. Geometry stays at 3.4–4.3° throughout.
+
+## F33 — E7(d): Mardanbegi & Hansen's parallax predictions hold in simulation; on real data only the first does (#32)
+*2026-12-04, `uv run experiment E7d` on the 7 full S01 runs and perfect simulated sessions (decisions 267–275). Output: `figures/experiments/E7d/2026-12-04_115840/` (figure.png: error vectors and epipolar lines; figure_sweeps.png: forward offset and kappa). Polynomial "ellipse + size" (6-term in results.csv); combined, signed horizontal (+ right), signed vertical (+ below).*
+
+**Simulation, fitted at 1 m** (scene camera 195 mm above the eyeball):
+
+| Camera forward of the eyeball | 2 m board: h / v | spread h / v (°) | exact predicted spread (px) | angle to the epipolar line |
+|---|---|---|---|---|
+| 0 mm (only above) | −0.01 / +5.44 | 0.33 / 0.56 | 0.0 / 0.0 | 1° |
+| 25 mm | −0.01 / +5.21 | 0.33 / 0.50 | 1.8 / 1.8 | 1° |
+| 50 mm | −0.01 / +4.98 | 0.37 / 0.49 | 3.6 / 3.6 | 1° |
+| rig as is (~115 mm) | −0.90 / +4.93 | 0.61 / 0.60 | 8.1 / 8.1 | 2° |
+
+- **Prediction 1 holds:** at the fitting distance the error is the polynomial's own (−0.00 / −0.04°); it grows to ~5° at 2 m and ~7° at 3 m, and when fitted at 2 m it is larger on the closer 1 m board than on the 3 m board.
+- **Prediction 2 holds:** the error vectors run along the epipolar lines within 1–2°. With the camera only above the eye the exact parallax is the same vector on every target in pixels (0.0 px spread; in degrees 0.16–0.20° vertical, from the angle conversion); a forward offset makes it vary (3.6 px at 50 mm, 8 px on the rig as it is). The polynomial's measured spread (0.2–0.6°) is mostly its own error (0.20 / 0.35° on the fitting board itself).
+- **Our rig is not "only above":** the scene camera sits ~115 mm in front of the eyeball, so its parallax varies across the image (0.6–0.7° spread) and has a horizontal part (−0.9° at 2 m, −1.2° at 3 m).
+- **Prediction 3 holds:** sweeping kappa 0–8° horizontally or −4…4° vertically changes the parallax by under 0.05° in combined, horizontal and vertical.
+
+**Real data (S01, fitted at 1 m / 2 m):**
+
+| Fit → board | combined | h / v | angle to the epipolar line | variation left vs predicted (h / v, °) |
+|---|---|---|---|---|
+| 1 → 2 m | 35.4° | −2.1 / +13.9 | 23° | 2.9 / 2.8 vs 0.27 / 0.32 |
+| 1 → 3 m | 51.0° | −7.9 / +19.1 | 19° | 2.8 / 2.3 vs 0.31 / 0.34 |
+| 2 → 1 m | 35.2° | −1.1 / −8.7 | 38° | 3.9 / 2.4 vs 0.32 / 0.34 |
+| 2 → 3 m | 13.2° | −13.1 / −0.3 | 56° | 2.5 / 1.7 vs 0.08 / 0.11 |
+
+- **Prediction 1 by sign and size order only:** fitted at 1 m the gaze lands below the farther targets, more at 3 m than at 2 m; fitted at 2 m it lands above the closer 1 m board, and the closer board's error is larger (35° vs 13°).
+- **Prediction 2 cannot be confirmed on real data:** the vectors are 19–56° off the epipolar lines, and what varies over a board after taking out its mean is 2–4°, ten times the predicted 0.1–0.3°. The eye moving in the image between boards (F31) dominates, also in the horizontal direction (−13° at 2 → 3 m).
+- Kappa across people waits for the five people (#43, decision 271).
