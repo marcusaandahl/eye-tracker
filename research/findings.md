@@ -540,3 +540,11 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **The dark blob is worst** (2.5–3.4° more) and on one run (14:05) found no usable pupil at the calibration target, so that run could not be calibrated (counted as failed, decisions 156, 227).
 - The single grey level and Hough's settings were tuned on 10 frames of one 20 Nov session (decision 292); lighting and pupil size change between runs, which is where a fixed threshold loses (EllSeg, trained on many eyes, does not).
 - Only S01 so far: whether a dark iris hurts EllSeg or every detector waits for the five people (#43).
+
+## F37 — pye3d's eyeball does not match the pupil it sees, also while fitting (#34)
+*2026-12-05, #34's overlay on 14:05 and 13:35 (stills in `data/checks/34-eyeball-overlay-stills.png`, out of git) and a check over three runs (decisions 284–287, 305–306).*
+
+- **What the researcher saw:** the blue cross (pye3d's eyeball centre) mostly beside or below the eye, the outline (pye3d's 10.39 mm sphere) far larger than the eye (14:05, eyeball 51–52 mm from the camera) or off to the side (13:35, 22–25 mm).
+- **The drawing is pye3d's own geometry:** pye3d projects with f·x/z + the image centre and reads ellipses with the image's origin and y direction, the same as the overlay; our lens-centre and square-pixel adjustments cancel exactly.
+- **The check:** pye3d's eyeball centre + 10.39 mm along its gaze, projected, should land on the pupil EllSeg found. Median miss: 14:05 79 px during the warm-up (still fitting), 73 / 56 / 22 px on the 1 / 2 / 3 m boards after fixing; 13:55 273 px, then 282–291 px; 13:35 296 px, then 448–462 px. With refraction off (Świrski's model) about the same (14:05 70 px, 13:35 543 px), so refraction is not the cause.
+- **So pye3d's eyeball position is not trustworthy on our recordings**, even while it is fitting. The geometric pipeline still reaches 3–4° because kappa (fitted on top) absorbs much of it and, with the eyeball fixed, the gaze comes from the ellipse's shape. The eyeball's position feeds the parallax maths and the error-budget simulation: issue #45, before E9 (#37).
