@@ -48,9 +48,9 @@ Question: what does the literature say about parallax error in monocular head-mo
 | + x²y² (both), also Pupil Labs' basis | 0.87 | 0.72 |
 | Cerrolaza & Villanueva 2008: X 1, x, x², y; Y 1, y, x², xy, x²y | 0.93 | 0.84 |
 | Blignaut & Wium 2013: X 1, x, x³, y², xy; Y 1, x, x², y, y², xy, x²y | 0.80 | 0.62 |
-| Blignaut 2013, third order (8 terms X) | **2.06** | 0.58 |
+| Blignaut 2013, third order: X 1, x, x², x³, y, xy, x²y, x³y; Y 1, x, x², y, y², xy, x²y | **2.06** | 0.58 |
 
-The text names the x²y² Mitsugami model as best for 9 points (0.87°), although the table shows Blignaut & Wium at 0.80°. Even the best 9-point fits had a badly inaccurate region at the screen bottom. Third-order models only pay off at ≥14 points. Blignaut's summary of [Cerrolaza & Villanueva 2008](https://doi.org/10.1145/1344471.1344530): beyond the simplest models, more terms or higher order "had almost no effect on accuracy". [Cerrolaza et al. 2012 (TOCHI)](https://doi.org/10.1145/2240156.2240158) evaluated over 400,000 models and halved calibration time without losing accuracy or head-movement tolerance (abstract only; **specific term recommendations not verified**, full text paywalled).
+The text names the x²y² Mitsugami model as best for 9 points (0.87°), although the table shows Blignaut & Wium at 0.80°. Even the best 9-point fits had a badly inaccurate region at the screen bottom. Third-order models only pay off at ≥14 points. *(Terms of every row checked against Blignaut 2014's Table 1 on 3 Dec 2026, issue #30; the table also lists Zhu & Ji 2005, X 1, x, y, xy; Y 1, x, y, y², 1.09° at 9 points.)* Blignaut's summary of [Cerrolaza & Villanueva 2008](https://doi.org/10.1145/1344471.1344530): beyond the simplest models, more terms or higher order "had almost no effect on accuracy". [Cerrolaza et al. 2012 (TOCHI)](https://doi.org/10.1145/2240156.2240158) evaluated over 400,000 models and halved calibration time without losing accuracy or head-movement tolerance (abstract only; **specific term recommendations not verified**, full text paywalled).
 
 ## 4. Pupil-only vs PCCR under small head or camera movement
 
