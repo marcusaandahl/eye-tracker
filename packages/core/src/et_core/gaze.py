@@ -132,6 +132,8 @@ class GazeSettings:
     square_pixel_correction: bool = True  # DECISIONS 106
     undistort: bool = True  # DECISIONS 105
     eye_crop: bool = True  # EllSeg on a crop around the eye (DECISIONS 143)
+    glint_crop: bool = False  # the crop centred on the LEDs' glints instead (issue #33, DECISIONS 277-283)
+    detector: str = "ellseg"  # or a non-ML one: "hough", "blob" (issue #35, DECISIONS 291-294)
     min_confidence: float = 0.8  # DECISIONS 99
     check_darker: bool = True  # drop pupils not darker than around them (DECISIONS 145)
     check_size: bool = True  # drop pupils more than half the iris's width (DECISIONS 145)
@@ -146,6 +148,8 @@ class GazeSettings:
         return (f"{'pye3d' if self.refraction else 'swirski'}_lenscentre-{'on' if self.lens_centre_correction else 'off'}"
                 f"_undistort-{'on' if self.undistort else 'off'}"
                 + ("" if self.square_pixel_correction else "_squarepx-off") + ("" if self.eye_crop else "_crop-off")
+                + ("_crop-glint" if self.glint_crop else "")
+                + ("" if self.detector == "ellseg" else f"_detector-{self.detector}")
                 + ("" if self.check_darker else "_darker-off") + ("" if self.check_size else "_size-off")
                 + ("" if self.fixed_eyeball else "_fixed-off")
                 + ("_fresh-per-board" if self.fresh_per_board else "")
@@ -155,7 +159,9 @@ class GazeSettings:
 
     @property
     def image_run(self) -> str:
-        return f"images_undistort-{'on' if self.undistort else 'off'}" + ("" if self.eye_crop else "_crop-off")
+        return (f"images_undistort-{'on' if self.undistort else 'off'}" + ("" if self.eye_crop else "_crop-off")
+                + ("_crop-glint" if self.glint_crop else "")
+                + ("" if self.detector == "ellseg" else f"_detector-{self.detector}"))
 
 
 # ---- what the gaze stage passes around ----

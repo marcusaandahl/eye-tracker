@@ -1,7 +1,8 @@
 """The image stages of processing (DECISIONS 98, 105): the only stages that read video.
 
     eye:   undistort -> EllSeg on a crop around the eye (DECISIONS 143; whole image with
-           eye_crop=False, folder suffix _crop-off) -> processed/images_undistort-<on|off>/ellipses.csv
+           eye_crop=False, folder suffix _crop-off; centred on the glints with glint_crop=True, suffix
+           _crop-glint, plus glints.csv, issue #33) -> processed/images_undistort-<on|off>/ellipses.csv
     scene: undistort -> tag detection -> processed/images_undistort-<on|off>/tags.csv
 
 Slow (EllSeg on every eye frame), so it runs once per session and setting; the gaze
@@ -30,30 +31,51 @@ from et_real.undistort import Undistorter
 ELLSEG_WEIGHTS = "all"
 
 
-def image_run_dir(folder: Path, undistort: bool, eye_crop: bool = True) -> Path:
-    return Path(folder) / "processed" / GazeSettings(undistort=undistort, eye_crop=eye_crop).image_run
+def image_run_dir(folder: Path, undistort: bool, eye_crop: bool = True, glint_crop: bool = False,
+                  detector: str = "ellseg") -> Path:
+    return Path(folder) / "processed" / GazeSettings(undistort=undistort, eye_crop=eye_crop, glint_crop=glint_crop,
+                                                     detector=detector).image_run
 
 
-def run_image_stages(folder: Path, undistort: bool = True, eye_crop: bool = True) -> Path:
+def run_image_stages(folder: Path, undistort: bool = True, eye_crop: bool = True, glint_crop: bool = False,
+                     detector: str = "ellseg") -> Path:
+    """glint_crop: EllSeg on the crop centred on the LEDs' glints (issue #33), with glints.csv per frame.
+    detector: "hough" or "blob" instead of EllSeg, on their own pupil-following crop (issue #35)."""
     from et_real.ellseg import EllSeg  # torch is slow to import
     from et_real.eye_crop import CroppedEllSeg
+    from et_real.glints import GlintCroppedEllSeg
 
     s = load_session(folder)
-    out = image_run_dir(folder, undistort, eye_crop)
+    out = image_run_dir(folder, undistort, eye_crop, glint_crop, detector)
     out.mkdir(parents=True, exist_ok=True)
     eye_u, scene_u = (Undistorter(s.eye_lens), Undistorter(s.scene_lens)) if undistort else (None, None)
     started = time.perf_counter()
 
-    ellseg = EllSeg(ELLSEG_WEIGHTS)
-    detector = CroppedEllSeg(ellseg) if eye_crop else ellseg
+    detector_name = detector
+    ellseg = None
+    if detector_name != "ellseg":
+        from et_real.simple_detectors import DETECTORS, following_crop
+        find = following_crop(DETECTORS[detector_name])
+    else:
+        ellseg = EllSeg(ELLSEG_WEIGHTS)
+        find = GlintCroppedEllSeg(ellseg) if glint_crop else CroppedEllSeg(ellseg) if eye_crop else ellseg
     n_eye = len(s.timestamps["eye"])
+    glint_file = open(out / "glints.csv", "w", newline="") if glint_crop and detector_name == "ellseg" else None
+    gw = csv.writer(glint_file) if glint_file else None
+    if gw:  # per frame: where the crop came from, and the cluster (decision 279)
+        gw.writerow(["frame", "t", "level", "kind", "cx", "cy"] + [f"{a}{i}" for i in range(4) for a in "xy"])
     with open(out / "ellipses.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["frame", "t", "found", "cx", "cy", "major", "minor", "angle", "confidence",
                     "iris_cx", "iris_cy", "iris_major", "iris_minor", "iris_angle", "contrast", "size_ratio"])
         for i, (frame, t) in enumerate(zip(frames(s, "eye"), s.timestamps["eye"])):
             img = eye_u.image(frame) if eye_u else frame
-            r = detector(img)
+            r = find(img)
+            if gw and isinstance(find, GlintCroppedEllSeg):
+                g = find.glints
+                dots = [v for p in g.dots for v in p] + [""] * (8 - 2 * len(g.dots))
+                gw.writerow([i, repr(float(t)), find.level, g.kind or "",
+                             *(g.centre if g.centre else ("", "")), *dots])
             iris = ["", "", "", "", ""]
             if r.iris is not None:
                 ie = Ellipse.from_opencv(r.iris)
@@ -67,6 +89,8 @@ def run_image_stages(folder: Path, undistort: bool = True, eye_crop: bool = True
                             contrast, "" if size_ratio is None else size_ratio])
             if i % 500 == 0:
                 print(f"  eye: EllSeg {i}/{n_eye} frames")
+    if glint_file:
+        glint_file.close()
 
     with open(out / "tags.csv", "w", newline="") as f:
         w = csv.writer(f)
@@ -77,8 +101,8 @@ def run_image_stages(folder: Path, undistort: bool = True, eye_crop: bool = True
                 w.writerow([i, repr(float(t)), tag_id, *corners.ravel()])
 
     (out / "info.json").write_text(json.dumps({
-        "undistort": undistort, "eye_crop": eye_crop, "ellseg_weights": ELLSEG_WEIGHTS,
-        "ellseg_device": str(ellseg.device), "ellseg_passes": dict(getattr(detector, "passes", {"whole": n_eye})),
+        "undistort": undistort, "eye_crop": eye_crop, "glint_crop": glint_crop, "detector": detector_name,
+        "ellseg_weights": ELLSEG_WEIGHTS if ellseg else None, "ellseg_device": str(ellseg.device) if ellseg else None, "ellseg_passes": dict(getattr(find, "passes", {"whole": n_eye})),
         "eye_frames": n_eye, "scene_frames": len(s.timestamps["scene"]),
         "seconds": round(time.perf_counter() - started, 1)}, indent=2))
     return out
