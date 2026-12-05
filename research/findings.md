@@ -256,6 +256,7 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 | fresh per board, fixed | 4.3° | 8.9° | 8.5° | 6 / 24 / 27 | 32 → 95 mm |
 
 - **The default stays: it has the lowest error and a third of the failures.** Re-fitting all the time flips whole boards (12:38, 13:55, 12:07 at 2 m: 52–79°).
+- *Note added 5 Dec (#45, F38): the rig is at ~8–10 cm, so the 80–106 mm placements below may be the right ones and the 1 m warm-up's ~32 mm the wrong one; 11:49 (86 mm) also has the smallest pupil miss (9 px). The gaze is still worse with a fresh pye3d per board.*
 - **A fresh pye3d per board does worse, because its eyeball lands 80–106 mm from the camera** (the 1 m warm-up gives 22–52 mm, plus 86 mm on 11:49). Likely cause: the 2 and 3 m warm-ups look at corners only ±10–15° apart, too narrow a range of eye turns for pye3d to place the eyeball; the 1 m warm-up was enough. So re-seating is not what hurts; a short, narrow warm-up is.
 - **The eyeball's depth can be far off without the gaze being off:** 11:49 has its fixed eyeball at 86 mm yet the lowest error (3.0 / 2.7 / 2.9° at 1 / 2 / 3 m), because the gaze comes from the ellipse's shape (decision 150). 13:35 fails at 22 mm. Where the eyeball sits sideways or up/down, not its depth, is the next suspect for 13:35.
 - **To discuss in the report** (researcher, 2 Dec): why these results come out this way; the explanations above are hypotheses, not tested.
@@ -577,3 +578,9 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **The pupil-centre polynomial** is best at 1 m (1.5–1.8°) and fails at 2–3 m (34–42°) with every detector: re-seating (F31) does not depend on the detector.
 - **Ranking flips (> 0.3° each way):** 47 in the main table, 77 in all; the largest involve cells that fail anyway (the whole image, the re-fitted eyeball), so they reflect failures rather than trade-offs. The meaningful ones are the two above: the detector's rank changes between geometry and PCCR, and geometry's rank against PCCR changes with distance.
 - Empty cells: the dark blob cannot calibrate 14:05 (F36); PCCR keeps too few 1 m targets with the whole image on 12:07 and the dark blob on 14:05.
+
+## F40 — The quick check: the calibration recording is usable in all 7 pilot runs (#38)
+*2026-12-05, `uv run quick-check --all` (decisions 332–336).*
+
+- With today's pipeline (EllSeg on its crop) the calibration recording gives a usable kappa in **7 of 7** runs; the one unusable case so far is the dark-blob detector on 14:05 (E4, F36), which the quick check does not use. So it is not a setup flaw of the rig or protocol on the pilot data; `quick-check` reports it with why (tag frames, pupils found, drops) if it happens with the five people.
+- Example (14:05): fine, one target left out (tag 17, its tag never seen), tags and usable pupils at 100 % elsewhere, one failure (tag 16, 13.5°).
