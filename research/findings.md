@@ -559,3 +559,21 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **Ruled out:** focal length (× 0.8–1.2), our lens-centre and square-pixel adjustments, refraction on/off, the warm-up's gaze pattern (in simulation it barely matters; fitting on the first board's ±15° targets is not better), pye3d's starting eyeball (overwritten at once), the ellipse shape (EllSeg and Hough agree within 0.3 px, 0.015 axis ratio, 2.5°). Partly helping: fitting only on ellipses with axis ratio ≤ 0.8 (Pupil Labs' advice: 144 → 97 px), dropping the frames Hough drops (→ 79 px).
 - **Open:** what in the real images pulls pye3d to ~32 mm: the cornea (it bends the pupil's image; the simulator has none), the lids covering the pupil when looking up, or EllSeg's ellipses being biased (not random). Testing it needs simulator v2 with a cornea (future work).
 - **Consequence (decisions 325, 327):** pye3d's eyeball position is unreliable on this rig; the geometric gaze still reaches 3–4° because kappa, fitted on top, absorbs much of the error and the gaze comes from the ellipse's shape; PCCR (F35) is the image-only backup. No pipeline or rig change.
+
+## F39 — E9: the detector matters for geometry, hardly for PCCR; the fixed eyeball stays best (#37)
+*2026-12-05, `uv run experiment E9` on the 7 full S01 runs (decisions 328–331). Output: `figures/experiments/E9/2026-12-05_122458/` (figure redrawn from its results.csv for layout only). Each mapping calibrated once at 1 m; pooled combined error at 1 / 2 / 3 m, middle and bottom rows (PCCR's reach); signed errors in results.csv.*
+
+| Image run | geometric, eyeball fixed | re-fitted | fresh per board | polynomial (pupil) | PCCR |
+|---|---|---|---|---|---|
+| whole image | 53 / 37 / 27 | 34 / 60 / 66 | 53 / 29 / 29 | 4.6 / 34 / 37 | 5.5 / 8.3 / 12.3 |
+| EllSeg crop (today) | **4.2 / 4.6 / 4.0** | 4.0 / 11.8 / 5.0 | 4.2 / 9.1 / 8.9 | 1.7 / 34 / 42 | **1.4 / 4.8 / 7.5** |
+| glint crop | 4.5 / 4.4 / 4.5 | 3.3 / 68.8 / 4.1 | 4.5 / 10.1 / 10.1 | 1.7 / 34 / 42 | 1.4 / 5.3 / 7.5 |
+| Hough | 4.8 / 5.5 / 5.1 | 4.0 / 38 / 35 | 4.8 / 10.5 / 15.9 | 1.5 / 34 / 41 | 1.2 / 5.7 / 7.3 |
+| dark blob | 8.4 / 9.6 / 7.1 | 40 / 56 / 43 | 8.4 / 22 / 19 | 1.8 / 34 / 36 | 1.5 / 4.9 / 8.0 |
+
+- **The main interaction: the pupil detector and crop matter a lot for geometry and hardly for PCCR.** With geometry the dark blob doubles the error and the whole image fails (27–53°); with PCCR every detector gives 1.2–1.5° at 1 m and 4.8–5.7° at 2 m, and even the whole image stays at 5.5–12°. The glints carry the eye's position, so a worse pupil detector costs PCCR little.
+- **PCCR against geometry:** better at 1 m (1.2–1.5° vs 4.2°), about even at 2 m, worse at 3 m (7.5° vs 4.0°, the parallax of a fit at 1 m). Geometry is the steadiest across distance; PCCR the most accurate near its calibration distance; but PCCR cannot see the top row (F34).
+- **pye3d left free is worse than fixed:** re-fitted and fresh-per-board eyeballs fail on some boards (9–69°), consistent with pye3d's eyeball being unreliable on real images (F38); today's fixed eyeball (decision 150) stays the best geometric choice.
+- **The pupil-centre polynomial** is best at 1 m (1.5–1.8°) and fails at 2–3 m (34–42°) with every detector: re-seating (F31) does not depend on the detector.
+- **Ranking flips (> 0.3° each way):** 47 in the main table, 77 in all; the largest involve cells that fail anyway (the whole image, the re-fitted eyeball), so they reflect failures rather than trade-offs. The meaningful ones are the two above: the detector's rank changes between geometry and PCCR, and geometry's rank against PCCR changes with distance.
+- Empty cells: the dark blob cannot calibrate 14:05 (F36); PCCR keeps too few 1 m targets with the whole image on 12:07 and the dark blob on 14:05.
