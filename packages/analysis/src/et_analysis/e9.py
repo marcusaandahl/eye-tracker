@@ -219,7 +219,7 @@ def figure(rows: list[dict[str, object]]) -> go.Figure:
                                  colorbar=dict(title="°", x=0.43 if col == 1 else 1.0), showscale=True), 1, col)
         fig.update_yaxes(autorange="reversed", row=1, col=col)
         fig.update_xaxes(tickangle=0, side="top", row=1, col=col)
-    for ann in fig.layout.annotations:  # the panel titles above the column labels on top
+    for ann in fig.layout.annotations:  # type: ignore[attr-defined]  # the panel titles above the column labels on top
         ann.update(y=1.16, font=dict(size=15))
     fig.update_layout(title="E9 · How the methods interact: combined error, 1 / 2 / 3 m (colour: median of the boards)",
                       width=1800, height=700, template="plotly_white", margin=dict(t=200, b=120))
