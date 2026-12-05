@@ -33,3 +33,16 @@ def test_pye3d_pupil_circle_is_kept(tracked):
     rows = evaluate(tracked).eyeball_rows
     assert {"pupil_x", "pupil_y", "pupil_z", "gaze_x", "gaze_y", "gaze_z", "pupil_radius_mm",
             "model_confidence"} <= set(rows[0])
+
+
+def test_pye3d_can_start_from_a_given_eyeball_and_reports_which_range_check_fails():
+    """Decision 322: pye3d's three models start at the given eyeball instead of its 35 mm default; each estimate says
+    which of pye3d's model-confidence range checks it failed."""
+    from et_core.eye_model import EyeModel
+    m = EyeModel(EYE_LENS, refraction=False, start_sphere_mm=(0.0, 0.0, 80.0))
+    det = m._detector
+    for model in (det.short_term_model, det.long_term_model, det.ultra_long_term_model):
+        assert np.asarray(model.sphere_center) == pytest.approx([0.0, 0.0, 80.0])
+    est = m.update(Ellipse((300.0, 250.0), 30.0, 20.0, 30.0), 0.0)
+    assert set(est.out_of_range) <= {"centre x", "centre y", "centre z", "pupil diameter", "gaze angles"}
+    assert (est.model_confidence < 1.0) == bool(est.out_of_range)
