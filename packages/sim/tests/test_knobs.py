@@ -99,3 +99,17 @@ def test_knobs_write_nothing_and_knob_runs_get_their_own_folder(sim):
     assert knob_run != null_run and knob_run.parent == null_run.parent
     assert (knob_run / "results.csv").exists() and (null_run / "results.csv").exists()
     assert os.listdir(knob_run)
+
+
+def test_warm_up_patterns(tmp_path):
+    """Issue #45 (decision 319): the warm-up's gaze pattern can be chosen; fixations on a few points, not random."""
+    import csv
+    from et_sim.simulator import WARM_UP_PATTERNS, simulate_session
+    assert {"random", "corners", "corners + centre", "corners + eye camera", "wide sweep"} <= set(WARM_UP_PATTERNS)
+    spreads = {}
+    for p in ("corners", "wide sweep"):
+        f = simulate_session(tmp_path / p.replace(" ", "") / "2026-01-01_000001_SIM_full", order="solo_full", warm_up=p)
+        rows = [r for r in csv.DictReader(open(f / "truth.csv")) if r["looking_at_tag"] == ""]
+        xs = [float(r["sight_x"]) for r in rows[:200]]
+        spreads[p] = max(xs) - min(xs)
+    assert spreads["wide sweep"] > spreads["corners"]

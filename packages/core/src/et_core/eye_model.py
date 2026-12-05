@@ -43,13 +43,29 @@ class EyeEstimate:
     pupil_centre_mm: PointMM  # pye3d's own 3D pupil circle: centre and radius, eye camera frame (issue #45)
     pupil_radius_mm: float
     confidence: float
+    out_of_range: tuple[str, ...]  # which of pye3d's model-confidence range checks failed (issue #45)
     model_confidence: float
     warmed_up: bool
 
 
+def _range_failures(out: dict) -> tuple[str, ...]:
+    """pye3d's model-confidence checks (detector_3d, pye3d ≥ 0.1): its refraction-corrected eyeball centre within
+    x ±15, y ±10, z 15-75 mm, its 3D pupil 1-9 mm across, its gaze angles in range. Model confidence is 0.1 if any
+    fails."""
+    x, y, z = out["sphere"]["center"]
+    fails = [name for name, ok in (("centre x", -15 <= x <= 15), ("centre y", -10 <= y <= 10), ("centre z", 15 <= z <= 75),
+                                   ("pupil diameter", 1.0 <= out.get("diameter_3d", 0.0) <= 9.0))
+             if not ok]
+    phi, theta = out.get("phi"), out.get("theta")
+    if phi is None or theta is None or not (-90 <= np.rad2deg(phi) + 90 <= 90 and -80 <= np.rad2deg(theta) - 90 <= 80):
+        fails.append("gaze angles")
+    return tuple(fails)
+
+
 class EyeModel:
     def __init__(self, lens: LensCalibration, refraction: bool, lens_centre_correction: bool = True,
-                 square_pixel_correction: bool = True) -> None:
+                 square_pixel_correction: bool = True,
+                 start_sphere_mm: tuple[float, float, float] | None = None) -> None:
         self.refraction = refraction
         width, height = lens.resolution
         K = lens.K
@@ -63,6 +79,10 @@ class EyeModel:
         self._to_pye3d = [[1.0, 0.0, dx], [0.0, s, cy * (1 - s) + dy]]
         focal = fx if square_pixel_correction else (fx + fy) / 2
         self._detector = Detector3D(camera=CameraModel(focal_length=focal, resolution=(width, height)))
+        if start_sphere_mm is not None:  # instead of pye3d's 35 mm default (issue #45, decision 322)
+            for model in (self._detector.short_term_model, self._detector.long_term_model,
+                          self._detector.ultra_long_term_model):
+                model.set_sphere_center(np.asarray(start_sphere_mm, float))
         self._start: float | None = None
         self.eyeball_fixed = False
 
@@ -105,6 +125,7 @@ class EyeModel:
             pupil_centre_mm=pupil_centre,
             pupil_radius_mm=pupil_radius,
             confidence=out["confidence"],
+            out_of_range=_range_failures(out),
             model_confidence=out["model_confidence"],
             warmed_up=timestamp - self._start >= WARM_UP_S,
         )

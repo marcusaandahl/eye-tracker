@@ -43,6 +43,30 @@ from et_sim.drawing import VideoFile, eye_image, scene_image
 EYE_FPS, SCENE_FPS = 30.0, 20.0
 GAP_S = 1.0  # between steps: reading the next instruction (already looking at the next target)
 WARM_UP_RANGE_DEG = 20.0  # look-around: random gaze within ± this of straight ahead
+FIXATION_S = 0.8  # warm-up patterns: how long each point is looked at (issue #45)
+CORNERS_DEG = ((-15.0, -10.0), (15.0, -10.0), (15.0, 10.0), (-15.0, 10.0))  # a board's corners, (h, v) Fick degrees
+WARM_UP_PATTERNS = ("random", "corners", "corners + centre", "corners + eye camera", "wide sweep")
+
+
+def warm_up_angles(pattern: str, times: np.ndarray, rng: np.random.Generator,
+                   camera_deg: tuple[float, float] = (0.0, 0.0)) -> np.ndarray:
+    """(h, v) Fick angles of the line of sight for each warm-up frame (issue #45, decision 319): "random" is a new
+    random gaze within ±20° every frame (today's simulation); the others fixate points in turn for FIXATION_S each,
+    with 0.5° of jitter: a board's corners, the corners and the centre, the corners and the eye camera, or random
+    points within ±30°."""
+    if pattern == "random":
+        return rng.uniform(-WARM_UP_RANGE_DEG, WARM_UP_RANGE_DEG, size=(len(times), 2))
+    points = {"corners": list(CORNERS_DEG), "corners + centre": [*CORNERS_DEG, (0.0, 0.0)],
+              "corners + eye camera": [*CORNERS_DEG, camera_deg]}.get(pattern)
+    n_fix = int(np.ceil((times[-1] - times[0] + 1e-9) / FIXATION_S)) + 1 if len(times) else 0
+    if points is None:  # wide sweep
+        if pattern != "wide sweep":
+            raise ValueError(f"unknown warm-up pattern {pattern!r}: use one of {WARM_UP_PATTERNS}")
+        fix = rng.uniform(-30.0, 30.0, size=(n_fix, 2))
+    else:
+        fix = np.array([points[i % len(points)] for i in range(n_fix)], float)
+    idx = ((times - (times[0] if len(times) else 0.0)) // FIXATION_S).astype(int)
+    return fix[idx] + rng.normal(0.0, 0.5, size=(len(times), 2))
 # where pye3d put the eyeball in the 13 Nov session, eye-camera mm (DECISIONS 112); re-measure after moving the eye
 EYE_IN_EYE_CAMERA_MM: tuple[float, float, float] = (3.1, 1.2, 40.8)
 TAG_MM_PER_M = 80.0  # simulated tags scale with distance: 80 mm on the 1 m board
@@ -95,7 +119,7 @@ def simulate_session(folder: Path, order: str = "full", rig: Rig = RIG_V1, eye_l
                      scene_lens: LensCalibration = SCENE_LENS,
                      eye_centre_mm: tuple[float, float, float] = EYE_IN_EYE_CAMERA_MM,
                      kappa_deg: tuple[float, float] = (5.0, 1.5), seed: int = 0, video: bool = False,
-                     subject: str = "SIM") -> Path:
+                     subject: str = "SIM", warm_up: str = "random") -> Path:
     """video: also write drawn eye.mkv and scene.mkv, for watching only (DECISIONS 118)."""
     folder = Path(folder)
     geo = RigGeometry.from_rig(rig)
@@ -121,7 +145,8 @@ def simulate_session(folder: Path, order: str = "full", rig: Rig = RIG_V1, eye_l
 
     eye_t = np.arange(0, end, 1 / EYE_FPS)
     scene_t = np.arange(0, end, 1 / SCENE_FPS) + 0.007  # the cameras aren't in step
-    warm_angles = rng.uniform(-WARM_UP_RANGE_DEG, WARM_UP_RANGE_DEG, size=(len(eye_t), 2))
+    to_camera = geo.eye_origin - eye_rig  # the eye camera's lens, seen from the eyeball (rig frame)
+    warm_angles = warm_up_angles(warm_up, eye_t, rng, tuple(float(a) for a in fick_angles(to_camera)))  # type: ignore[arg-type]
     kh, kv = kappa_deg
     eye_scene = geo.rig_to_scene(eye_rig)
 
