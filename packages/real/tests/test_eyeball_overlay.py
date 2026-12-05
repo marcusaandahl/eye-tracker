@@ -62,3 +62,20 @@ def test_the_label_sits_on_a_dark_band_in_large_text():
     assert (band < 60).mean() > 0.8  # mostly dark
     assert (band > 220).any()  # with bright text on it
     assert (img[45:] == 200).all()  # a thin band: nothing below 45 px
+
+
+def test_pye3d_pupil_outline_facing_the_camera_is_a_circle_of_the_right_size():
+    """Decision 311: pye3d's own pupil circle drawn as the camera sees it."""
+    from et_real.gaze_video import circle_outline
+    centre, radius, depth = np.array([0.0, 0.0, 30.0]), 2.0, 30.0
+    pts = circle_outline(centre, np.array([0.0, 0.0, -1.0]), radius, K)
+    c = K @ centre
+    r = np.hypot(pts[:, 0] - c[0] / c[2], (pts[:, 1] - c[1] / c[2]) * K[0, 0] / K[1, 1])
+    assert r == pytest.approx(np.full(len(r), K[0, 0] * radius / depth), rel=1e-9)
+
+
+def test_scene_directions_convert_back_to_the_eye_camera():
+    geo = RigGeometry.from_rig(RIG_V1)
+    d = np.array([0.2, -0.3, 0.93])
+    d = d / np.linalg.norm(d)
+    assert geo.scene_dir_to_eye(geo.eye_dir_to_scene(d)) == pytest.approx(d, abs=1e-12)

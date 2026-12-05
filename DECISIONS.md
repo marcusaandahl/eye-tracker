@@ -427,3 +427,12 @@ Project decisions. Technical decisions go in `docs/adr/`.
 
 305. **#34 closes with its outcome** (Q267, researcher's check: the cross mostly offset, the outline far too big, the label unreadable, the outline nearly always blue): the overlay shows pye3d's eyeball faithfully (projection checked against pye3d's own conventions) and that eyeball is wrong; the label is made readable (a dark band; text kept small at the researcher's request), the two videos regenerated; "blue almost always" is expected (fixed after the first warm-up, decision 150).
 306. **A new issue: why pye3d's eyeball does not match the pupil** (Q268): #45, grilled before building, before E9 (#37); candidates: the undistortion and our ellipse adjustments, pye3d's short- vs long-term models, the warm-up's gaze range, the close steep camera view (refraction ruled out).
+
+## 2026-12-05 — Issue #45 round (Q269–Q272)
+
+307. **#45's tests** (Q270, researcher: run them all, causes may compound): (1) a perfect simulated session; (2) which of pye3d's outputs we read (short- vs long-term model, its own 3D pupil circle and projected sphere); (3) our ellipse adjustments (lens centre, square pixels) off one at a time; (4) the warm-up's gaze range, and a refit with the whole run as the warm-up; (5) ellipse quality (Hough's ellipses, smoothed ellipses); every test is run, and the promising ones also together.
+308. ~~A fix found in #45 is an improvement for #43~~ **Withdrawn** (researcher, 5 Dec): where a fix goes depends on the cause; asked again once it is known.
+309. **#45's measure** (Q269): pye3d's model says where the pupil should appear (on its eyeball's surface, in its gaze direction); the distance in pixels to the pupil EllSeg found, median during the warm-up and after; a test (or combination) has found the cause if it brings the warm-up median below 10 px in ≥ 5 of 7 runs; the eyeball's distance from the camera reported next to it.
+310. **`uv run experiment PYE3D`** (Q272): per test and run, that distance (warm-up and after), the eyeball's distance from the camera and pye3d's model confidence; the figure the distance per test and run.
+311. **The eye video also draws pye3d's own pupil ellipse** (researcher, 5 Dec): its 3D pupil circle projected into the image, next to EllSeg's ellipse, so the mismatch shows frame by frame.
+312. **#45 is built and tested on simulated data now; the real runs (PYE3D, the videos) wait for the researcher's go** (5 Dec, to be done the next day).

@@ -174,6 +174,9 @@ class EyeSample:
     eye_cam: PointMM  # the eyeball centre
     optical_cam: Direction  # the optical axis (where the eyeball points)
     ellipse: Ellipse  # the pupil ellipse pye3d was given
+    pupil_centre_cam: PointMM | None = None  # pye3d's own 3D pupil circle (issue #45)
+    pupil_radius_mm: float = float("nan")
+    model_confidence: float = float("nan")
 
 
 @dataclass(frozen=True)
@@ -270,6 +273,14 @@ class EyeballRow(TypedDict):
     eye_x: float
     eye_y: float
     eye_z: float
+    gaze_x: float  # pye3d's optical axis, scene frame (issue #45)
+    gaze_y: float
+    gaze_z: float
+    pupil_x: float  # pye3d's own 3D pupil circle: centre (scene frame) and radius
+    pupil_y: float
+    pupil_z: float
+    pupil_radius_mm: float
+    model_confidence: float
 
 
 ErrorKey = Literal["error_known_depth_deg", "error_assume_1m_deg", "error_at_eye_deg"]
@@ -382,7 +393,8 @@ def track_eye(folder: Path, settings: GazeSettings = GazeSettings()) -> EyeTrack
                 e = Ellipse((e.center[0] + dx, e.center[1] + dy), major, minor, e.angle + dang)
             est = model.update(e, t, confidence=1.0)
             sample = EyeSample(est.warmed_up, np.asarray(est.eyeball_centre_mm, float),
-                               np.asarray(est.gaze_direction, float), e)
+                               np.asarray(est.gaze_direction, float), e, np.asarray(est.pupil_centre_mm, float),
+                               est.pupil_radius_mm, float(est.model_confidence))
         tracked.append(TrackedFrame(int(r["frame"]), t, drop, sample))
     return EyeTrack(s, settings, tracked, targets, tag_seen)
 
@@ -512,11 +524,17 @@ def evaluate(track: EyeTrack, knobs: Knobs = Knobs(), kappa_steps: Sequence[int]
         results.append(row)
 
     eyeball_rows: list[EyeballRow] = []
-    for f in frames:
-        if f.eye is not None:
+    for f, tf in zip(frames, track.frames):
+        if f.eye is not None and tf.eye is not None:
             e = geo.rig_to_scene(f.eye.eye_rig)
+            g = geo.rig_dir_to_scene(f.eye.optical_rig)
+            pc = tf.eye.pupil_centre_cam
+            p = geo.eye_to_scene(pc) + (e - geo.rig_to_scene(f.eye.eye_true_rig)) if pc is not None else np.full(3, np.nan)
             eyeball_rows.append({"frame": f.frame, "t": f.t, "warmed_up": f.eye.warmed_up,
-                                 "eye_x": float(e[0]), "eye_y": float(e[1]), "eye_z": float(e[2])})
+                                 "eye_x": float(e[0]), "eye_y": float(e[1]), "eye_z": float(e[2]),
+                                 "gaze_x": float(g[0]), "gaze_y": float(g[1]), "gaze_z": float(g[2]),
+                                 "pupil_x": float(p[0]), "pupil_y": float(p[1]), "pupil_z": float(p[2]),
+                                 "pupil_radius_mm": tf.eye.pupil_radius_mm, "model_confidence": tf.eye.model_confidence})
     return Evaluation(kappa, gaze_rows, results, eyeball_rows, fit_frames)
 
 

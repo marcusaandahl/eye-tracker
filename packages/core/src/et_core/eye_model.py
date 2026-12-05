@@ -40,6 +40,8 @@ class EyeEstimate:
     timestamp: Seconds
     eyeball_centre_mm: PointMM  # eye camera frame
     gaze_direction: Direction  # the optical axis, pointing out of the eye, eye camera frame
+    pupil_centre_mm: PointMM  # pye3d's own 3D pupil circle: centre and radius, eye camera frame (issue #45)
+    pupil_radius_mm: float
     confidence: float
     model_confidence: float
     warmed_up: bool
@@ -87,6 +89,7 @@ class EyeModel:
         out = self._detector.update_and_detect(datum, frame=None,  # pyright: ignore[reportArgumentType]
                                                apply_refraction_correction=self.refraction)
         normal = np.array(out["circle_3d"]["normal"])
+        pupil_centre, pupil_radius = np.array(out["circle_3d"]["center"]), float(out["circle_3d"]["radius"])
         if self.eyeball_fixed:
             det = self._detector
             circle = det.long_term_model.predict_pupil_circle(det._extract_observation(datum), use_unprojection=True)
@@ -94,10 +97,13 @@ class EyeModel:
                 circle = det.long_term_model.apply_refraction_correction(circle)
             if not circle.is_null():
                 normal = np.array(circle.normal)
+                pupil_centre, pupil_radius = np.array(circle.center), float(circle.radius)
         return EyeEstimate(
             timestamp=timestamp,
             eyeball_centre_mm=np.array(out["sphere"]["center"]),
             gaze_direction=normal,
+            pupil_centre_mm=pupil_centre,
+            pupil_radius_mm=pupil_radius,
             confidence=out["confidence"],
             model_confidence=out["model_confidence"],
             warmed_up=timestamp - self._start >= WARM_UP_S,
