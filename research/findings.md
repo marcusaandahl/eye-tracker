@@ -584,3 +584,21 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 
 - With today's pipeline (EllSeg on its crop) the calibration recording gives a usable kappa in **7 of 7** runs; the one unusable case so far is the dark-blob detector on 14:05 (E4, F36), which the quick check does not use. So it is not a setup flaw of the rig or protocol on the pilot data; `quick-check` reports it with why (tag frames, pupils found, drops) if it happens with the five people.
 - Example (14:05): fine, one target left out (tag 17, its tag never seen), tags and usable pupils at 100 % elsewhere, one failure (tag 16, 13.5°).
+
+## F41 — #46: no steady eyeball explains the real ellipses; an exact per-frame fit removes the upward lean (#46)
+*2026-12-05–06, the researcher's idea: pye3d's model transformed so its pupil ellipse matches EllSeg's, judged by decision 339 against today's fixed eyeball and visually on 14:05 (videos and stills in data/checks/ and the session's `_pye3d-*` run folders; decisions 337–351). Combined error at 1 / 2 / 3 m, pooled over the 7 S01 runs.*
+
+| Version | Ellipses matched to | Eyeball | Gaze | Failures |
+|---|---|---|---|---|
+| today: pye3d fixed | 70–300 px | 22–86 mm, pupil 0.2–1 mm | 4.34 / 4.58 / 4.27° (vertical −1.9…−2.6°) | 25 |
+| move the eyeball only (pye3d free) | centres only | slides to 250 mm (depth unconstrained) | 6.4 / 12.1 / 4.0° | 81 |
+| fit per board (from free / fixed) | — | 59–188 mm, pupil 1.4–3.8 mm | 10.8–39.4° | 136–153 |
+| (a) one eyeball per session | 0.9–2.0 px | 36–203 mm, steady | 11.1 / 15.8 / 17.3° | 125 |
+| **(p) exact per frame** | **0.000 px** | wanders 9–31 mm | **4.46 / 4.40 / 3.80°, vertical −0.1…+0.4°** | 68 |
+| (a) with a slowly drifting eyeball | 0.6–2.7 px | wanders 3–17 mm | 17.9 / 18.4 / 50.9° | 136 |
+
+- **On a perfect simulated eye every version works** (eyeball within 0–0.5 mm, also with realistic ellipse noise and ~1.7 mm of simulated head drift), so the method and code are right.
+- **On real images no steady eyeball explains the ellipses:** one eyeball per session leaves 0.9–2 px of mismatch and breaks the gaze; matching every ellipse exactly needs an eyeball wandering 9–31 mm, which a head on a chin rest does not do.
+- **The exact per-frame fit (p) is the best result:** it removes the upward lean the pipeline has had all along (signed vertical −1.9…−2.6° → −0.1…+0.4° on every board) and lowers the error at 2–3 m, but more than doubles the failures (decision 339 not met).
+- **Why, as far as the data shows:** (1) the cornea: our fits project the pupil through a plain camera, but the real pupil is seen through the cornea, which magnifies and shifts it more as the eye turns; pye3d models that, our fits do not (the simulator has no cornea either, which is why it works there); (2) the researcher, from the videos: the fitted eyeball grows and shrinks with the pupil's size, which changes with refocusing between distances and with light (#41's calibration-moment lead, F28), and settles the longer a target is fixated. Follow-up issue: normalise the pupil with the iris before pye3d.
+- Today's fixed pye3d stays the default; the cornea-aware fit is future work.

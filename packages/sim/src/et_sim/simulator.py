@@ -119,8 +119,10 @@ def simulate_session(folder: Path, order: str = "full", rig: Rig = RIG_V1, eye_l
                      scene_lens: LensCalibration = SCENE_LENS,
                      eye_centre_mm: tuple[float, float, float] = EYE_IN_EYE_CAMERA_MM,
                      kappa_deg: tuple[float, float] = (5.0, 1.5), seed: int = 0, video: bool = False,
-                     subject: str = "SIM", warm_up: str = "random") -> Path:
-    """video: also write drawn eye.mkv and scene.mkv, for watching only (DECISIONS 118)."""
+                     subject: str = "SIM", warm_up: str = "random", head_drift_mm_per_s: float = 0.0) -> Path:
+    """video: also write drawn eye.mkv and scene.mkv, for watching only (DECISIONS 118).
+    head_drift_mm_per_s: small head movements on the chin rest (issue #46, decision 349): the eyeball wanders as a
+    random walk (this many mm per √s, eye-camera frame); truth.csv gives its position on every frame."""
     folder = Path(folder)
     geo = RigGeometry.from_rig(rig)
     eye = SyntheticEye(centre_mm=(float(eye_centre_mm[0]), float(eye_centre_mm[1]), float(eye_centre_mm[2])))
@@ -149,6 +151,11 @@ def simulate_session(folder: Path, order: str = "full", rig: Rig = RIG_V1, eye_l
     warm_angles = warm_up_angles(warm_up, eye_t, rng, tuple(float(a) for a in fick_angles(to_camera)))  # type: ignore[arg-type]
     kh, kv = kappa_deg
     eye_scene = geo.rig_to_scene(eye_rig)
+    drift = np.zeros((len(eye_t), 3))
+    if head_drift_mm_per_s:  # its own random stream, so the default simulation is unchanged
+        steps_mm = np.random.default_rng(seed + 7919).normal(
+            0.0, head_drift_mm_per_s * np.sqrt(np.diff(eye_t, prepend=eye_t[0])[:, None]), (len(eye_t), 3))
+        drift = np.cumsum(steps_mm, axis=0)
 
     distances = sorted({t.distance_m for t, _, _ in steps if t is not None})
     tag_sizes = TagSizes([TagPrint([Target(d, p).tag_id for p in range(9)], TAG_MM_PER_M * d, TAG_MM_PER_M * d,
@@ -174,6 +181,11 @@ def simulate_session(folder: Path, order: str = "full", rig: Rig = RIG_V1, eye_l
         eye_video = VideoFile(folder / "eye.mkv", eye_lens.resolution) if video else None
         for i, ti in enumerate(eye_t):
             target = looking_at(ti)
+            if head_drift_mm_per_s:  # the eyeball moved by the head (issue #46)
+                centre_i = np.asarray(eye_centre_mm, float) + drift[i]
+                eye = SyntheticEye(centre_mm=(float(centre_i[0]), float(centre_i[1]), float(centre_i[2])))
+                eye_rig = geo.eye_to_rig(centre_i)
+                eye_scene = geo.rig_to_scene(eye_rig)
             if target is None:  # warm-up: varied gaze around straight ahead
                 sight_rig, target_s = direction(*warm_angles[i]), None
             else:
@@ -182,7 +194,7 @@ def simulate_session(folder: Path, order: str = "full", rig: Rig = RIG_V1, eye_l
             h, v = fick_angles(sight_rig)
             optical_rig = direction(h - kh, v - kv)  # the eyeball points kappa away from the line of sight
             optical_cam = geo.eye_R.T @ optical_rig
-            pupil = np.asarray(eye_centre_mm) + eye.pupil_distance_mm * optical_cam
+            pupil = np.asarray(eye.centre_mm) + eye.pupil_distance_mm * optical_cam
             if optical_cam @ -pupil <= 0:  # pupil turned away from the eye camera
                 e = None
                 ell.writerow([i, repr(float(ti)), False, "", "", "", "", "", 0.0])
@@ -190,7 +202,7 @@ def simulate_session(folder: Path, order: str = "full", rig: Rig = RIG_V1, eye_l
                 e = eye.ellipse(optical_cam, eye_lens)
                 ell.writerow([i, repr(float(ti)), True, *e.center, e.major, e.minor, e.angle, 1.0])
             if eye_video:
-                eye_video.write(eye_image(eye_centre_mm, optical_cam, e, eye_lens))
+                eye_video.write(eye_image(eye.centre_mm, optical_cam, e, eye_lens))
             sight_s = geo.rig_dir_to_scene(sight_rig / np.linalg.norm(sight_rig))
             truth.writerow([i, repr(float(ti)), "" if target is None else target.tag_id, *eye_scene,
                             *geo.rig_dir_to_scene(optical_rig), *sight_s,

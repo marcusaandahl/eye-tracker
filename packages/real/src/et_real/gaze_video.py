@@ -5,7 +5,8 @@
          darker than around it, cyan = too big for the iris; none = no pupil found),
          and pye3d's eyeball: its centre (cross) and its own 10.39 mm sphere's outline,
          grey before pye3d has warmed up, blue after (issue #34, DECISIONS 284-285), and pye3d's
-         own pupil ellipse in magenta next to EllSeg's (issue #45, decision 311)
+         own pupil ellipse in magenta next to EllSeg's (issue #45, decision 311); with the eyeball
+         moved or fitted to EllSeg's ellipses (issue #46) also the new eyeball in green and its pupil in cyan
   right: the scene frame, with the expected target outlined in yellow and the gaze
          points: green = known depth, red = assume 1 m (an arrow at the edge when
          the point is off the image)
@@ -101,9 +102,14 @@ def circle_outline(centre_mm: Vector3Like, normal: Vector3Like, radius_mm: float
     return q[:, :2] / q[:, 2:3]
 
 
-def draw_eyeball(img: Image, centre_mm: Vector3Like, K: np.ndarray, warmed_up: bool) -> None:
-    """pye3d's eyeball on the eye image: centre cross and outline; grey before warm-up, blue after (decision 284)."""
-    colour, width = (EYEBALL_BLUE, 2) if warmed_up else (EYEBALL_GREY, 1)
+MOVED_SPHERE, MOVED_PUPIL = (0, 200, 0), (255, 255, 0)  # #46: after the move, green sphere and cyan pupil (BGR)
+
+
+def draw_eyeball(img: Image, centre_mm: Vector3Like, K: np.ndarray, warmed_up: bool,
+                 colour: tuple[int, int, int] | None = None) -> None:
+    """pye3d's eyeball on the eye image: centre cross and outline; grey before warm-up, blue after (decision 284);
+    `colour` overrides (the moved eyeball of #46)."""
+    colour, width = (colour, 2) if colour is not None else (EYEBALL_BLUE, 2) if warmed_up else (EYEBALL_GREY, 1)
     centre, outline = eyeball_outline(centre_mm, K)
     cv2.polylines(img, [np.round(outline).astype(np.int32)], True, colour, width)
     cv2.drawMarker(img, (int(round(centre[0])), int(round(centre[1]))), colour, cv2.MARKER_CROSS, 16, width)
@@ -155,12 +161,30 @@ def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undis
         eyeball_note = ""
         if eb and geo is not None:
             centre = geo.scene_to_eye([float(eb[f"eye_{a}"]) for a in "xyz"])
-            draw_eyeball(eye, centre, s.eye_lens.K, eb["warmed_up"] == "True")
+            before = (geo.scene_to_eye([float(eb[f"eye_before_{a}"]) for a in "xyz"])
+                      if eb.get("eye_before_x", "") not in ("", "nan") else centre)
+            moved = not np.allclose(before, centre)  # issue #46: pye3d before and after the move
+            draw_eyeball(eye, before, s.eye_lens.K, eb["warmed_up"] == "True")
+            if moved:
+                draw_eyeball(eye, centre, s.eye_lens.K, True, colour=MOVED_SPHERE)
             if eb.get("pupil_radius_mm", "") not in ("", "nan"):  # pye3d's own pupil ellipse (decision 311)
                 pc = geo.scene_to_eye([float(eb[f"pupil_{a}"]) for a in "xyz"])
                 n = geo.scene_dir_to_eye([float(eb[f"gaze_{a}"]) for a in "xyz"])
-                pts = circle_outline(pc, n, float(eb["pupil_radius_mm"]), s.eye_lens.K)
-                cv2.polylines(eye, [np.round(pts).astype(np.int32)], True, PYE3D_PUPIL, 1, cv2.LINE_AA)
+                r_mm = float(eb["pupil_radius_mm"])
+                if eb.get("pupil_before_radius_mm", "") not in ("", "nan"):  # #46: pye3d's own, before the fit/move
+                    pc0 = geo.scene_to_eye([float(eb[f"pupil_before_{a}"]) for a in "xyz"])
+                    n0 = geo.scene_dir_to_eye([float(eb[f"gaze_before_{a}"]) for a in "xyz"])
+                    r0 = float(eb["pupil_before_radius_mm"])
+                    if not moved:
+                        pc0, n0, r0 = pc, n, r_mm
+                    elif np.allclose(pc0, pc) and np.allclose(n0, n):  # moved only (no fit): shift the pupil back
+                        pc0 = pc - centre + before
+                else:
+                    pc0, n0, r0 = pc - centre + before, n, r_mm
+                for c, nn, rr, col in ((pc0, n0, r0, PYE3D_PUPIL), *(((pc, n, r_mm, MOVED_PUPIL),) if moved else ())):
+                    if np.all(np.isfinite(c)) and np.isfinite(rr) and rr > 0:
+                        pts = circle_outline(c, nn, rr, s.eye_lens.K)
+                        cv2.polylines(eye, [np.round(pts).astype(np.int32)], True, col, 1, cv2.LINE_AA)
             eyeball_note = (f"eyeball {np.linalg.norm(centre):.0f} mm from the camera"
                             + ("" if eb["warmed_up"] == "True" else " (warming up)"))
         e = ellipses.get(int(ie))

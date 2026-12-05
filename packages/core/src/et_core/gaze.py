@@ -134,6 +134,9 @@ class GazeSettings:
     eye_crop: bool = True  # EllSeg on a crop around the eye (DECISIONS 143)
     glint_crop: bool = False  # the crop centred on the LEDs' glints instead (issue #33, DECISIONS 277-283)
     detector: str = "ellseg"  # or a non-ML one: "hough", "blob" (issue #35, DECISIONS 291-294)
+    pye3d_move: bool = False  # pye3d never fixed, its eyeball moved onto EllSeg's pupils (issue #46, DECISIONS 337-342)
+    pye3d_fit: str = ""  # pye3d's model fitted to EllSeg's whole ellipses (issue #46): "free" / "fixed" (one eyeball
+    # per board, DECISIONS 343-345), "session" (one per session), "per-frame" (exact per frame, DECISION 347)
     min_confidence: float = 0.8  # DECISIONS 99
     check_darker: bool = True  # drop pupils not darker than around them (DECISIONS 145)
     check_size: bool = True  # drop pupils more than half the iris's width (DECISIONS 145)
@@ -150,6 +153,8 @@ class GazeSettings:
                 + ("" if self.square_pixel_correction else "_squarepx-off") + ("" if self.eye_crop else "_crop-off")
                 + ("_crop-glint" if self.glint_crop else "")
                 + ("" if self.detector == "ellseg" else f"_detector-{self.detector}")
+                + ("_pye3d-moved" if self.pye3d_move else "")
+                + (f"_pye3d-fit-{self.pye3d_fit}" if self.pye3d_fit else "")
                 + ("" if self.check_darker else "_darker-off") + ("" if self.check_size else "_size-off")
                 + ("" if self.fixed_eyeball else "_fixed-off")
                 + ("_fresh-per-board" if self.fresh_per_board else "")
@@ -177,6 +182,12 @@ class EyeSample:
     pupil_centre_cam: PointMM | None = None  # pye3d's own 3D pupil circle (issue #45)
     pupil_radius_mm: float = float("nan")
     model_confidence: float = float("nan")
+    ellseg_confidence: float = float("nan")  # the detector's own confidence for this ellipse (issue #46)
+    pye3d_eye_cam: PointMM | None = None  # pye3d's eyeball before the move (issue #46); None = not moved
+    pye3d_optical_cam: Direction | None = None  # pye3d's own gaze and pupil before the fit (issue #46)
+    pye3d_pupil_cam: PointMM | None = None
+    pye3d_pupil_radius_mm: float = float("nan")
+    fit_residual_px: float = float("nan")  # #46: the leftover ellipse mismatch after the fit (RMS px)
 
 
 @dataclass(frozen=True)
@@ -281,6 +292,16 @@ class EyeballRow(TypedDict):
     pupil_z: float
     pupil_radius_mm: float
     model_confidence: float
+    eye_before_x: float  # pye3d's own eyeball before the move (issue #46); = eye_* when not moved
+    eye_before_y: float
+    eye_before_z: float
+    gaze_before_x: float  # pye3d's own gaze, pupil centre and radius before the fit (issue #46); = the fitted ones
+    gaze_before_y: float  # when not fitted
+    gaze_before_z: float
+    pupil_before_x: float
+    pupil_before_y: float
+    pupil_before_z: float
+    pupil_before_radius_mm: float
 
 
 ErrorKey = Literal["error_known_depth_deg", "error_assume_1m_deg", "error_at_eye_deg"]
@@ -365,7 +386,8 @@ def track_eye(folder: Path, settings: GazeSettings = GazeSettings()) -> EyeTrack
     # fresh_per_board, a new model starts at each later board's warm-up and is fixed after it (DECISIONS 199)
     warm_ups = [g for g in s.segments if g.tag_id is None]
     restarts = [g.start for g in warm_ups[1:]] if settings.fresh_per_board else []
-    fix_times = [g.end for g in (warm_ups if settings.fresh_per_board else warm_ups[:1])] if settings.fixed_eyeball else []
+    fix_times = ([g.end for g in (warm_ups if settings.fresh_per_board else warm_ups[:1])]
+                 if settings.fixed_eyeball and not settings.pye3d_move and settings.pye3d_fit != "free" else [])  # #46
     board = 0  # which warm-up's model is running
     noise_rng = np.random.default_rng(settings.seed)  # ellipse noise, drawn per kept frame in order (DECISIONS 207)
     c_sd, a_sd, ang_sd = settings.ellipse_noise
@@ -394,8 +416,18 @@ def track_eye(folder: Path, settings: GazeSettings = GazeSettings()) -> EyeTrack
             est = model.update(e, t, confidence=1.0)
             sample = EyeSample(est.warmed_up, np.asarray(est.eyeball_centre_mm, float),
                                np.asarray(est.gaze_direction, float), e, np.asarray(est.pupil_centre_mm, float),
-                               est.pupil_radius_mm, float(est.model_confidence))
+                               est.pupil_radius_mm, float(est.model_confidence), float(r["confidence"]))
         tracked.append(TrackedFrame(int(r["frame"]), t, drop, sample))
+    if settings.pye3d_move:  # issue #46: pye3d free, its eyeball moved onto EllSeg's pupils
+        from et_core.eye_move import move_eyeballs
+        tracked = move_eyeballs(tracked, s.eye_lens.K)
+    if settings.pye3d_fit:  # issue #46: pye3d's model fitted to EllSeg's whole ellipses
+        from et_core.eye_fit import fit_ellipses
+        from et_core.eye_fit import FOLLOW_PX_PER_MM
+        scope = "session" if settings.pye3d_fit in ("session", "per-frame", "follow") else "board"
+        tracked = fit_ellipses(tracked, list(s.segments), s.eye_lens.K, scope=scope,
+                               per_frame=settings.pye3d_fit == "per-frame",
+                               follow=FOLLOW_PX_PER_MM if settings.pye3d_fit == "follow" else None)
     return EyeTrack(s, settings, tracked, targets, tag_seen)
 
 
@@ -529,13 +561,32 @@ def evaluate(track: EyeTrack, knobs: Knobs = Knobs(), kappa_steps: Sequence[int]
             e = geo.rig_to_scene(f.eye.eye_rig)
             g = geo.rig_dir_to_scene(f.eye.optical_rig)
             pc = tf.eye.pupil_centre_cam
+            before = geo.eye_to_scene(tf.eye.pye3d_eye_cam) if tf.eye.pye3d_eye_cam is not None else e
+            if pc is not None and tf.eye.pye3d_eye_cam is not None and track.settings.pye3d_move:  # moves with the eyeball
+                pc = np.asarray(pc) + np.asarray(tf.eye.eye_cam) - np.asarray(tf.eye.pye3d_eye_cam)
             p = geo.eye_to_scene(pc) + (e - geo.rig_to_scene(f.eye.eye_true_rig)) if pc is not None else np.full(3, np.nan)
-            eyeball_rows.append({"frame": f.frame, "t": f.t, "warmed_up": f.eye.warmed_up,
+            eyeball_rows.append({"frame": f.frame, "t": f.t, "warmed_up": f.eye.warmed_up,  # type: ignore[typeddict-item]
                                  "eye_x": float(e[0]), "eye_y": float(e[1]), "eye_z": float(e[2]),
                                  "gaze_x": float(g[0]), "gaze_y": float(g[1]), "gaze_z": float(g[2]),
                                  "pupil_x": float(p[0]), "pupil_y": float(p[1]), "pupil_z": float(p[2]),
-                                 "pupil_radius_mm": tf.eye.pupil_radius_mm, "model_confidence": tf.eye.model_confidence})
+                                 "pupil_radius_mm": tf.eye.pupil_radius_mm, "model_confidence": tf.eye.model_confidence,
+                                 "eye_before_x": float(before[0]), "eye_before_y": float(before[1]),
+                                 "eye_before_z": float(before[2]),
+                                 **_before_pupil(geo, tf.eye, g, p)})
     return Evaluation(kappa, gaze_rows, results, eyeball_rows, fit_frames)
+
+
+def _before_pupil(geo: RigGeometry, eye: EyeSample, gaze_s: np.ndarray, pupil_s: np.ndarray) -> dict[str, float]:
+    """pye3d's own gaze and pupil before #46's fit, scene frame (the fitted ones when there was no fit)."""
+    if eye.pye3d_optical_cam is None:
+        g, p, r = gaze_s, pupil_s, eye.pupil_radius_mm
+    else:
+        g = geo.eye_dir_to_scene(eye.pye3d_optical_cam)
+        p = geo.eye_to_scene(eye.pye3d_pupil_cam) if eye.pye3d_pupil_cam is not None else np.full(3, np.nan)
+        r = eye.pye3d_pupil_radius_mm
+    return {"gaze_before_x": float(g[0]), "gaze_before_y": float(g[1]), "gaze_before_z": float(g[2]),
+            "pupil_before_x": float(p[0]), "pupil_before_y": float(p[1]), "pupil_before_z": float(p[2]),
+            "pupil_before_radius_mm": float(r)}
 
 
 def process_gaze(folder: Path, settings: GazeSettings = GazeSettings()) -> GazeResult:
