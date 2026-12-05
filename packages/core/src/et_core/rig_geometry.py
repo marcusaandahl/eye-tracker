@@ -73,5 +73,8 @@ class RigGeometry:
         rig = self.scene_R @ np.asarray(p, float) + self.scene_origin
         return self.eye_R.T @ (rig - self.eye_origin)
 
+    def scene_dir_to_eye(self, d: Vector3Like) -> Direction:
+        return self.eye_R.T @ (self.scene_R @ np.asarray(d, float))
+
     def eye_dir_to_scene(self, d: Vector3Like) -> Direction:
         return self.rig_dir_to_scene(self.eye_dir_to_rig(d))

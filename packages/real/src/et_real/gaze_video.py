@@ -4,7 +4,8 @@
          (green = used; dropped (DECISIONS 145): orange = low confidence, magenta = not
          darker than around it, cyan = too big for the iris; none = no pupil found),
          and pye3d's eyeball: its centre (cross) and its own 10.39 mm sphere's outline,
-         grey before pye3d has warmed up, blue after (issue #34, DECISIONS 284-285)
+         grey before pye3d has warmed up, blue after (issue #34, DECISIONS 284-285), and pye3d's
+         own pupil ellipse in magenta next to EllSeg's (issue #45, decision 311)
   right: the scene frame, with the expected target outlined in yellow and the gaze
          points: green = known depth, red = assume 1 m (an arrow at the edge when
          the point is off the image)
@@ -21,6 +22,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from et_core.pupil_checks import failed_check
+from et_core.pupil_miss import PYE3D_SPHERE_MM as _SPHERE
 from et_core.rig_geometry import RigGeometry
 from et_core.named_types import BGR, Image, Vector3Like
 from et_core.session import load_session
@@ -63,7 +65,8 @@ def draw_gaze_point(img: Image, px: tuple[int, int] | None, colour: BGR) -> None
     cv2.arrowedLine(img, tuple(np.round(tail).astype(int)), tuple(np.round(tip).astype(int)), colour, 2, tipLength=0.4)
 
 
-PYE3D_SPHERE_MM = 10.392304845413264  # pye3d's _EYE_RADIUS_DEFAULT: the sphere the pupil moves on (decision 285)
+PYE3D_SPHERE_MM = _SPHERE  # pye3d's _EYE_RADIUS_DEFAULT: the sphere the pupil moves on (decision 285)
+PYE3D_PUPIL = (255, 0, 255)  # pye3d's own pupil ellipse, magenta (decision 311)
 EYEBALL_BLUE, EYEBALL_GREY = (255, 120, 0), (160, 160, 160)
 
 
@@ -84,6 +87,18 @@ def eyeball_outline(centre_mm: Vector3Like, K: np.ndarray, radius_mm: float = PY
     q = (np.asarray(K, float) @ pts.T).T
     cq = np.asarray(K, float) @ c
     return (float(cq[0] / cq[2]), float(cq[1] / cq[2])), q[:, :2] / q[:, 2:3]
+
+
+def circle_outline(centre_mm: Vector3Like, normal: Vector3Like, radius_mm: float, K: np.ndarray, n: int = 60) -> np.ndarray:
+    """A 3D circle (pye3d's pupil) as the camera sees it: n image points (issue #45, decision 311)."""
+    c, nn = np.asarray(centre_mm, float), np.asarray(normal, float) / np.linalg.norm(normal)
+    a = np.cross(nn, [0.0, 1.0, 0.0]) if abs(nn[1]) < 0.9 else np.cross(nn, [1.0, 0.0, 0.0])
+    a /= np.linalg.norm(a)
+    b = np.cross(nn, a)
+    th = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    pts = c + radius_mm * (np.cos(th)[:, None] * a + np.sin(th)[:, None] * b)
+    q = (np.asarray(K, float) @ pts.T).T
+    return q[:, :2] / q[:, 2:3]
 
 
 def draw_eyeball(img: Image, centre_mm: Vector3Like, K: np.ndarray, warmed_up: bool) -> None:
@@ -141,6 +156,11 @@ def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undis
         if eb and geo is not None:
             centre = geo.scene_to_eye([float(eb[f"eye_{a}"]) for a in "xyz"])
             draw_eyeball(eye, centre, s.eye_lens.K, eb["warmed_up"] == "True")
+            if eb.get("pupil_radius_mm", "") not in ("", "nan"):  # pye3d's own pupil ellipse (decision 311)
+                pc = geo.scene_to_eye([float(eb[f"pupil_{a}"]) for a in "xyz"])
+                n = geo.scene_dir_to_eye([float(eb[f"gaze_{a}"]) for a in "xyz"])
+                pts = circle_outline(pc, n, float(eb["pupil_radius_mm"]), s.eye_lens.K)
+                cv2.polylines(eye, [np.round(pts).astype(np.int32)], True, PYE3D_PUPIL, 1, cv2.LINE_AA)
             eyeball_note = (f"eyeball {np.linalg.norm(centre):.0f} mm from the camera"
                             + ("" if eb["warmed_up"] == "True" else " (warming up)"))
         e = ellipses.get(int(ie))
