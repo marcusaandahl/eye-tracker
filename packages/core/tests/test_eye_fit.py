@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from et_core.eye_fit import fit_ellipses
-from et_core.gaze import GazeSettings, evaluate, track_eye
+from et_core.gaze import GazeSettings, TrackedFrame, evaluate, track_eye
 from et_sim.simulator import simulate_session
 
 
@@ -118,3 +118,19 @@ def test_the_cornea_turn_is_pye3ds_inside_its_range_and_follows_the_eye_off_axis
     assert np.allclose(off, Rot @ cornea_gaze(E, g), atol=1e-6)
     straight = -E / np.linalg.norm(E)  # looking straight into the camera: no turn
     assert np.degrees(np.arccos(np.clip(cornea_gaze(E, straight) @ straight, -1, 1))) < 0.2
+
+
+def test_the_eyeball_and_the_gaze_can_come_from_different_models():
+    """Decision 370 (#50): our fit's eyeball with pye3d's gaze, and pye3d's eyeball with our fit's gaze."""
+    from et_core.eye_fit import mix_models
+    from et_core.gaze import EyeSample
+
+    from et_core.ellipse import Ellipse
+    e = EyeSample(True, np.array([1.0, 2.0, 95.0]), np.array([0.0, 0.1, -1.0]), Ellipse((0.0, 0.0), 10.0, 8.0, 0.0))
+    e = replace(e, pye3d_eye_cam=np.array([0.0, 0.0, 32.0]), pye3d_optical_cam=np.array([0.2, 0.0, -1.0]))
+    f = TrackedFrame(0, 0.0, None, e)
+    ours_eye = mix_models([f], "pye3d-gaze")[0].eye
+    assert np.allclose(ours_eye.eye_cam, [1.0, 2.0, 95.0]) and np.allclose(ours_eye.optical_cam, [0.2, 0.0, -1.0])
+    theirs_eye = mix_models([f], "pye3d-eye")[0].eye
+    assert np.allclose(theirs_eye.eye_cam, [0.0, 0.0, 32.0]) and np.allclose(theirs_eye.optical_cam, [0.0, 0.1, -1.0])
+    assert "_mix-pye3d-gaze" in GazeSettings(pye3d_fit="follow", fit_mix="pye3d-gaze").run_name

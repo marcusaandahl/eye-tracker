@@ -618,3 +618,25 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **On real data the eyeball is now where the iris says** (90–115 mm vs the iris alone 87–101 mm), the ellipses match EllSeg's to about 1 px, and the researcher judges the drifting per-board version to look right on video (after re-anchoring per board removed a ~90° turn at 2–3 m).
 - **But its gaze is 3–10× worse than today's pye3d**, and gets worse with distance. pye3d's cornea correction (about 2.5 / 5 / 8° for eyes turned 15 / 30 / 45° from the camera) makes it slightly worse, so the missing cornea is not the main cause, as far as the borrowed correction can show.
 - **What looks right and what aims right are opposite** on our rig: the misplaced pye3d eyeball (about 32 mm) gives the best gaze. Kappa and the rig geometry have only ever been fitted with that eyeball; a right-placed eyeball may be exposing errors elsewhere (the rig measurements, how the gaze is carried to the scene camera, the targets). A cornea of our own (#49's option 2) is future work.
+
+## F43 — Where the eye is hardly matters; our fit's gaze is what breaks (#50, Q319–Q320)
+*2026-12-06, the 7 S01 runs; eyeball (pye3d's fixed ~32 mm, or our #47 fit's ~95 mm) crossed with gaze (pye3d's, or our fit's). Decisions 370, 374.*
+
+| Eyeball | Gaze | 1 m | 2 m | 3 m | Failures |
+|---|---|---|---|---|---|
+| pye3d | pye3d (today) | 4.34° (h +1.14, v −2.63) | 4.58° (h +0.47, v −2.58) | 4.27° (h −0.22, v −1.94) | 25 |
+| ours | pye3d | 4.67° (h +1.19, v −2.74) | 4.33° (h −0.08, v −1.71) | 4.29° (h −0.52, v −1.15) | 25 |
+| pye3d | ours | 15.34° (h −3.99, v +2.70) | 43.45° (h −2.27, v −2.91) | 41.15° (h −7.69, v +2.96) | 139 |
+| ours | ours | 15.20° (h −4.19, v +2.65) | 43.70° (h −2.29, v −2.19) | 41.30° (h −7.68, v +4.31) | 140 |
+
+- **Moving the eyeball from pye3d's 32 mm to where the iris says (~95 mm) costs pye3d's gaze nothing:** 2 m slightly better, the upward lean at 2–3 m smaller, the same failures. The eye's position in the rig is not the problem.
+- **Our fit's gaze fails with either eyeball.** It is read mostly from where the pupil sits relative to the eyeball's centre, only 10.4 mm apart, so 1 mm of sideways eyeball error turns the gaze ~5.5°. pye3d's gaze comes from the ellipse's shape, which does not depend on the eyeball.
+- **Our eyeball moves too much for a chin rest** (Q320): per target a median 4.4–10.7 mm from its run's middle (largest 9–32 mm), and 6–32 mm between the 1 m and 3 m boards; that alone is 20–60° of gaze through the geometry above.
+- **Our eyeball with pye3d's gaze is physically right and as accurate as today:** the candidate to carry forward.
+
+## F44 — The tags, the boards and the rig are not the error source; the upward lean stays (#50, Q321–Q322)
+*2026-12-06, the 7 S01 runs, on today's pye3d and the green version (our eyeball, pye3d's gaze; decision 376). Decisions 371–372, 377.*
+
+- **The tag and board measurements are consistent:** neighbour spacing 269 / 425 / 535 mm on the 1 / 2 / 3 m boards with a run-to-run spread of 0.4 / 0.8 / 1.5 mm; boards 1.04 / 2.07 / 3.03 m from the scene camera. A ±2 % tag-size error moves either version ≤ 0.1° (signed ≤ 0.1° on both axes).
+- **The rig sweep moves the error by tenths of a degree,** both versions alike: eye-camera tilt ±5° ≤ 0.35°, scene-camera tilt ±5° ≤ 0.2°, camera-to-camera offset ±10 mm on any axis ≤ 0.35°; no change helps every distance.
+- **The upward lean at 1 m (vertical −2.6 to −2.9°) does not respond to any rig change.** Only the scene tilt (+5°) and the vertical offset (+10 mm) shrink it at 2–3 m (green 3 m: −1.15 → −0.83 / −0.79°). The lean comes from the calibration recording (F27/F28: kappa from any grid target removes it), not from the rig.

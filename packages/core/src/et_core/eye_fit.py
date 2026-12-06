@@ -292,6 +292,24 @@ def cornea_gaze(E: np.ndarray, g: np.ndarray, r: float = 2.0) -> np.ndarray:
     return out / np.linalg.norm(out)
 
 
+def mix_models(frames: list[TrackedFrame], mix: str) -> list[TrackedFrame]:
+    """Issue #50 (decision 370): where the eye is vs where it looks. "pye3d-gaze": our fit's eyeball with pye3d's
+    gaze; "pye3d-eye": pye3d's eyeball with our fit's gaze."""
+    out = []
+    for f in frames:
+        e = f.eye
+        if e is None or e.pye3d_eye_cam is None or e.pye3d_optical_cam is None:
+            out.append(f)
+            continue
+        if mix == "pye3d-gaze":
+            out.append(replace(f, eye=replace(e, optical_cam=np.asarray(e.pye3d_optical_cam))))
+        elif mix == "pye3d-eye":
+            out.append(replace(f, eye=replace(e, eye_cam=np.asarray(e.pye3d_eye_cam))))
+        else:
+            raise ValueError(f"unknown mix {mix!r}")
+    return out
+
+
 IRIS_MM = 11.7  # the iris's mean width (Rüfer 2005; issue #47, decision 354)
 IRIS_TOLERANCE = 0.15  # decision 355: an iris width within 15 % of the session's median
 RATIO_WINDOW_S = 1.0  # decision 355: the pupil/iris ratio smoothed over 1 s

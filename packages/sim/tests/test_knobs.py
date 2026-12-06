@@ -113,3 +113,13 @@ def test_warm_up_patterns(tmp_path):
         xs = [float(r["sight_x"]) for r in rows[:200]]
         spreads[p] = max(xs) - min(xs)
     assert spreads["wide sweep"] > spreads["corners"]
+
+
+def test_an_eye_camera_tilt_error_moves_the_gaze_and_has_a_name(sim):
+    """#50 (decision 372): the rig sweep needs the eye camera's tilt as a knob, like the scene camera's."""
+    from et_core.gaze import parse_knobs
+    _, track = sim
+    k = parse_knobs(["eyetilt=2"])
+    assert k.eye_camera_tilt_error_deg == 2.0 and "_knob-eyetilt2" in k.name and not k.is_off
+    errs = by_distance(evaluate(track, k).results, "error_known_depth_deg")
+    assert np.median(errs[2.0]) > 0.05  # a 2° tilt error is not absorbed everywhere by kappa

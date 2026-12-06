@@ -40,6 +40,8 @@ def main() -> None:
                         help="pye3d as is: keep re-fitting the eyeball, gaze from where the pupil sits on it")
     parser.add_argument("--pye3d-fit", choices=["free", "fixed", "session", "per-frame", "follow"], default="",
                         help="pye3d's model fitted to EllSeg's whole ellipses, from pye3d free or fixed (issue #46)")
+    parser.add_argument("--fit-mix", choices=["pye3d-gaze", "pye3d-eye"], default="",
+                        help="with --pye3d-fit: our eyeball with pye3d's gaze, or the reverse (issue #50)")
     parser.add_argument("--cornea", action="store_true",
                         help="with --pye3d-fit: the gaze turned by pye3d's cornea correction (issue #49)")
     parser.add_argument("--pupil-from-iris", action="store_true",
@@ -65,7 +67,7 @@ def main() -> None:
                             eye_crop=not a.no_eye_crop,
                             min_confidence=a.min_confidence, check_darker=not a.no_check_darker,
                             check_size=not a.no_check_size, fixed_eyeball=not a.no_fixed_eyeball,
-                            fresh_per_board=a.fresh_per_board, pye3d_move=a.pye3d_move, pye3d_fit=a.pye3d_fit, pupil_from_iris=a.pupil_from_iris, cornea=a.cornea, ellipse_noise=ellipse_noise,
+                            fresh_per_board=a.fresh_per_board, pye3d_move=a.pye3d_move, pye3d_fit=a.pye3d_fit, pupil_from_iris=a.pupil_from_iris, cornea=a.cornea, fit_mix=a.fit_mix, ellipse_noise=ellipse_noise,
                             seed=a.seed, knobs=knobs)
     images = image_run_dir(a.folder, settings.undistort, settings.eye_crop)
     if a.redo_images or not image_stage_done(images):

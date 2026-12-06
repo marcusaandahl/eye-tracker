@@ -193,3 +193,9 @@
 - **2026-12-06** — [#49](https://github.com/marcusaandahl/eye-tracker/issues/49) grill Q314–Q316 (decisions 363–365): pye3d's cornea correction first, in the drifting per-board fit only, judged on 14:05 then decision 339.
 - **2026-12-06** — [#49](https://github.com/marcusaandahl/eye-tracker/issues/49) closed with finding F42 (decision 367): our fit's eyeball and ellipses look right, its gaze is 3–10× worse than pye3d's, and pye3d's cornea correction does not close the gap.
 - **2026-12-06** — #47 and #48 closed with F42 (decision 368); new issue [#50](https://github.com/marcusaandahl/eye-tracker/issues/50) (decision 369): other error sources, improving both pye3d (4.3 / 4.6 / 4.3°) and our fit (15 / 44 / 41°).
+- **2026-12-06** — [#50](https://github.com/marcusaandahl/eye-tracker/issues/50) grill: Q319, Q321–Q323 yes (decisions 370–373); Q320 to be re-asked; the eyeball distances (pye3d ~32 mm vs ours ~95 mm) explained.
+- **2026-12-06** — #50 Q320 yes (decision 374): our eyeball's movement between targets reported as a diagnosis of the model, not compensated.
+- **2026-12-06** — #50 F43 (decision 375): the eyeball's place hardly matters (our eyeball + pye3d's gaze 4.67 / 4.33 / 4.29°, as today); our fit's gaze breaks (pupil position on a 10.4 mm radius amplifies eyeball error ~5.5°/mm; our eyeball moves 4–11 mm per target).
+- **2026-12-06** — #50: the researcher chooses the green version, our unfixed eyeball with pye3d's gaze (decision 376; about today's accuracy, 25 failures); stills data/checks/50-today-vs-candidate-1405.png.
+- **2026-12-06** — #50 Q321 (decision 377): the tags and boards are measured consistently (spacing spread ≤ 1.5 mm across runs) and ±2 % tag size moves the error ≤ 0.1°: not an error source.
+- **2026-12-06** — #50 F44 (decisions 377–378): tags, boards and rig ruled out (≤ 0.35° for ±5° tilt / ±10 mm offset); the upward lean comes from the calibration recording (F27/F28).

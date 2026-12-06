@@ -55,6 +55,7 @@ class Knobs:
     kappa_error_deg: tuple[float, float] = (0.0, 0.0)  # added to the fitted kappa (horizontal, vertical)
     scene_camera_offset_mm: tuple[float, float, float] = (0.0, 0.0, 0.0)  # added to the rig's scene pivot
     scene_camera_tilt_error_deg: float = 0.0  # added to the rig's scene camera tilt
+    eye_camera_tilt_error_deg: float = 0.0  # added to the rig's eye camera tilt (#50)
     target_offset_mm: tuple[float, float, float] = (0.0, 0.0, 0.0)  # added to every target, scene frame (DECISIONS 208)
     target_noise_sd_mm: float = 0.0  # random error in each target's depth, drawn per target (DECISIONS 208)
     seed: int = 0  # for the random knobs (DECISIONS 209)
@@ -78,6 +79,8 @@ class Knobs:
             parts.append(f"scenecam{v(self.scene_camera_offset_mm)}")
         if self.scene_camera_tilt_error_deg:
             parts.append(f"scenetilt{self.scene_camera_tilt_error_deg:g}")
+        if self.eye_camera_tilt_error_deg:
+            parts.append(f"eyetilt{self.eye_camera_tilt_error_deg:g}")
         if self.target_offset_mm != (0.0, 0.0, 0.0):
             parts.append(f"target{v(self.target_offset_mm)}")
         if self.target_noise_sd_mm:
@@ -86,7 +89,7 @@ class Knobs:
 
 
 KNOB_HELP = ("an error put in on purpose (issues #10, #25); repeatable: eyeball=X,Y,Z (mm, level rig frame: right, "
-             "down, forward), kappa=H,V (deg), scenecam=X,Y,Z (mm), scenetilt=DEG, target=X,Y,Z (mm, every target), "
+             "down, forward), kappa=H,V (deg), scenecam=X,Y,Z (mm), scenetilt=DEG, eyetilt=DEG, target=X,Y,Z (mm, every target), "
              "targetnoise=SD (mm, each target's depth), ellipse=CENTRE_SD,AXES_SD,ANGLE_SD (px, px, deg; before "
              "pye3d); random ones use --seed")
 
@@ -111,6 +114,7 @@ def parse_knobs(specs: list[str], eyeball_after_kappa: bool = False, seed: int =
     """`--knob` values, e.g. ["eyeball=2,0,0", "kappa=0.5,0"], as Knobs."""
     fields = {"eyeball": ("eyeball_offset_mm", 3), "kappa": ("kappa_error_deg", 2),
               "scenecam": ("scene_camera_offset_mm", 3), "scenetilt": ("scene_camera_tilt_error_deg", 1),
+              "eyetilt": ("eye_camera_tilt_error_deg", 1),
               "target": ("target_offset_mm", 3), "targetnoise": ("target_noise_sd_mm", 1)}
     values: dict = {"eyeball_offset_before_kappa": not eyeball_after_kappa, "seed": seed}
     for spec in specs:
@@ -135,6 +139,7 @@ class GazeSettings:
     glint_crop: bool = False  # the crop centred on the LEDs' glints instead (issue #33, DECISIONS 277-283)
     detector: str = "ellseg"  # or a non-ML one: "hough", "blob" (issue #35, DECISIONS 291-294)
     pye3d_move: bool = False  # pye3d never fixed, its eyeball moved onto EllSeg's pupils (issue #46, DECISIONS 337-342)
+    fit_mix: str = ""  # #50: "pye3d-gaze" (our eyeball, pye3d's gaze) or "pye3d-eye" (DECISIONS 370)
     cornea: bool = False  # #49: the fitted gaze turned by pye3d's cornea correction (DECISIONS 363-366)
     pupil_from_iris: bool = False  # #47: each frame's pupil size from the iris in the pye3d_fit (DECISIONS 354-358)
     pye3d_fit: str = ""  # pye3d's model fitted to EllSeg's whole ellipses (issue #46): "free" / "fixed" (one eyeball
@@ -159,6 +164,7 @@ class GazeSettings:
                 + (f"_pye3d-fit-{self.pye3d_fit}" if self.pye3d_fit else "")
                 + ("_iris-pupil" if self.pupil_from_iris else "")
                 + ("_cornea" if self.cornea else "")
+                + (f"_mix-{self.fit_mix}" if self.fit_mix else "")
                 + ("" if self.check_darker else "_darker-off") + ("" if self.check_size else "_size-off")
                 + ("" if self.fixed_eyeball else "_fixed-off")
                 + ("_fresh-per-board" if self.fresh_per_board else "")
@@ -435,6 +441,9 @@ def track_eye(folder: Path, settings: GazeSettings = GazeSettings()) -> EyeTrack
                                per_frame=settings.pye3d_fit == "per-frame",
                                follow=FOLLOW_PX_PER_MM if settings.pye3d_fit == "follow" else None,
                                iris_size=settings.pupil_from_iris, cornea=settings.cornea)
+        if settings.fit_mix:  # issue #50: the eyeball from one model, the gaze from the other
+            from et_core.eye_fit import mix_models
+            tracked = mix_models(tracked, settings.fit_mix)
     return EyeTrack(s, settings, tracked, targets, tag_seen)
 
 
@@ -465,10 +474,12 @@ def evaluate(track: EyeTrack, knobs: Knobs = Knobs(), kappa_steps: Sequence[int]
     rig = s.rig
     if rig is None:  # track_eye refuses such a session already
         raise SystemExit(f"Rig file not usable: {s.rig_problem}")
-    if knobs.scene_camera_offset_mm != (0.0, 0.0, 0.0) or knobs.scene_camera_tilt_error_deg:
+    if knobs.scene_camera_offset_mm != (0.0, 0.0, 0.0) or knobs.scene_camera_tilt_error_deg \
+            or knobs.eye_camera_tilt_error_deg:
         x, y, z = np.add(rig.scene_pivot_from_eye_pivot_mm, knobs.scene_camera_offset_mm)
         rig = replace(rig, scene_pivot_from_eye_pivot_mm=(float(x), float(y), float(z)),
-            scene_camera_tilt_deg=rig.scene_camera_tilt_deg + knobs.scene_camera_tilt_error_deg)
+            scene_camera_tilt_deg=rig.scene_camera_tilt_deg + knobs.scene_camera_tilt_error_deg,
+            eye_camera_tilt_deg=rig.eye_camera_tilt_deg + knobs.eye_camera_tilt_error_deg)
     geo = RigGeometry.from_rig(rig)
     offset = np.asarray(knobs.eyeball_offset_mm, float)
 
