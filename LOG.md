@@ -199,3 +199,6 @@
 - **2026-12-06** — #50: the researcher chooses the green version, our unfixed eyeball with pye3d's gaze (decision 376; about today's accuracy, 25 failures); stills data/checks/50-today-vs-candidate-1405.png.
 - **2026-12-06** — #50 Q321 (decision 377): the tags and boards are measured consistently (spacing spread ≤ 1.5 mm across runs) and ±2 % tag size moves the error ≤ 0.1°: not an error source.
 - **2026-12-06** — #50 F44 (decisions 377–378): tags, boards and rig ruled out (≤ 0.35° for ±5° tilt / ±10 mm offset); the upward lean comes from the calibration recording (F27/F28).
+- **2026-12-06** — S02 recorded, 5 sessions (decision 379: contact lenses; dominant eye unsure). #50 Q325 (a) (decision 380): calibration levers tested on both versions.
+- **2026-12-06** — #50 F45 (decision 382): kappa from the 1 m centre grid target removes the upward lean and gains 0.4–0.7° on both versions; progressive is best at 2–3 m (3.15°) but adds failures. S02 quick-check started.
+- **2026-12-06** — S02 quick-check (decision 383): all 5 sessions fine (tags 100 %, pupil 91–100 %, no contact-lens trouble); most targets 2–5°; 16:02 off everywhere (9–26°), likely its calibration recording.

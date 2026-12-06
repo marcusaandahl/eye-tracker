@@ -640,3 +640,20 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **The tag and board measurements are consistent:** neighbour spacing 269 / 425 / 535 mm on the 1 / 2 / 3 m boards with a run-to-run spread of 0.4 / 0.8 / 1.5 mm; boards 1.04 / 2.07 / 3.03 m from the scene camera. A ±2 % tag-size error moves either version ≤ 0.1° (signed ≤ 0.1° on both axes).
 - **The rig sweep moves the error by tenths of a degree,** both versions alike: eye-camera tilt ±5° ≤ 0.35°, scene-camera tilt ±5° ≤ 0.2°, camera-to-camera offset ±10 mm on any axis ≤ 0.35°; no change helps every distance.
 - **The upward lean at 1 m (vertical −2.6 to −2.9°) does not respond to any rig change.** Only the scene tilt (+5°) and the vertical offset (+10 mm) shrink it at 2–3 m (green 3 m: −1.15 → −0.83 / −0.79°). The lean comes from the calibration recording (F27/F28: kappa from any grid target removes it), not from the rig.
+
+## F45 — Calibrating on a board target instead of the calibration recording removes the upward lean on both versions (#50, Q325)
+*2026-12-06, the 7 S01 runs; kappa from the dedicated calibration recording (today), from the 1 m centre grid target (the same spot, ~25 s later), or progressively (from every target fixated so far, each target scored with the earlier ones only). The 1 m centre target is left out of the scoring everywhere, so today's 1 m reads 4.55° here, not 4.34°. Decision 380.*
+
+| Version | Kappa from | 1 m | 2 m | 3 m | Failures |
+|---|---|---|---|---|---|
+| today | calibration recording | 4.55° (h +1.51, v −2.69) | 4.58° (h +0.47, v −2.58) | 4.27° (h −0.22, v −1.94) | 25 |
+| today | 1 m centre grid target | 3.96° (h +0.93, v +0.60) | 3.88° (h −0.37, v +0.21) | 3.71° (h −0.42, v +0.04) | 26 |
+| today | progressive | 4.31° (h +0.57, v −0.54) | 3.81° (h −0.72, v +0.10) | **3.15°** (h −0.76, v −0.21) | 31 |
+| green | calibration recording | 5.03° (h +1.46, v −2.94) | 4.33° (h −0.08, v −1.71) | 4.29° (h −0.52, v −1.15) | 25 |
+| green | 1 m centre grid target | 4.46° (h +1.00, v +0.67) | 4.11° (h −0.84, v +1.42) | 3.62° (h −0.62, v +1.23) | 26 |
+| green | progressive | 4.68° (h +0.67, v −0.23) | **3.69°** (h −0.95, v +0.50) | **3.15°** (h −0.85, v +0.49) | 30 |
+
+- **The upward lean is gone with either lever, on both versions** (vertical −1.2…−2.9° → −0.5…+1.4°): it came from the calibration recording, confirming F27/F28 on the green version.
+- **Kappa from the 1 m centre grid target: 0.4–0.7° better at every distance**, the same failures (26 vs 25).
+- **Progressive recalibration: the best at 2–3 m** (3.15° at 3 m on both versions, up to 1.1° better), but 5–6 more failures, from the early targets scored with few known.
+- **The green version gains as much as today's:** the calibration lever and the eye model are independent.
