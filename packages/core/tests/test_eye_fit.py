@@ -81,3 +81,40 @@ def test_the_eyeball_follows_small_head_movements(tmp_path):
     rigid = err(fit_ellipses(frames, tr.session.segments, tr.session.eye_lens.K, scope="session"))
     follow = err(fit_ellipses(frames, tr.session.segments, tr.session.eye_lens.K, scope="session", follow=10.0))
     assert follow <= rigid + 0.05 and follow < 1.5
+
+
+def test_a_changing_pupil_with_the_iris_keeps_the_eyeball_still(tmp_path):
+    """Decision 358: the pupil swings between 1.2 and 3 mm radius; with one pupil size per session the exact per-frame
+    eyeball wanders; with each frame's size from the iris it stays within 0.5 mm of the true one."""
+    f = simulate_session(tmp_path / "2026-01-01_000001_SIM_full", order="solo_full", pupil_radius_range_mm=(1.2, 3.0))
+    tr = track_eye(f, GazeSettings(refraction=False))
+    truth = np.asarray(tr.session.info["eye_in_eye_camera_mm"], float)
+    frames = [replace(x, eye=replace(x.eye, ellseg_confidence=1.0)) if x.eye is not None else x for x in tr.frames]
+    assert all(np.isfinite(x.eye.iris_major_px) for x in frames if x.eye is not None)
+
+    def err(**kw):
+        out = fit_ellipses(frames, tr.session.segments, tr.session.eye_lens.K, scope="session", per_frame=True, **kw)
+        return np.median([np.linalg.norm(np.asarray(x.eye.eye_cam) - truth) for x in out if x.eye is not None])
+    fixed_size, from_iris = err(), err(iris_size=True)
+    assert from_iris < 0.5
+    assert fixed_size > 2 * from_iris
+
+
+def test_the_cornea_turn_is_pye3ds_inside_its_range_and_follows_the_eye_off_axis():
+    """Decision 366: pye3d's gaze correction, evaluated with the eye on the camera's axis at 49 mm."""
+    from pye3d.refraction import Refractionizer
+    from et_core.eye_fit import cornea_gaze
+
+    t = np.radians(30)
+    g = np.array([np.sin(t), 0.0, -np.cos(t)])
+    E = np.array([0.0, 0.0, 49.0])
+    theirs = Refractionizer().correct_pupil_circle(np.array([[*E, *g, 1.2]]))[0][:3]
+    assert np.allclose(cornea_gaze(E, g, 1.2), theirs / np.linalg.norm(theirs), atol=1e-6)
+    assert np.allclose(cornea_gaze(np.array([0.0, 0.0, 95.0]), g), cornea_gaze(E, g), atol=1e-6)  # depth-free
+    # the same eye seen 25° off the camera's axis: the same turn, relative to the line to the camera
+    a = np.radians(25)
+    Rot = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
+    off = cornea_gaze(Rot @ (E * 2), Rot @ g)
+    assert np.allclose(off, Rot @ cornea_gaze(E, g), atol=1e-6)
+    straight = -E / np.linalg.norm(E)  # looking straight into the camera: no turn
+    assert np.degrees(np.arccos(np.clip(cornea_gaze(E, straight) @ straight, -1, 1))) < 0.2

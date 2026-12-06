@@ -43,6 +43,8 @@ from et_sim.drawing import VideoFile, eye_image, scene_image
 EYE_FPS, SCENE_FPS = 30.0, 20.0
 GAP_S = 1.0  # between steps: reading the next instruction (already looking at the next target)
 WARM_UP_RANGE_DEG = 20.0  # look-around: random gaze within ± this of straight ahead
+IRIS_RADIUS_MM = 11.7 / 2  # Rüfer 2005 (issue #47)
+PUPIL_CYCLE_S = 60.0  # issue #47: one slow swing of the pupil's size
 FIXATION_S = 0.8  # warm-up patterns: how long each point is looked at (issue #45)
 CORNERS_DEG = ((-15.0, -10.0), (15.0, -10.0), (15.0, 10.0), (-15.0, 10.0))  # a board's corners, (h, v) Fick degrees
 WARM_UP_PATTERNS = ("random", "corners", "corners + centre", "corners + eye camera", "wide sweep")
@@ -119,10 +121,14 @@ def simulate_session(folder: Path, order: str = "full", rig: Rig = RIG_V1, eye_l
                      scene_lens: LensCalibration = SCENE_LENS,
                      eye_centre_mm: tuple[float, float, float] = EYE_IN_EYE_CAMERA_MM,
                      kappa_deg: tuple[float, float] = (5.0, 1.5), seed: int = 0, video: bool = False,
-                     subject: str = "SIM", warm_up: str = "random", head_drift_mm_per_s: float = 0.0) -> Path:
+                     subject: str = "SIM", warm_up: str = "random", head_drift_mm_per_s: float = 0.0,
+                     pupil_radius_range_mm: tuple[float, float] | None = None) -> Path:
     """video: also write drawn eye.mkv and scene.mkv, for watching only (DECISIONS 118).
     head_drift_mm_per_s: small head movements on the chin rest (issue #46, decision 349): the eyeball wanders as a
-    random walk (this many mm per √s, eye-camera frame); truth.csv gives its position on every frame."""
+    random walk (this many mm per √s, eye-camera frame); truth.csv gives its position on every frame.
+    pupil_radius_range_mm: the pupil changes size (issue #47, decision 358): a slow swing between the two radii (one
+    cycle per PUPIL_CYCLE_S); default a fixed 2 mm. The iris (IRIS_RADIUS_MM, same plane) is written on every frame
+    in EllSeg's iris columns."""
     folder = Path(folder)
     geo = RigGeometry.from_rig(rig)
     eye = SyntheticEye(centre_mm=(float(eye_centre_mm[0]), float(eye_centre_mm[1]), float(eye_centre_mm[2])))
@@ -175,7 +181,8 @@ def simulate_session(folder: Path, order: str = "full", rig: Rig = RIG_V1, eye_l
     (image_dir / "info.json").write_text(json.dumps({"undistort": True, "simulated": True}))
     with (open(image_dir / "ellipses.csv", "w", newline="") as fe, open(folder / "truth.csv", "w", newline="") as ft):
         ell, truth = csv.writer(fe), csv.writer(ft)
-        ell.writerow(["frame", "t", "found", "cx", "cy", "major", "minor", "angle", "confidence"])
+        ell.writerow(["frame", "t", "found", "cx", "cy", "major", "minor", "angle", "confidence",
+                      "iris_cx", "iris_cy", "iris_major", "iris_minor", "iris_angle"])
         truth.writerow(["frame", "t", "looking_at_tag", "eye_x", "eye_y", "eye_z", "optical_x", "optical_y",
                         "optical_z", "sight_x", "sight_y", "sight_z", "target_x", "target_y", "target_z"])
         eye_video = VideoFile(folder / "eye.mkv", eye_lens.resolution) if video else None
@@ -197,10 +204,16 @@ def simulate_session(folder: Path, order: str = "full", rig: Rig = RIG_V1, eye_l
             pupil = np.asarray(eye.centre_mm) + eye.pupil_distance_mm * optical_cam
             if optical_cam @ -pupil <= 0:  # pupil turned away from the eye camera
                 e = None
-                ell.writerow([i, repr(float(ti)), False, "", "", "", "", "", 0.0])
+                ell.writerow([i, repr(float(ti)), False, "", "", "", "", "", 0.0, "", "", "", "", ""])
             else:
+                if pupil_radius_range_mm is not None:  # the pupil changes size (issue #47)
+                    lo, hi = pupil_radius_range_mm
+                    r_i = lo + (hi - lo) * (0.5 - 0.5 * np.cos(2 * np.pi * (ti - eye_t[0]) / PUPIL_CYCLE_S))
+                    eye = SyntheticEye(centre_mm=eye.centre_mm, pupil_radius_mm=float(r_i))
                 e = eye.ellipse(optical_cam, eye_lens)
-                ell.writerow([i, repr(float(ti)), True, *e.center, e.major, e.minor, e.angle, 1.0])
+                iris = SyntheticEye(centre_mm=eye.centre_mm, pupil_radius_mm=IRIS_RADIUS_MM).ellipse(optical_cam, eye_lens)
+                ell.writerow([i, repr(float(ti)), True, *e.center, e.major, e.minor, e.angle, 1.0,
+                              *iris.center, iris.major, iris.minor, iris.angle])
             if eye_video:
                 eye_video.write(eye_image(eye.centre_mm, optical_cam, e, eye_lens))
             sight_s = geo.rig_dir_to_scene(sight_rig / np.linalg.norm(sight_rig))

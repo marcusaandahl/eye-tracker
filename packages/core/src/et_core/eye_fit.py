@@ -117,24 +117,30 @@ def fit_gaze(E: np.ndarray, r: float, g0: np.ndarray, e: Ellipse, K: np.ndarray)
     return g_of(p)
 
 
-def fit_shared(gazes: list[np.ndarray], ellipses: list[Ellipse], K: np.ndarray, E0: np.ndarray, r0: float
-               ) -> tuple[np.ndarray, float]:
+def fit_shared(gazes: list[np.ndarray], ellipses: list[Ellipse], K: np.ndarray, E0: np.ndarray, r0: float,
+               radii: list[float] | None = None) -> tuple[np.ndarray, float]:
     """The eyeball and pupil radius, given each frame's gaze. The radius is fitted as its logarithm (always positive,
-    no hard floor to get stuck on); only the depth is kept within DEPTH_MM."""
+    no hard floor to get stuck on); only the depth is kept within DEPTH_MM. radii: each frame's pupil radius known
+    (from the iris, issue #47): then only the eyeball is fitted."""
+    def r_of(x: np.ndarray, k: int) -> float:
+        return radii[k] if radii is not None else float(np.exp(x[3]))
+
     def f(x: np.ndarray) -> np.ndarray:
-        return np.concatenate([ellipse_params_residual(x[:3], g, float(np.exp(x[3])), K, e)
-                               for g, e in zip(gazes, ellipses)])
+        return np.concatenate([ellipse_params_residual(x[:3], g, r_of(x, k), K, e)
+                               for k, (g, e) in enumerate(zip(gazes, ellipses))])
 
     def clip(x: np.ndarray) -> np.ndarray:
         x = x.copy()
         x[2] = np.clip(x[2], *DEPTH_MM)
         return x
-    x = _lm(f, np.array([*E0, np.log(max(r0, 1e-3))]), iters=40, clip=clip)
-    return x[:3], float(np.exp(x[3]))
+    x0 = np.array([*E0]) if radii is not None else np.array([*E0, np.log(max(r0, 1e-3))])
+    x = _lm(f, x0, iters=40, clip=clip)
+    return x[:3], (float(np.median(radii)) if radii is not None else float(np.exp(x[3])))
 
 
 def fit_joint(gazes: list[np.ndarray], ellipses: list[Ellipse], K: np.ndarray, E0: np.ndarray, r0: float,
-              iters: int = 60, h: float = 1e-5) -> tuple[np.ndarray, float, list[np.ndarray]]:
+              iters: int = 60, h: float = 1e-5, radii: list[float] | None = None
+              ) -> tuple[np.ndarray, float, list[np.ndarray]]:
     """The eyeball, the pupil radius and every frame's gaze at once (Levenberg-Marquardt). A gaze only touches its own
     frame's 5 residuals, so the Jacobian is filled block by block."""
     n = len(gazes)
@@ -146,7 +152,8 @@ def fit_joint(gazes: list[np.ndarray], ellipses: list[Ellipse], K: np.ndarray, E
         return g / np.linalg.norm(g)
 
     def frame_res(i: int, E: np.ndarray, logr: float, p: np.ndarray) -> np.ndarray:
-        return ellipse_params_residual(E, gaze(i, p), float(np.exp(logr)), K, ellipses[i])
+        r_i = radii[i] if radii is not None else float(np.exp(logr))  # #47: known from the iris
+        return ellipse_params_residual(E, gaze(i, p), r_i, K, ellipses[i])
 
     x = np.concatenate([np.asarray(E0, float), [np.log(max(r0, 1e-3))], np.zeros(2 * n)])
 
@@ -156,7 +163,7 @@ def fit_joint(gazes: list[np.ndarray], ellipses: list[Ellipse], K: np.ndarray, E
     cost, lam = float(r @ r), 1e-3
     for _ in range(iters):
         J = np.zeros((5 * n, 4 + 2 * n))
-        for k in range(4):  # the shared numbers touch every frame
+        for k in range(3 if radii is not None else 4):  # the shared numbers touch every frame
             dx = np.zeros_like(x)
             dx[k] = h
             J[:, k] = (all_res(x + dx) - r) / h
@@ -177,22 +184,23 @@ def fit_joint(gazes: list[np.ndarray], ellipses: list[Ellipse], K: np.ndarray, E
                 break
         else:
             lam *= 4
-    return x[:3], float(np.exp(x[3])), [gaze(i, x[4 + 2 * i:6 + 2 * i]) for i in range(n)]
+    r_out = float(np.median(radii)) if radii is not None else float(np.exp(x[3]))
+    return x[:3], r_out, [gaze(i, x[4 + 2 * i:6 + 2 * i]) for i in range(n)]
 
 
 START_DEPTHS_MM = (30.0, 50.0, 75.0, 100.0, 150.0)  # several starts: the fit has local minima (pupil shrinking)
 
 
-def fit_shared_multistart(gazes: list[np.ndarray], ellipses: list[Ellipse], K: np.ndarray, E0: np.ndarray
-                          ) -> tuple[np.ndarray, float, float]:
+def fit_shared_multistart(gazes: list[np.ndarray], ellipses: list[Ellipse], K: np.ndarray, E0: np.ndarray,
+                          radii: list[float] | None = None) -> tuple[np.ndarray, float, float]:
     """fit_shared from pye3d's eyeball and from START_DEPTHS_MM along the camera's line through it; the best fit
     (lowest cost) wins. Returns (eyeball, radius, cost)."""
     u = np.asarray(E0, float) / np.linalg.norm(E0)
     best = (np.asarray(E0, float), 1.0, np.inf)
     for start in [np.asarray(E0, float), *[u * d for d in START_DEPTHS_MM]]:
-        E, r = fit_shared(gazes, ellipses, K, start, radius_from_size(start, gazes, ellipses, K))
-        c = float(np.sum(np.concatenate([ellipse_params_residual(E, g, r, K, e)
-                                         for g, e in zip(gazes, ellipses)]) ** 2))
+        E, r = fit_shared(gazes, ellipses, K, start, radius_from_size(start, gazes, ellipses, K), radii=radii)
+        c = float(np.sum(np.concatenate([ellipse_params_residual(E, g, radii[k] if radii is not None else r, K, e)
+                                         for k, (g, e) in enumerate(zip(gazes, ellipses))]) ** 2))
         if c < best[2] and r > 0.3:  # a collapsed pupil is not a fit
             best = (E, r, c)
     return best
@@ -249,9 +257,73 @@ def fit_frame_follow(E_prev: np.ndarray, g0: np.ndarray, r: float, K: np.ndarray
     return E, g, float(np.sqrt(np.mean(ellipse_params_residual(E, g, r, K, e) ** 2)))
 
 
+CORNEA_DEPTH_MM = 49.0  # decision 366: the edge of pye3d's refraction training (eyeball 26-49 mm away)
+CORNEA_RADIUS_MM = (0.5, 3.8)  # its training range of pupil radii
+
+
+def _to_axis(u: np.ndarray) -> np.ndarray:
+    """The rotation taking the unit vector u onto the camera's axis (0, 0, 1)."""
+    z = np.array([0.0, 0.0, 1.0])
+    v, c = np.cross(u, z), float(u @ z)
+    if np.linalg.norm(v) < 1e-12:
+        return np.eye(3) if c > 0 else np.diag([1.0, -1.0, -1.0])
+    vx = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    return np.eye(3) + vx + vx @ vx / (1 + c)
+
+
+_REFRACTION = None
+
+
+def cornea_gaze(E: np.ndarray, g: np.ndarray, r: float = 2.0) -> np.ndarray:
+    """The gaze turned by the cornea (issue #49, decisions 363, 366): pye3d's own refraction correction, evaluated
+    with the eye moved onto the camera's axis at CORNEA_DEPTH_MM (its correction breaks beyond its training depths;
+    its gaze turn is near-constant from 49 to 90 mm), keeping the gaze's angle to the line to the camera; turned
+    back after. Only the gaze is borrowed; the eyeball and pupil size stay ours."""
+    global _REFRACTION
+    if _REFRACTION is None:
+        from pye3d.refraction import Refractionizer
+        _REFRACTION = Refractionizer()
+    E = np.asarray(E, float)
+    Rot = _to_axis(E / np.linalg.norm(E))
+    g_axis = Rot @ (np.asarray(g, float) / np.linalg.norm(g))
+    rr = float(np.clip(r, *CORNEA_RADIUS_MM))
+    out = _REFRACTION.correct_pupil_circle(np.array([[0.0, 0.0, CORNEA_DEPTH_MM, *g_axis, rr]]))[0][:3]
+    out = Rot.T @ out
+    return out / np.linalg.norm(out)
+
+
+IRIS_MM = 11.7  # the iris's mean width (Rüfer 2005; issue #47, decision 354)
+IRIS_TOLERANCE = 0.15  # decision 355: an iris width within 15 % of the session's median
+RATIO_WINDOW_S = 1.0  # decision 355: the pupil/iris ratio smoothed over 1 s
+
+
+def pupil_radii_from_iris(frames: list[tuple[int, TrackedFrame]], min_confidence: float = MIN_CONFIDENCE
+                          ) -> dict[int, float]:
+    """Each frame's 3D pupil radius from the iris (decisions 354-355): IRIS_MM × pupil width / iris width / 2, from
+    trusted frames (confident, iris within 15 % of the median), smoothed over RATIO_WINDOW_S; other frames take the
+    trusted frames around them."""
+    widths = [f.eye.iris_major_px for _, f in frames if f.eye is not None and np.isfinite(f.eye.iris_major_px)]
+    if not widths:
+        return {}
+    med = float(np.median(widths))
+    trusted = [(f.t, f.eye.ellipse.major / f.eye.iris_major_px) for _, f in frames  # type: ignore[union-attr]
+               if f.eye is not None and np.isfinite(f.eye.iris_major_px) and float(f.eye.ellseg_confidence) >= min_confidence
+               and abs(f.eye.iris_major_px - med) <= IRIS_TOLERANCE * med]
+    if not trusted:
+        return {}
+    tt = np.array([t for t, _ in trusted])
+    rr = np.array([r for _, r in trusted])
+    out = {}
+    for i, f in frames:
+        near = np.abs(tt - f.t) <= RATIO_WINDOW_S / 2
+        ratio = float(np.median(rr[near])) if near.any() else float(rr[int(np.argmin(np.abs(tt - f.t)))])
+        out[i] = IRIS_MM * ratio / 2.0
+    return out
+
+
 def fit_ellipses(frames: list[TrackedFrame], segments: list[Segment], K: np.ndarray,
                  min_confidence: float = MIN_CONFIDENCE, scope: str = "board", per_frame: bool = False,
-                 follow: float | None = None) -> list[TrackedFrame]:
+                 follow: float | None = None, iris_size: bool = False, cornea: bool = False) -> list[TrackedFrame]:
     """Every kept frame's eyeball and gaze replaced by the fit; pye3d's own kept for the video. scope "board": one
     eyeball per board; "session": one for the whole session (decision 347 a). per_frame: then each frame solved
     exactly with the fitted pupil size, its eyeball free (decision 347 p)."""
@@ -271,14 +343,18 @@ def fit_ellipses(frames: list[TrackedFrame], segments: list[Segment], K: np.ndar
         gazes = {i: np.asarray(f.eye.optical_cam, float) for i, f in board}  # type: ignore[union-attr]
         r = radius_from_size(E, [gazes[i] for i, _ in pick], [f.eye.ellipse for _, f in pick], K)  # type: ignore[union-attr]
         pg, pe = [gazes[i] for i, _ in pick], [f.eye.ellipse for _, f in pick]  # type: ignore[union-attr]
-        E, r, _ = fit_shared_multistart(pg, pe, K, E)  # a start for the depth (local minima)
-        E, r, fitted = fit_joint(pg, pe, K, E, r)  # then everything together
+        radii = pupil_radii_from_iris(board, min_confidence) if iris_size else {}  # #47
+        pr = [radii[i] for i, _ in pick] if radii else None
+        E, r, _ = fit_shared_multistart(pg, pe, K, E, radii=pr)  # a start for the depth (local minima)
+        E, r, fitted = fit_joint(pg, pe, K, E, r, radii=pr)  # then everything together
         for (i, _), g in zip(pick, fitted):
             gazes[i] = g
         prev_E, prev_g = E.copy(), None
         for i, f in board:
             eye = f.eye
             assert eye is not None
+            r_session = r
+            r = radii.get(i, r_session) if radii else r_session  # #47: this frame's pupil size from the iris
             g = fit_gaze(E, r, gazes[i], eye.ellipse, K)
             Ef = E.copy()
             res = float(np.sqrt(np.mean(ellipse_params_residual(E, g, r, K, eye.ellipse) ** 2)))
@@ -288,10 +364,13 @@ def fit_ellipses(frames: list[TrackedFrame], segments: list[Segment], K: np.ndar
             elif follow is not None:  # decision 349: the eyeball follows slowly from the session's
                 Ef, g, res = fit_frame_follow(prev_E, g, r, K, eye.ellipse, follow)
                 prev_E = Ef
-            out[i] = replace(f, eye=replace(eye, eye_cam=Ef, optical_cam=g, pupil_centre_cam=Ef + PYE3D_SPHERE_MM * g,
+            seen = g  # the pupil as the camera sees it (drawn); the gaze turned by the cornea (#49)
+            g = cornea_gaze(Ef, g, r) if cornea else g
+            out[i] = replace(f, eye=replace(eye, eye_cam=Ef, optical_cam=g, pupil_centre_cam=Ef + PYE3D_SPHERE_MM * seen,
                                             fit_residual_px=res,
                                             pupil_radius_mm=r, pye3d_eye_cam=np.asarray(eye.eye_cam),
                                             pye3d_optical_cam=np.asarray(eye.optical_cam),
                                             pye3d_pupil_cam=eye.pupil_centre_cam,
                                             pye3d_pupil_radius_mm=eye.pupil_radius_mm))
+            r = r_session
     return out

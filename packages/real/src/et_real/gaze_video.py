@@ -103,14 +103,15 @@ def circle_outline(centre_mm: Vector3Like, normal: Vector3Like, radius_mm: float
 
 
 MOVED_SPHERE, MOVED_PUPIL = (0, 200, 0), (255, 255, 0)  # #46: after the move, green sphere and cyan pupil (BGR)
+EYEBALL_MM = 12.0  # #47 (decision 360): the fitted eyeball drawn at its anatomical size
 
 
 def draw_eyeball(img: Image, centre_mm: Vector3Like, K: np.ndarray, warmed_up: bool,
-                 colour: tuple[int, int, int] | None = None) -> None:
+                 colour: tuple[int, int, int] | None = None, radius_mm: float = PYE3D_SPHERE_MM) -> None:
     """pye3d's eyeball on the eye image: centre cross and outline; grey before warm-up, blue after (decision 284);
     `colour` overrides (the moved eyeball of #46)."""
     colour, width = (colour, 2) if colour is not None else (EYEBALL_BLUE, 2) if warmed_up else (EYEBALL_GREY, 1)
-    centre, outline = eyeball_outline(centre_mm, K)
+    centre, outline = eyeball_outline(centre_mm, K, radius_mm)
     cv2.polylines(img, [np.round(outline).astype(np.int32)], True, colour, width)
     cv2.drawMarker(img, (int(round(centre[0])), int(round(centre[1]))), colour, cv2.MARKER_CROSS, 16, width)
 
@@ -164,9 +165,10 @@ def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undis
             before = (geo.scene_to_eye([float(eb[f"eye_before_{a}"]) for a in "xyz"])
                       if eb.get("eye_before_x", "") not in ("", "nan") else centre)
             moved = not np.allclose(before, centre)  # issue #46: pye3d before and after the move
-            draw_eyeball(eye, before, s.eye_lens.K, eb["warmed_up"] == "True")
-            if moved:
-                draw_eyeball(eye, centre, s.eye_lens.K, True, colour=MOVED_SPHERE)
+            if moved:  # decision 360: only the eyeball in use, at its anatomical size
+                draw_eyeball(eye, centre, s.eye_lens.K, True, colour=MOVED_SPHERE, radius_mm=EYEBALL_MM)
+            else:
+                draw_eyeball(eye, before, s.eye_lens.K, eb["warmed_up"] == "True")
             if eb.get("pupil_radius_mm", "") not in ("", "nan"):  # pye3d's own pupil ellipse (decision 311)
                 pc = geo.scene_to_eye([float(eb[f"pupil_{a}"]) for a in "xyz"])
                 n = geo.scene_dir_to_eye([float(eb[f"gaze_{a}"]) for a in "xyz"])
@@ -181,7 +183,7 @@ def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undis
                         pc0 = pc - centre + before
                 else:
                     pc0, n0, r0 = pc - centre + before, n, r_mm
-                for c, nn, rr, col in ((pc0, n0, r0, PYE3D_PUPIL), *(((pc, n, r_mm, MOVED_PUPIL),) if moved else ())):
+                for c, nn, rr, col in (((pc, n, r_mm, MOVED_PUPIL),) if moved else ((pc0, n0, r0, PYE3D_PUPIL),)):
                     if np.all(np.isfinite(c)) and np.isfinite(rr) and rr > 0:
                         pts = circle_outline(c, nn, rr, s.eye_lens.K)
                         cv2.polylines(eye, [np.round(pts).astype(np.int32)], True, col, 1, cv2.LINE_AA)

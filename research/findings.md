@@ -602,3 +602,19 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **The exact per-frame fit (p) is the best result:** it removes the upward lean the pipeline has had all along (signed vertical −1.9…−2.6° → −0.1…+0.4° on every board) and lowers the error at 2–3 m, but more than doubles the failures (decision 339 not met).
 - **Why, as far as the data shows:** (1) the cornea: our fits project the pupil through a plain camera, but the real pupil is seen through the cornea, which magnifies and shifts it more as the eye turns; pye3d models that, our fits do not (the simulator has no cornea either, which is why it works there); (2) the researcher, from the videos: the fitted eyeball grows and shrinks with the pupil's size, which changes with refocusing between distances and with light (#41's calibration-moment lead, F28), and settles the longer a target is fixated. Follow-up issue: normalise the pupil with the iris before pye3d.
 - Today's fixed pye3d stays the default; the cornea-aware fit is future work.
+
+## F42 — #47 and #49: our own eye fit looks right but aims wrong; the cornea correction does not close the gap (#47, #49)
+*2026-12-06. Our least-squares eye model (#46) with each frame's pupil size from EllSeg's iris (11.7 mm × pupil/iris width), the eyeball re-anchored per board and drifting slowly; then pye3d's cornea correction on its gaze (only the gaze turn, evaluated at 49 mm, the edge of its training; its size and eyeball corrections break beyond 60 mm). Decisions 354–366; 14:05 videos `_pye3d-fit-follow_iris-pupil` and `…_cornea`, stills in data/checks/.*
+
+| Version | Gaze 1 / 2 / 3 m | Failures | Eyeball |
+|---|---|---|---|
+| today: pye3d fixed | 4.34 / 4.58 / 4.27° | 25 | 22–86 mm, too big on video |
+| one eyeball, iris pupil | 6.46 / 26.85 / 30.77° | 109 | 73–98 mm, steady |
+| exact per frame, iris pupil | 7.95 / 16.98 / 35.43° | 107 | 81–110 mm, shaky |
+| drifting per board, iris pupil | 15.20 / 43.70 / 41.30° (h −4.2…−7.7, v −2.2…+4.3) | 140 | 90–115 mm, looks right |
+| + pye3d's cornea correction | 15.29 / 51.31 / 47.70° (h −4.5…−8.4, v −3.7…+4.6) | 149 | unchanged |
+
+- **In simulation the iris fixes a changing pupil:** a pupil swinging 2.4–6 mm makes a one-size fit's eyeball wander 7.4 mm (30 mm at the 90th percentile); with the iris setting each frame's size, 0.22 mm.
+- **On real data the eyeball is now where the iris says** (90–115 mm vs the iris alone 87–101 mm), the ellipses match EllSeg's to about 1 px, and the researcher judges the drifting per-board version to look right on video (after re-anchoring per board removed a ~90° turn at 2–3 m).
+- **But its gaze is 3–10× worse than today's pye3d**, and gets worse with distance. pye3d's cornea correction (about 2.5 / 5 / 8° for eyes turned 15 / 30 / 45° from the camera) makes it slightly worse, so the missing cornea is not the main cause, as far as the borrowed correction can show.
+- **What looks right and what aims right are opposite** on our rig: the misplaced pye3d eyeball (about 32 mm) gives the best gaze. Kappa and the rig geometry have only ever been fitted with that eyeball; a right-placed eyeball may be exposing errors elsewhere (the rig measurements, how the gaze is carried to the scene camera, the targets). A cornea of our own (#49's option 2) is future work.

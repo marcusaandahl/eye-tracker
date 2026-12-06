@@ -135,6 +135,8 @@ class GazeSettings:
     glint_crop: bool = False  # the crop centred on the LEDs' glints instead (issue #33, DECISIONS 277-283)
     detector: str = "ellseg"  # or a non-ML one: "hough", "blob" (issue #35, DECISIONS 291-294)
     pye3d_move: bool = False  # pye3d never fixed, its eyeball moved onto EllSeg's pupils (issue #46, DECISIONS 337-342)
+    cornea: bool = False  # #49: the fitted gaze turned by pye3d's cornea correction (DECISIONS 363-366)
+    pupil_from_iris: bool = False  # #47: each frame's pupil size from the iris in the pye3d_fit (DECISIONS 354-358)
     pye3d_fit: str = ""  # pye3d's model fitted to EllSeg's whole ellipses (issue #46): "free" / "fixed" (one eyeball
     # per board, DECISIONS 343-345), "session" (one per session), "per-frame" (exact per frame, DECISION 347)
     min_confidence: float = 0.8  # DECISIONS 99
@@ -155,6 +157,8 @@ class GazeSettings:
                 + ("" if self.detector == "ellseg" else f"_detector-{self.detector}")
                 + ("_pye3d-moved" if self.pye3d_move else "")
                 + (f"_pye3d-fit-{self.pye3d_fit}" if self.pye3d_fit else "")
+                + ("_iris-pupil" if self.pupil_from_iris else "")
+                + ("_cornea" if self.cornea else "")
                 + ("" if self.check_darker else "_darker-off") + ("" if self.check_size else "_size-off")
                 + ("" if self.fixed_eyeball else "_fixed-off")
                 + ("_fresh-per-board" if self.fresh_per_board else "")
@@ -188,6 +192,7 @@ class EyeSample:
     pye3d_pupil_cam: PointMM | None = None
     pye3d_pupil_radius_mm: float = float("nan")
     fit_residual_px: float = float("nan")  # #46: the leftover ellipse mismatch after the fit (RMS px)
+    iris_major_px: float = float("nan")  # EllSeg's iris width (issue #47)
 
 
 @dataclass(frozen=True)
@@ -416,7 +421,8 @@ def track_eye(folder: Path, settings: GazeSettings = GazeSettings()) -> EyeTrack
             est = model.update(e, t, confidence=1.0)
             sample = EyeSample(est.warmed_up, np.asarray(est.eyeball_centre_mm, float),
                                np.asarray(est.gaze_direction, float), e, np.asarray(est.pupil_centre_mm, float),
-                               est.pupil_radius_mm, float(est.model_confidence), float(r["confidence"]))
+                               est.pupil_radius_mm, float(est.model_confidence), float(r["confidence"]),
+                               iris_major_px=float(measure("iris_major") or float("nan")))
         tracked.append(TrackedFrame(int(r["frame"]), t, drop, sample))
     if settings.pye3d_move:  # issue #46: pye3d free, its eyeball moved onto EllSeg's pupils
         from et_core.eye_move import move_eyeballs
@@ -424,10 +430,11 @@ def track_eye(folder: Path, settings: GazeSettings = GazeSettings()) -> EyeTrack
     if settings.pye3d_fit:  # issue #46: pye3d's model fitted to EllSeg's whole ellipses
         from et_core.eye_fit import fit_ellipses
         from et_core.eye_fit import FOLLOW_PX_PER_MM
-        scope = "session" if settings.pye3d_fit in ("session", "per-frame", "follow") else "board"
+        scope = "session" if settings.pye3d_fit in ("session", "per-frame") else "board"  # follow: per board (360)
         tracked = fit_ellipses(tracked, list(s.segments), s.eye_lens.K, scope=scope,
                                per_frame=settings.pye3d_fit == "per-frame",
-                               follow=FOLLOW_PX_PER_MM if settings.pye3d_fit == "follow" else None)
+                               follow=FOLLOW_PX_PER_MM if settings.pye3d_fit == "follow" else None,
+                               iris_size=settings.pupil_from_iris, cornea=settings.cornea)
     return EyeTrack(s, settings, tracked, targets, tag_seen)
 
 
