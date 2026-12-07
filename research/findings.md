@@ -657,3 +657,20 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **Kappa from the 1 m centre grid target: 0.4–0.7° better at every distance**, the same failures (26 vs 25).
 - **Progressive recalibration: the best at 2–3 m** (3.15° at 3 m on both versions, up to 1.1° better), but 5–6 more failures, from the early targets scored with few known.
 - **The green version gains as much as today's:** the calibration lever and the eye model are independent.
+
+## F46 — F45 does not generalise: on S02 the calibration recording is already best, and calibrating elsewhere adds failures (#50, Q327)
+*2026-12-07, 12 sessions (S01 × 7, S02 × 5), today's version and the green one; kappa from the calibration recording, the 1 m centre grid target, or both combined; the 1 m centre target left out of the scoring. Decisions 385–386; S02 15:27 stills in data/checks/s02-1527.png.*
+
+| Kappa from | S01: 1 / 2 / 3 m, failures | S02: 1 / 2 / 3 m, failures |
+|---|---|---|
+| calibration recording (today) | 4.55 / 4.58 / 4.27° (v −2.69 / −2.58 / −1.94), 25 | 4.23 / 3.44 / 3.79° (v −0.85 / −0.21 / +0.21), 38 |
+| 1 m centre grid target | 3.96 / 3.88 / 3.71°, 26 | 3.96 / 3.93 / 4.31°, 44 |
+| both combined | 4.35 / 4.22 / 3.98°, 25 | 4.03 / 3.41 / 3.67°, 52 |
+| green, calibration recording | 5.03 / 4.33 / 4.29°, 25 | 4.35 / 3.20 / 3.69°, 39 |
+| green, 1 m centre grid target | 4.46 / 4.11 / 3.62°, 26 | 4.03 / 3.80 / 4.80°, 45 |
+| green, both combined | 4.96 / 3.98 / 4.00°, 26 | 4.03 / 3.52 / 4.22°, 53 |
+
+- **The upward lean is S01's, not the method's:** S02 calibrated on the calibration recording has none (vertical −0.85…+0.21°).
+- **On S02 both alternatives add failures** (+6 to +14): a single bad recording, like tag 13 in 15:27, pulls kappa off whether used alone or combined.
+- **S02 15:27's failures are pye3d's gaze flipping** (tags 12, 13: pye3d's pupil jumps from above to below the eye, the gaze points 60–70° down-right; F17's flip in a new person, likely because S02's eye faces the camera more squarely, so the pupil looks rounder and its two possible tilts are harder to tell apart) **and the lid** (tag 15, looking down). Both versions flip alike (the green one uses pye3d's gaze).
+- **Kappa stays on the calibration recording;** F45 is reported as an S01 result.
