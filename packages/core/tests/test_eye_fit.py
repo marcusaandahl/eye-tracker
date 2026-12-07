@@ -134,3 +134,36 @@ def test_the_eyeball_and_the_gaze_can_come_from_different_models():
     theirs_eye = mix_models([f], "pye3d-eye")[0].eye
     assert np.allclose(theirs_eye.eye_cam, [0.0, 0.0, 32.0]) and np.allclose(theirs_eye.optical_cam, [0.0, 0.1, -1.0])
     assert "_mix-pye3d-gaze" in GazeSettings(pye3d_fit="follow", fit_mix="pye3d-gaze").run_name
+
+
+@pytest.mark.parametrize("mode", ["shape", "place"])
+def test_pye3d_on_our_eyeball_reproduces_the_true_gaze(tmp_path, mode):
+    """Decisions 391, 394 (#52): pye3d's eyeball set to our green eyeball on every frame; pye3d computes the gaze
+    itself, from the ellipse's shape or from the pupil's place; on a perfect eye the result is exact."""
+    f = simulate_session(tmp_path / "2026-01-01_000001_SIM_full", order="solo_full")
+    s = GazeSettings(refraction=False, pye3d_fit="follow", pupil_from_iris=True, pye3d_on_ours=mode)
+    assert f"_pye3d-on-ours-{mode}" in s.run_name
+    tr = track_eye(f, s)
+    kept = [x for x in tr.frames if x.eye is not None and x.eye.warmed_up]
+    assert all(np.allclose(x.eye.pye3d_eye_cam, x.eye.eye_cam) for x in kept)  # pye3d used our eyeball
+    ev = evaluate(tr)
+    errs = [r["error_known_depth_deg"] for r in ev.results if r["tag_id"] is not None and r["error_known_depth_deg"] is not None]
+    assert np.nanmedian(errs) < 0.5
+
+
+@pytest.mark.parametrize("tilt", ["boards", "previous"])
+def test_a_planted_flip_is_undone_by_the_tilt_rule(tmp_path, monkeypatch, tilt):
+    """Decision 396 (#52): pye3d's choice between the pupil's two tilts forced to the wrong one on every frame after
+    the warm-up; choosing towards the boards puts the gaze back (on a perfect eye: near zero error). 'previous'
+    alone cannot recover a flip that is there from the start, so it is checked as boards-then-previous."""
+    import et_core.eye_model as em
+    f = simulate_session(tmp_path / "2026-01-01_000001_SIM_full", order="solo_full")
+    base = dict(refraction=False, pye3d_fit="follow", pupil_from_iris=True, pye3d_on_ours="shape")
+    right = track_eye(f, GazeSettings(**base, pye3d_tilt="pye3d"))
+    own = em.pye3d_choice
+    monkeypatch.setattr(em, "pye3d_choice", lambda model, pair: 1 - own(model, pair))  # always the other one
+    flipped = track_eye(f, GazeSettings(**base, pye3d_tilt="pye3d"))
+    cured = track_eye(f, GazeSettings(**base, pye3d_tilt="boards" if tilt == "boards" else "boards+previous"))
+    med = lambda tr: np.nanmedian([r["error_known_depth_deg"] for r in evaluate(tr).results
+                                   if r["tag_id"] is not None and r["error_known_depth_deg"] is not None])
+    assert med(right) < 0.5 and med(flipped) > 5.0 and med(cured) < 0.5

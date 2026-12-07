@@ -205,3 +205,10 @@
 - **2026-12-07** — Q327 yes: kappa from the calibration recording and the 1 m centre target combined, tested on S01 and S02; new issue [#51](https://github.com/marcusaandahl/eye-tracker/issues/51) (decision 384): a hypothesis for the remaining ~4°; S01-vs-population caveat (decision 385); S02 15:27 videos.
 - **2026-12-07** — #50 F46 (decision 386): F45 does not generalise; S02 has no upward lean and loses with either alternative; kappa stays on the calibration recording. S02 15:27 fails by pye3d's gaze flipping (tags 12–13) and the lid (tag 15).
 - **2026-12-07** — [#50](https://github.com/marcusaandahl/eye-tracker/issues/50) closed with F43–F46 (decision 387); the green version flips alike on S02 15:27; new issue [#52](https://github.com/marcusaandahl/eye-tracker/issues/52) (decision 388): choose the pupil's tilt with our eyeball.
+- **2026-12-07** — #52 prioritised (decision 389); eyeball size kept.
+- **2026-12-07** — #52 reframed (decision 390): pye3d computes its gaze with our green eyeball; results as a table.
+- **2026-12-07** — #52 grill Q329–Q332 (decisions 391–394): pye3d on our eyeball, gaze by shape and by place, cornea as is and at 49 mm, red pye3d overlay, table + videos of the worst S01/S02 runs.
+- **2026-12-07** — #52 F47 (decision 395): A2 (pye3d on our eyeball, shape, cornea at 49 mm) — S02 failures 40 → 9 and flips fixed, S01 better at 2–3 m but 25 → 44 failures; A1/B fail.
+- **2026-12-07** — #52 Q334 (decision 396): A2 with a steady eyeball, the tilt chosen by continuity or towards the boards; green vs A2 explained.
+- **2026-12-07** — #52 F48 (decision 398): pye3d on our steady eyeball with the tilt towards the boards: S01 3.98 / 3.12 / 3.26° (2 failures vs 25), S02 3.43 / 3.01 / 3.01° (5 vs 40); meets the rule on both people.
+- **2026-12-07** — [#52](https://github.com/marcusaandahl/eye-tracker/issues/52) closed (decision 399): pye3d on our steady eyeball with the tilt towards the boards is the new pipeline (S01 2 failures vs 25, S02 5 vs 40); default from #43.

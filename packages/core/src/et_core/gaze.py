@@ -139,6 +139,9 @@ class GazeSettings:
     glint_crop: bool = False  # the crop centred on the LEDs' glints instead (issue #33, DECISIONS 277-283)
     detector: str = "ellseg"  # or a non-ML one: "hough", "blob" (issue #35, DECISIONS 291-294)
     pye3d_move: bool = False  # pye3d never fixed, its eyeball moved onto EllSeg's pupils (issue #46, DECISIONS 337-342)
+    pye3d_on_ours: str = ""  # #52: pye3d computes its gaze on our fitted eyeball: "shape" or "place" (DECISIONS 391)
+    pye3d_tilt: str = "pye3d"  # #52: the pupil's tilt by pye3d's test, "previous", "boards", "boards+previous" (396)
+    pye3d_cornea: str = "pye3d"  # #52: with pye3d_on_ours: "pye3d" (its correction as is) or "49mm" (DECISIONS 392)
     fit_mix: str = ""  # #50: "pye3d-gaze" (our eyeball, pye3d's gaze) or "pye3d-eye" (DECISIONS 370)
     cornea: bool = False  # #49: the fitted gaze turned by pye3d's cornea correction (DECISIONS 363-366)
     pupil_from_iris: bool = False  # #47: each frame's pupil size from the iris in the pye3d_fit (DECISIONS 354-358)
@@ -165,6 +168,9 @@ class GazeSettings:
                 + ("_iris-pupil" if self.pupil_from_iris else "")
                 + ("_cornea" if self.cornea else "")
                 + (f"_mix-{self.fit_mix}" if self.fit_mix else "")
+                + (f"_pye3d-on-ours-{self.pye3d_on_ours}" + ("-cornea49" if self.pye3d_cornea == "49mm" else "")
+                   + (f"-tilt-{self.pye3d_tilt.replace('+', '-')}" if self.pye3d_tilt != "pye3d" else "")
+                   if self.pye3d_on_ours else "")
                 + ("" if self.check_darker else "_darker-off") + ("" if self.check_size else "_size-off")
                 + ("" if self.fixed_eyeball else "_fixed-off")
                 + ("_fresh-per-board" if self.fresh_per_board else "")
@@ -363,6 +369,51 @@ def _read_tags(path: Path) -> list[tuple[Seconds, int, TagCorners]]:
                 for r in csv.DictReader(f)]
 
 
+PREVIOUS_GAP_S = 0.2  # decision 396: "previous" only looks back this far (within one fixation)
+
+
+def _pye3d_on_ours(frames: list[TrackedFrame], model: EyeModel, settings: GazeSettings, s: Session
+                   ) -> list[TrackedFrame]:
+    """Issue #52 (decisions 391-392): on every kept frame, pye3d's eyeball is set to our fitted (green) eyeball and
+    pye3d computes the pupil's tilt, the pupil and the gaze itself; the gaze replaces ours. pye3d's result is kept
+    in the pye3d_* fields (its eyeball = ours) for the red overlay in the video (decision 393)."""
+    rule = settings.pye3d_tilt
+    if rule not in ("pye3d", "previous", "boards", "boards+previous"):
+        raise ValueError(f"unknown pye3d_tilt {rule!r}")
+    assert s.rig is not None
+    forward = np.asarray(RigGeometry.from_rig(s.rig).scene_dir_to_eye([0.0, 0.0, 1.0]), float)  # towards the boards
+    last: tuple[float, np.ndarray] | None = None
+
+    def choose(gazes: list[np.ndarray], pick: int) -> int:
+        def ang(a: np.ndarray, b: np.ndarray) -> float:
+            return float(np.arccos(np.clip(a @ b / np.linalg.norm(a) / np.linalg.norm(b), -1, 1)))
+        if rule in ("previous", "boards+previous") and last is not None and t_now - last[0] <= PREVIOUS_GAP_S:
+            return int(np.argmin([ang(g, last[1]) for g in gazes]))
+        if rule in ("boards", "boards+previous"):
+            return int(np.argmin([ang(g, forward) for g in gazes]))
+        return pick
+
+    out = []
+    t_now = 0.0
+    for f in frames:
+        e = f.eye
+        if e is None:
+            out.append(f)
+            continue
+        t_now = f.t
+        got = model.gaze_on_eyeball(e.ellipse, f.t, np.asarray(e.eye_cam, float),
+                                    from_shape=settings.pye3d_on_ours == "shape", cornea=settings.pye3d_cornea,
+                                    choose=None if rule == "pye3d" else choose)
+        if got is None:  # pye3d gives no circle (rare): the frame keeps the green version's gaze
+            out.append(f)
+            continue
+        n, pc, r = got
+        last = (f.t, np.asarray(n, float))
+        out.append(replace(f, eye=replace(e, optical_cam=n, pye3d_eye_cam=np.asarray(e.eye_cam, float),
+                                          pye3d_optical_cam=n, pye3d_pupil_cam=pc, pye3d_pupil_radius_mm=r)))
+    return out
+
+
 def track_eye(folder: Path, settings: GazeSettings = GazeSettings()) -> EyeTrack:
     folder = Path(folder)
     s = load_session(folder)
@@ -444,6 +495,8 @@ def track_eye(folder: Path, settings: GazeSettings = GazeSettings()) -> EyeTrack
         if settings.fit_mix:  # issue #50: the eyeball from one model, the gaze from the other
             from et_core.eye_fit import mix_models
             tracked = mix_models(tracked, settings.fit_mix)
+        if settings.pye3d_on_ours:  # issue #52: pye3d computes its gaze with our eyeball as its own
+            tracked = _pye3d_on_ours(tracked, model, settings, s)
     return EyeTrack(s, settings, tracked, targets, tag_seen)
 
 

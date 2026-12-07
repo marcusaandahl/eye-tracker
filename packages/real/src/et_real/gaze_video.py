@@ -103,14 +103,18 @@ def circle_outline(centre_mm: Vector3Like, normal: Vector3Like, radius_mm: float
 
 
 MOVED_SPHERE, MOVED_PUPIL = (0, 200, 0), (255, 255, 0)  # #46: after the move, green sphere and cyan pupil (BGR)
+PYE3D_RED = (0, 0, 255)  # #52 (decision 393): pye3d's own model, drawn thin over ours (BGR)
+GAZE_LINE_MM = 15.0  # decision 393: the gaze used, a line this long out of the pupil
 EYEBALL_MM = 12.0  # #47 (decision 360): the fitted eyeball drawn at its anatomical size
 
 
 def draw_eyeball(img: Image, centre_mm: Vector3Like, K: np.ndarray, warmed_up: bool,
-                 colour: tuple[int, int, int] | None = None, radius_mm: float = PYE3D_SPHERE_MM) -> None:
+                 colour: tuple[int, int, int] | None = None, radius_mm: float = PYE3D_SPHERE_MM,
+                 width: int | None = None) -> None:
     """pye3d's eyeball on the eye image: centre cross and outline; grey before warm-up, blue after (decision 284);
     `colour` overrides (the moved eyeball of #46)."""
-    colour, width = (colour, 2) if colour is not None else (EYEBALL_BLUE, 2) if warmed_up else (EYEBALL_GREY, 1)
+    colour, w = (colour, 2) if colour is not None else (EYEBALL_BLUE, 2) if warmed_up else (EYEBALL_GREY, 1)
+    width = w if width is None else width
     centre, outline = eyeball_outline(centre_mm, K, radius_mm)
     cv2.polylines(img, [np.round(outline).astype(np.int32)], True, colour, width)
     cv2.drawMarker(img, (int(round(centre[0])), int(round(centre[1]))), colour, cv2.MARKER_CROSS, 16, width)
@@ -164,9 +168,12 @@ def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undis
             centre = geo.scene_to_eye([float(eb[f"eye_{a}"]) for a in "xyz"])
             before = (geo.scene_to_eye([float(eb[f"eye_before_{a}"]) for a in "xyz"])
                       if eb.get("eye_before_x", "") not in ("", "nan") else centre)
-            moved = not np.allclose(before, centre)  # issue #46: pye3d before and after the move
+            red = "_pye3d-on-ours" in run_dir.name  # #52: pye3d computed on our eyeball, drawn thin red on top
+            moved = red or not np.allclose(before, centre)  # issue #46: pye3d before and after the move
             if moved:  # decision 360: only the eyeball in use, at its anatomical size
                 draw_eyeball(eye, centre, s.eye_lens.K, True, colour=MOVED_SPHERE, radius_mm=EYEBALL_MM)
+                if red:
+                    draw_eyeball(eye, before, s.eye_lens.K, True, colour=PYE3D_RED, radius_mm=EYEBALL_MM, width=1)
             else:
                 draw_eyeball(eye, before, s.eye_lens.K, eb["warmed_up"] == "True")
             if eb.get("pupil_radius_mm", "") not in ("", "nan"):  # pye3d's own pupil ellipse (decision 311)
@@ -183,10 +190,17 @@ def write_gaze_video(session_folder: Path, run_dir: Path, image_dir: Path, undis
                         pc0 = pc - centre + before
                 else:
                     pc0, n0, r0 = pc - centre + before, n, r_mm
-                for c, nn, rr, col in (((pc, n, r_mm, MOVED_PUPIL),) if moved else ((pc0, n0, r0, PYE3D_PUPIL),)):
+                shown = (((pc, n, r_mm, MOVED_PUPIL, 2),) + (((pc0, n0, r0, PYE3D_RED, 1),) if red else ())
+                         if moved else ((pc0, n0, r0, PYE3D_PUPIL, 1),))
+                for c, nn, rr, col, w in shown:
                     if np.all(np.isfinite(c)) and np.isfinite(rr) and rr > 0:
                         pts = circle_outline(c, nn, rr, s.eye_lens.K)
-                        cv2.polylines(eye, [np.round(pts).astype(np.int32)], True, col, 1, cv2.LINE_AA)
+                        cv2.polylines(eye, [np.round(pts).astype(np.int32)], True, col, w, cv2.LINE_AA)
+                if moved and np.all(np.isfinite(pc)):  # decision 393: the gaze used, out of our pupil
+                    a, b = (s.eye_lens.K @ np.asarray(q, float) for q in (pc, np.asarray(pc) + GAZE_LINE_MM * np.asarray(n)))
+                    if a[2] > 0 and b[2] > 0:
+                        cv2.line(eye, (int(a[0] / a[2]), int(a[1] / a[2])), (int(b[0] / b[2]), int(b[1] / b[2])),
+                                 MOVED_PUPIL, 2, cv2.LINE_AA)
             eyeball_note = (f"eyeball {np.linalg.norm(centre):.0f} mm from the camera"
                             + ("" if eb["warmed_up"] == "True" else " (warming up)"))
         e = ellipses.get(int(ie))

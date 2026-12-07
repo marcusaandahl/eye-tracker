@@ -674,3 +674,44 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **On S02 both alternatives add failures** (+6 to +14): a single bad recording, like tag 13 in 15:27, pulls kappa off whether used alone or combined.
 - **S02 15:27's failures are pye3d's gaze flipping** (tags 12, 13: pye3d's pupil jumps from above to below the eye, the gaze points 60–70° down-right; F17's flip in a new person, likely because S02's eye faces the camera more squarely, so the pupil looks rounder and its two possible tilts are harder to tell apart) **and the lid** (tag 15, looking down). Both versions flip alike (the green one uses pye3d's gaze).
 - **Kappa stays on the calibration recording;** F45 is reported as an S01 result.
+
+## F47 — pye3d on our eyeball (A2) fixes S02's flips and is the best on S02; on S01 better at 2–3 m but more failures (#52)
+*2026-12-07, 12 sessions (S01 × 7, S02 × 5). pye3d's eyeball set to our green eyeball on every frame; pye3d computes the tilt, pupil and gaze itself, from the ellipse's shape (A) or the pupil's place (B); cornea by pye3d's own correction (1) or the gaze turn at 49 mm (2). Decisions 391–394.*
+
+| Version | S01: 1 / 2 / 3 m | S01 failures | S02: 1 / 2 / 3 m | S02 failures |
+|---|---|---|---|---|
+| today | 4.34 / 4.58 / 4.27° (v −2.63 / −2.58 / −1.94) | 25 | 4.21 / 3.44 / 3.79° | 40 |
+| green | 4.67 / 4.33 / 4.29° | 25 | 4.24 / 3.20 / 3.69° | 41 |
+| A1 shape, pye3d cornea | 6.31 / 4.15 / 11.46° | 69 | 6.14 / 6.22 / 8.06° | 37 |
+| **A2 shape, cornea at 49 mm** | 4.46 / **3.87 / 3.91°** (v −2.25 / −1.26 / −1.50) | 44 | **3.48 / 3.46 / 2.82°** (v −1.26 / +0.07 / +1.10) | **9** |
+| B1 place, pye3d cornea | 15.30 / 62.98 / 57.97° | 141 | 6.31 / 11.82 / 20.40° | 96 |
+| B2 place, cornea at 49 mm | 15.41 / 51.41 / 47.80° | 149 | 7.61 / 9.53 / 16.34° | 71 |
+
+- **The simulated check passes both ways** (pye3d given the true eyeball reproduces the true gaze).
+- **A2 fixes the flips:** S02 15:27's tags 12 / 13 go from 71.3 / 57.8° (today) to 4.5 / 3.5°; S02 16:02, failed everywhere, goes from 25 failures to 3. S02's failures 40 → 9, its error lower at every distance.
+- **On S01, A2 is better at 2–3 m (−0.7 / −0.4°) but 19 more failures,** mostly in two runs (25 Nov 12:07: 6 → 18; 25 Nov 11:49: 0 → 5); decision 394's rule (fewer failures on both people) is not met on S01.
+- **pye3d's own cornea correction on our ~95 mm eyeball is unusable** (A1), as F42 predicted; the 49 mm gaze turn works.
+- **Reading the gaze from the pupil's place on the eyeball fails (B),** as our own fit did (F43): 1 mm of eyeball error turns the gaze ~5.5°.
+
+## F48 — pye3d on our steady eyeball, the gaze chosen towards the boards: 2 and 5 failures instead of 25 and 40 (#52)
+*2026-12-07, 12 sessions (S01 × 7, S02 × 5). A/B and 1/2 as in F47; our eyeball drifting per board or one per session (steady); the pupil's tilt by pye3d's test, towards the boards (the candidate closer to the scene camera's forward direction), or towards the boards then the previous frame's gaze. Decisions 396–397.*
+
+| Version | S01: 1 / 2 / 3 m | S01 failures | S02: 1 / 2 / 3 m | S02 failures |
+|---|---|---|---|---|
+| today | 4.34 / 4.58 / 4.27° (v −2.63 / −2.58 / −1.94) | 25 | 4.21 / 3.44 / 3.79° (v −0.64 / −0.21 / +0.21) | 40 |
+| green | 4.67 / 4.33 / 4.29° | 25 | 4.24 / 3.20 / 3.69° | 41 |
+| A2 drift, pye3d's test | 4.46 / 3.87 / 3.91° | 44 | 3.48 / 3.46 / 2.82° | 9 |
+| A2 drift, boards | 4.28 / 3.87 / 3.41° | 2 | 3.48 / 2.99 / 2.82° | 5 |
+| A2 steady, pye3d's test | 3.98 / 3.34 / 3.36° | 22 | 3.43 / 3.01 / 2.95° | 8 |
+| **A2 steady, boards** | **3.98 / 3.12 / 3.26°** (h +1.18 / +0.38 / −0.35, v −1.93 / −1.63 / −0.93) | **2** | **3.43 / 3.01 / 3.01°** (h −0.02 / −0.01 / −0.92, v −0.73 / −0.13 / +1.30) | **5** |
+| A1 steady, boards | 3.93 / 3.19 / 3.14° | 2 | 4.62 / 3.29 / 3.14° | 9 |
+| any, boards then previous | 50–83° | 145–161 | 3–13° | 44–78 |
+| B (place), any cure | 5–63° | 122–149 | 6–36° | 71–124 |
+
+- **Towards the boards removes nearly every failure** with pye3d on our eyeball: S01 44 → 2, S02 9 → 5 (drifting); 22 → 2 and 8 → 5 (steady). The flips were most of the failures.
+- **The steady eyeball (one per session) is better than the drifting one** at every distance on S01 (−0.3 to −0.75°); on S02 about equal. Its tilt choice is right more often (22 vs 44 failures before the boards rule).
+- **A2 steady with the boards rule meets decision 394 on both people:** fewer failures (25 → 2, 40 → 5) and every board better (S01 −0.36 / −1.46 / −1.01°, S02 −0.78 / −0.43 / −0.78°); the upward lean shrinks on S01 (−2.6 → −1.9 / −1.6 / −0.9°).
+- **With the steady eyeball and the boards rule, pye3d's own cornea correction (A1) works too** (S01 as good as A2; S02 slightly worse, 9 failures).
+- **Adding the previous-frame rule breaks everything** (50–83° on S01): once a frame picks wrong (a blink, a jump between targets within 0.2 s), it carries the wrong choice on; not investigated further.
+- **Reading the gaze from the pupil's place (B) fails with any cure,** as in F43/F47.
+- **The boards rule is prior knowledge of the task** (the person looks at the boards): legitimate here, a limitation for general use.

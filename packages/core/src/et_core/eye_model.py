@@ -21,6 +21,8 @@ Outputs are mm in eye-camera coordinates (ADR 0002).
 
 from __future__ import annotations
 
+from typing import Callable
+
 from dataclasses import dataclass
 
 import numpy as np
@@ -62,6 +64,11 @@ def _range_failures(out: dict) -> tuple[str, ...]:
     return tuple(fails)
 
 
+def pye3d_choice(model, pair) -> int:
+    """Which of the pupil's two candidate circles pye3d's own test picks (0 or 1), with the model's eyeball."""
+    return 0 if model._disambiguate_circle_3d_pair(pair) is pair[0] else 1
+
+
 class EyeModel:
     def __init__(self, lens: LensCalibration, refraction: bool, lens_centre_correction: bool = True,
                  square_pixel_correction: bool = True,
@@ -92,9 +99,7 @@ class EyeModel:
         self._detector.is_long_term_model_frozen = True
         self.eyeball_fixed = True
 
-    def update(self, ellipse: Ellipse, timestamp: Seconds, confidence: float = 1.0) -> EyeEstimate:
-        if self._start is None:
-            self._start = timestamp
+    def _datum(self, ellipse: Ellipse, timestamp: Seconds, confidence: float = 1.0) -> dict:
         shifted = ellipse.transformed(self._to_pye3d)
         # pye3d cannot unproject an ellipse whose axes line up EXACTLY with the
         # image axes (it returns no result). Synthetic eyes produce these on
@@ -104,7 +109,61 @@ class EyeModel:
         if min(off, 90.0 - off) < ALIGNED_NUDGE_DEG:
             aligned = round(shifted.angle / 90.0) * 90.0
             shifted = Ellipse(shifted.center, shifted.major, shifted.minor, (aligned + ALIGNED_NUDGE_DEG) % 180.0)
-        datum = {"timestamp": timestamp, "confidence": confidence, "ellipse": shifted.to_pye3d()}
+        return {"timestamp": timestamp, "confidence": confidence, "ellipse": shifted.to_pye3d()}
+
+    def gaze_on_eyeball(self, ellipse: Ellipse, timestamp: Seconds, eyeball_mm: np.ndarray, from_shape: bool,
+                        cornea: str = "pye3d", choose: Callable[[list[np.ndarray], int], int] | None = None
+                        ) -> tuple[np.ndarray, np.ndarray, float] | None:
+        """pye3d's gaze computed with ANOTHER eyeball as its own (issue #52, decisions 391-392): its long-term
+        model's eyeball is set to `eyeball_mm`, then pye3d picks the pupil's tilt, puts the pupil on the eyeball and
+        reads the gaze itself: from the ellipse's shape (from_shape, its frozen-model way) or from the pupil's place
+        on the eyeball (its normal mode). Cornea (with refraction on): "pye3d" its own correction as is, "49mm" the
+        gaze turn only, evaluated at 49 mm (et_core.eye_fit.cornea_gaze). Returns (gaze, pupil centre, pupil
+        radius), or None when pye3d gives no circle. pye3d's own eyeball is put back afterwards.
+        choose (decision 396): given both candidates' final gazes and pye3d's own pick (0 or 1), returns the one to
+        use; None = pye3d's pick (its test: the tilt points away from the eyeball's centre in the image)."""
+        det = self._detector
+        model = det.long_term_model
+        own = np.array(model.sphere_center, float)
+        obs = det._extract_observation(self._datum(ellipse, timestamp))
+        pair = getattr(obs, "circle_3d_pair", None)
+        if not pair:
+            return None
+        try:
+            model.set_sphere_center(np.asarray(eyeball_mm, float))
+            pick = pye3d_choice(model, pair)
+            outs = []
+            for k in (0, 1):  # both of the pupil's tilts, each finished as pye3d would
+                model._disambiguate_circle_3d_pair = (lambda _pair, k=k: pair[k])  # type: ignore[method-assign]
+                try:
+                    circle = model.predict_pupil_circle(obs, use_unprojection=from_shape)
+                finally:
+                    del model._disambiguate_circle_3d_pair
+                if circle.is_null():
+                    outs.append(None)
+                    continue
+                normal, centre, radius = np.array(circle.normal), np.array(circle.center), float(circle.radius)
+                if self.refraction and cornea == "pye3d":
+                    c = model.apply_refraction_correction(circle)
+                    normal, centre, radius = np.array(c.normal), np.array(c.center), float(c.radius)
+                elif self.refraction and cornea == "49mm":
+                    from et_core.eye_fit import cornea_gaze
+                    normal = cornea_gaze(np.asarray(eyeball_mm, float), normal, radius)
+                elif self.refraction:
+                    raise ValueError(f"unknown cornea {cornea!r}")
+                outs.append((normal, centre, radius))
+            if outs[pick] is None:
+                return None
+            if choose is not None and outs[0] is not None and outs[1] is not None:
+                pick = choose([outs[0][0], outs[1][0]], pick)
+            return outs[pick]
+        finally:
+            model.set_sphere_center(own)
+
+    def update(self, ellipse: Ellipse, timestamp: Seconds, confidence: float = 1.0) -> EyeEstimate:
+        if self._start is None:
+            self._start = timestamp
+        datum = self._datum(ellipse, timestamp, confidence)
         # frame=None: pye3d only looks at the image for its 2D pupil search, which is not used here
         out = self._detector.update_and_detect(datum, frame=None,  # pyright: ignore[reportArgumentType]
                                                apply_refraction_correction=self.refraction)
