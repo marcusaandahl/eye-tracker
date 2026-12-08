@@ -3,219 +3,462 @@
 
 \title{Seeing the error: a physical gaze-estimation pipeline with swappable parts}
 \author{Marcus Aandahl\\IT University of Copenhagen}
-\date{Draft skeleton, \today}
+\date{Draft, \today}
 
 % Budget: 15 pages without appendix and references (researcher, 2 Dec).
-% Intro 1.5 · Background 2.5 · System 2.5 · Method 2.5 · Results 4 · Discussion 1.5 · Conclusion 0.5 = 15
-% Experiment numbers as approved by the supervisor (27 Nov; decision 174): E1-E9.
+% Writing rule (researcher, 8 Dec): one sentence per line, an empty line between paragraphs.
+% Marks: \missing = waits for #39 (more people); \note{...#43...} = numbers replaced by the final re-run (#43).
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-\note{$\approx$150 words, written last.} What was built (a chin-rest eye tracker whose parts can be swapped one at a
-time), what was measured (error at 1--3\,m over five people), and the main findings: the total error, which parts
-matter (the crop around the eye most; the fixed eyeball and lens centre per run), the one-point calibration as an
-error source, and parallax behaving as geometry predicts on top of a constant offset. \missing
+We built a chin-rest eye tracker with an infrared eye camera and a scene camera, and a geometric gaze pipeline whose parts can be turned off or swapped one at a time.
+Participants looked at 3$\times$3 grids of AprilTag targets at 1, 2 and 3\,m, and the gaze error was measured at each target's known depth.
+The crop around the eye decides whether the pipeline works at all; the eye model, the calibration moment and the eye camera's view decide the remaining few degrees.
+Off-the-shelf pye3d places the eyeball wrongly on our recordings and lets the gaze flip on some targets; computing pye3d's gaze on our own steady, iris-based eyeball, with the pupil's tilt chosen towards the boards, removes almost all failures (S01: 2 of 187 targets instead of 25; S02: 5 of 135 instead of 40) and gives 3.0--4.0$^\circ$ per board.
+About 85\,\% of what remains is systematic rather than noise: an offset set once per session by the calibration and the eyeball fit, and a pattern by gaze direction whose shape both participants share and whose strength is personal.
+The rig, tag and board measurements contribute at most a few tenths of a degree.
+\note{Numbers for all participants follow \#39 and \#43.}
 \end{abstract}
 
 \paragraph{Problem statement.}
 How large is the error of a physical eye tracker, and how much does each part contribute?
-\note{Approved by the supervisor, 27 Nov (decisions 155, 174).}
 
 % =====================================================================
-\section{Introduction}\label{sec:intro} \pages{1.5}
-\begin{itemize}
-  \item \textbf{Motivation} \missing: gaze tracking at a distance (1--3\,m) for interaction and research; manufacturers
-        quote 0.5--1$^\circ$, real use is often worse; the error is usually reported as one number.
-  \item \textbf{The gap} \missing: the known error sources (pupil detection, the eye model, calibration, the rig,
-        parallax) are rarely shown separately, on one physical rig, with the same data.
-  \item \textbf{Approach} \partly: a geometric pipeline (pupil ellipse $\rightarrow$ 3D eye model $\rightarrow$ gaze
-        ray $\rightarrow$ gaze point) built so that each part can be turned off or swapped, recorded on a chin rest at
-        1, 2 and 3\,m.
-  \item \textbf{Contributions} \partly: (1) the rig and pipeline; (2) the total error over five people (E1); (3) what
-        each part is worth (E2--E5, E9); (4) the calibration and mapping choices (E6, E7); (5) parallax measured and
-        fitted (E8).
-  \item \textbf{Relation to Project B} \done: same rig and code; Project B asks how far a perfect simulation of this
-        rig is from it.
-  \item Report outline. \missing
-\end{itemize}
+\section{Introduction}\label{sec:intro}
+
+Eye trackers are used at a distance, to see where a person looks in a room, on a wall display or in a shop, and manufacturers quote an accuracy of 0.5--1$^\circ$ under ideal conditions~\cite{kassner2014pupil,pupillabs2024core}.
+In practice the error is often larger, and it is usually reported as a single number.
+That number hides where the error comes from.
+
+The known sources are many: the pupil detector, the model of the eye, the personal calibration, the measured positions of the cameras, and the parallax between the eye and the camera that sees the scene~\cite{mardanbegi2012parallax}.
+They are rarely shown separately, on one physical rig, with the same data.
+Without that, it is hard to know which part is worth improving.
+
+This project builds a physical, geometric eye tracker in which each part can be turned off or replaced, and measures what each part is worth.
+A pupil ellipse becomes a 3D eye model, the eye model becomes a gaze ray, and the gaze ray becomes a point at the target's depth, which is compared with the target.
+The participant sits in a chin rest and looks at targets at 1, 2 and 3\,m.
+
+The contributions are:
+(1) the rig, the recording protocol and a processing pipeline in which every stage can be switched (Sections~\ref{sec:system} and~\ref{sec:method});
+(2) the total error per person, distance and grid position (E1);
+(3) what each part is worth, one at a time and in combination (E2--E5, E9);
+(4) the calibration and the choice between a geometric model and fitted mappings (E6, E7);
+(5) parallax measured against its prediction (E8);
+(6) a study of the eye model on real images, which led to the final pipeline: pye3d computing its gaze on our own, iris-based eyeball (Section~\ref{sec:eye-model});
+(7) an analysis of why about 3--3.5$^\circ$ remains, separating noise from systematic error (Section~\ref{sec:remaining}).
+
+Project B uses the same rig and code and asks a complementary question: how far a perfect simulation of this rig is from it, and what must be wrong in the simulation to close the gap.
+
+Section~\ref{sec:background} gives the background, Section~\ref{sec:system} the rig and pipeline, Section~\ref{sec:method} the method, Section~\ref{sec:results} the results, and Sections~\ref{sec:discussion} and~\ref{sec:conclusion} the discussion and conclusion.
 
 % =====================================================================
-\section{Background}\label{sec:background} \pages{2.5}
-\subsection{The eye and kappa} \pages{0.4} \partly
-Optical axis (through the pupil) vs visual axis (through the fovea): kappa, $\approx$5$^\circ$ in adults
-($4.96\pm1.38^\circ$~\cite{gharaee2014kappa}), mostly towards the nose and $\approx$1.5$^\circ$ up~\cite{guestrin2006};
-measured, not observed, so it needs a calibration. Cornea and refraction in one paragraph.
+\section{Background}\label{sec:background}
 
-\subsection{Cameras} \pages{0.4} \partly
-Pinhole model, intrinsics $K$, lens distortion, calibration from a checkerboard~\cite{zhang2000,hartley2003}.
+\subsection{The eye and kappa}
+The eye's optical axis runs through the centre of the pupil and the centre of the eyeball.
+Where a person actually looks is the visual axis, through the fovea, which differs from the optical axis by the angle kappa: about 5$^\circ$ in adults ($4.96\pm1.38^\circ$~\cite{gharaee2014kappa}), mostly towards the nose and about 1.5$^\circ$ upward~\cite{guestrin2006}.
+Kappa cannot be seen in an image, so every model-based tracker measures it with at least one calibration target.
 
-\subsection{Pupil detection} \pages{0.5} \partly
-Classic (threshold, ellipse fit, Hough-style; heavy-tailed errors) vs learned: EllSeg~\cite{kothari2021ellseg}
-(0.3--1.7\,px median centre error at 320$\times$240). Glints: the LED reflections on the cornea, and what they are used
-for (cropping, PCCR).
+The cornea in front of the pupil acts as a lens: it magnifies the pupil and shifts its image, more so the further the eye turns from the camera~\cite{dierkes2018}.
+The pupil also changes size with light, with near viewing and with time on task, and its centre moves slightly as it does, which shifts the measured gaze by 0.3--5.2$^\circ$ between a dilated and a constricted pupil~\cite{drewes2014psa,wildenmann2013,choe2016}.
+This is known as the pupil-size artefact.
 
-\subsection{Gaze from a geometric eye model} \pages{0.5} \partly
-\'Swirski~\cite{swirski2013}: pupil ellipses $\rightarrow$ 3D circles $\rightarrow$ eyeball centre; pye3d adds the
-cornea's refraction~\cite{dierkes2018,dierkes2019}. Kappa from one calibration target. The ellipse's two possible
-circles and how the eyeball picks one.
+\subsection{Cameras}
+Both cameras are modelled as pinhole cameras with an intrinsic matrix $K$ and radial and tangential lens distortion, calibrated from views of a checkerboard~\cite{zhang2000,hartley2003}.
+Only tilted views pin down the focal length: a face-on board looks the same through a long lens from far away as through a short lens close up~\cite{zhang2000}.
 
-\subsection{Gaze from a fitted mapping} \pages{0.4} \partly
-Polynomial pupil $\rightarrow$ gaze point~\cite{blignaut2014,narcizo2021}; PCCR (glint--pupil vector); distance as an
-input~\cite{narcizo2015depth,mansouryar2016}. Robustness to movement~\cite{niehorster2020slippage}.
+\subsection{Pupil detection}
+Classic detectors threshold the image or search for edges and fit an ellipse~\cite{fuhl2016else}; their errors are heavy-tailed, because a dark eyelash or iris patch is sometimes taken for the pupil.
+Learned detectors segment the eye image.
+EllSeg~\cite{kothari2021ellseg} segments the pupil and the iris and fits an ellipse to each, with a median pupil-centre error of 0.3--1.7\,px at its 320$\times$240 input on public datasets.
+The infrared lights near the camera also leave small reflections on the cornea, the glints, which can be used to find the eye or as a reference point for the pupil.
 
-\subsection{Parallax and the expected shape of each error} \pages{0.3} \missing
-The scene camera sits $b$ away from the eye: a gaze point at the wrong depth is seen shifted by
-$b\,(1/d_\text{cal}-1/d)$~\cite{mardanbegi2012parallax}. One table: error source $\rightarrow$ expected shape over
-distance (constant / shrinks / grows / random), with sources.
+\subsection{Gaze from a geometric eye model}
+A circular pupil seen at an angle projects to an ellipse.
+\'Swirski and Dodgson~\cite{swirski2013} turn each pupil ellipse into the two 3D circles that could have produced it, and fit an eyeball sphere that all of them touch over many frames; the eyeball then decides which of each frame's two circles is the right one.
+pye3d, the implementation in Pupil Labs' software, adds a learned correction for the cornea's refraction~\cite{dierkes2018,dierkes2019}.
+The gaze can be read either from the pupil circle's normal (the ellipse's shape) or from where the pupil sits on the eyeball; kappa, fitted on a calibration target, turns the optical axis into the visual axis.
 
-% =====================================================================
-\section{System}\label{sec:system} \pages{2.5}
-\note{Shared in substance with Project B, which only summarises it.}
-\subsection{The rig} \pages{0.5} \done
-Chin rest; IR eye camera (640$\times$480, $\approx$30\,fps) 40\,mm below the eye, tilted 30$^\circ$ up; Logitech C525
-scene camera (1280$\times$720) 196\,mm above; offsets measured by hand (\texttt{calibration/rig.json}).
-\figplaceholder{docs/guide/img/rig.svg}{The rig, side view, with the measured offsets.}
+\subsection{Gaze from a fitted mapping}
+Instead of a model, a polynomial can map the pupil's image position to the gaze, fitted on a set of calibration targets~\cite{blignaut2014,narcizo2021}.
+Using the vector from a glint to the pupil centre (pupil-centre corneal reflection, PCCR) instead of the pupil alone makes the mapping more tolerant of the eye moving relative to the camera~\cite{guestrin2006}.
+A mapping is exact only at the distance it was fitted at; distance can be added as an input~\cite{narcizo2015depth,mansouryar2016}.
+Head-worn trackers that rely on the pupil alone drift by up to tens of degrees when the tracker slips on the head~\cite{niehorster2020slippage}.
 
-\subsection{Calibration and targets} \pages{0.4} \done
-Lens calibration of both cameras (F6, F7); AprilTag targets (tag36h11, 77 and 164\,mm) in 3$\times$3 grids at 1, 2 and
-3\,m; tag pose gives each target's 3D position~\cite{olson2011apriltag,wang2016apriltag2} (F9).
+\subsection{Parallax and the expected shape of each error}
+The scene camera does not sit at the eye.
+If the gaze point is put at the calibration depth $d_\text{cal}$ instead of the target's true depth $d$, the scene camera, a distance $b$ from the eye, sees it shifted by about $b\,(1/d_\text{cal}-1/d)$~\cite{mardanbegi2012parallax}.
+Each error source has its own shape over distance, which helps to tell them apart (Table~\ref{tab:shapes}).
 
-\subsection{Recording protocol} \pages{0.3} \done
-Warm-up (look around), calibration target (1\,m centre), 9 targets per board held 3\,s, a fresh warm-up after each
-board change; timestamps per frame; the researcher records solo, other participants stay seated while the boards
-are changed for them.
-
-\subsection{Processing pipeline} \pages{0.8} \done
-Undistort $\rightarrow$ crop around the eye $\rightarrow$ EllSeg $\rightarrow$ pupil checks $\rightarrow$ pye3d (lens
-centre and square-pixel corrections; eyeball fixed after the warm-up, gaze from the ellipse's shape, F17/ADR 0008)
-$\rightarrow$ rig frame $\rightarrow$ kappa (one target) $\rightarrow$ gaze point at known depth or at 1\,m
-$\rightarrow$ error. Outputs per stage; image stages $\approx$7\,min a session.
-\figplaceholder{docs/guide/4-processing.md (pipeline diagram)}{The processing pipeline, with where each switch acts.}
-
-\subsection{Error metric} \pages{0.2} \done
-Angle at the scene camera between gaze point and target; median per target after 0.5\,s settling (ADR 0003); signed
-vertical error ($-$ = above the target) where the direction matters.
-
-\subsection{Swappable parts} \pages{0.3} \done
-Table: each switch, what it swaps, where it acts (guide page 9): refraction, undistortion, lens centre, square
-pixels, crop, pupil checks, fixed eyeball, fresh pye3d per board; planned: glint crop (E3), simple detector (E4),
-polynomial and PCCR mapping (E7).
+\begin{table}[h]\centering\small
+\caption{Error sources and the shape each should have over distance, at a target's known depth after a one-point calibration at 1\,m (our simulator, Project B, and~\cite{mardanbegi2012parallax}).}
+\label{tab:shapes}
+\begin{tabular}{lll}
+\toprule
+Source & Shape over distance & Why \\
+\midrule
+kappa wrong & constant & a direction error at the eye \\
+eyeball position wrong (absorbed by kappa at 1\,m) & zero at 1\,m, grows away from it & an offset seen from different depths \\
+scene camera position wrong & zero at 1\,m, grows away from it & the same, at the other end \\
+gaze put at the wrong depth (parallax) & $b\,(1/d_\text{cal}-1/d)$ & the eye--camera offset \\
+cornea mismodelled & grows with the eye's turn, not with distance & refraction depends on the angle \\
+pupil detection noise & random per frame & reduced by the median over a hold \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 % =====================================================================
-\section{Method}\label{sec:method} \pages{2.5}
+\section{System}\label{sec:system}
+
+\subsection{The rig}
+The rig (Figure~\ref{fig:rig}) is a rigid frame with a chin rest.
+An infrared eye camera (640$\times$480, about 30\,fps, with built-in infrared LEDs) sits below the eye, tilted 30$^\circ$ upward, so that the eye is seen at about 8--10\,cm from below.
+A Logitech C525 webcam (1280$\times$720) looks forward as the scene camera, 195.7\,mm above the eye camera's tilt axis.
+The offsets between the cameras were measured by hand and are stored per session.
+
+\begin{figure}[h]\centering
+\includegraphics[width=0.75\linewidth]{../shared/img/rig.pdf}
+\caption{The rig, side view, with the measured offsets.}\label{fig:rig}
+\end{figure}
+
+\subsection{Calibration and targets}
+Both lenses were calibrated with checkerboards; calibration quality was judged by the stability of the result over halves of the views, not by the reprojection error alone, because a low reprojection error can hide an unstable focal length.
+Both lenses have strong barrel distortion, and the eye camera's lens centre is 54.5\,px from the middle pixel, which pye3d would otherwise assume.
+
+The targets are AprilTags~\cite{olson2011apriltag,wang2016apriltag2} printed at 76.8 and 164\,mm, nine per board in a 3$\times$3 grid, with boards at 1, 2 and 3\,m.
+Each target's 3D position comes from its tag's pose in the scene camera, scaled by the measured print size.
+OpenCV's default corner refinement placed a tag 14\,mm too far at 1\,m in a rendered test; the AprilTag refinement brings it to 2.3\,mm, and is used.
+
+\subsection{Recording protocol}
+A session starts with a warm-up in which the participant looks around the board's corners, then a calibration target (the centre of the 1\,m board), then the nine targets of each board, each held for 3\,s.
+The board is changed between distances, the participant re-seats, and a fresh warm-up follows.
+Every frame of both cameras is time-stamped, and a quick check run right after a recording reports missing targets, unusable calibrations and how often tags and pupils were found.
+
+\subsection{Processing pipeline}
+The final pipeline (decision 399) runs as follows.
+\begin{enumerate}
+  \item The eye image is undistorted and cropped around the eye, so that EllSeg sees the eye at full resolution.
+  \item EllSeg fits the pupil and iris ellipses; pupils that are not darker than their surroundings or larger than half the iris are dropped.
+  \item pye3d runs on the pupil ellipses (with the lens-centre and square-pixel corrections) and its eyeball is fixed after the first warm-up, as suits a chin rest.
+  \item Our own eyeball is fitted once per session: a least-squares fit of an eyeball and a pupil disc whose projection matches EllSeg's ellipses, with each frame's pupil size set from the iris (11.7\,mm~\cite{rufer2005} times the pupil-to-iris width ratio).
+  \item pye3d's eyeball is replaced by ours on every frame, and pye3d computes the pupil's tilt, the pupil on the eyeball and the gaze from the ellipse's shape; the cornea's turn of the gaze is pye3d's correction, evaluated at 49\,mm (the edge of its training range); of the pupil's two possible tilts, the one pointing towards the boards is kept.
+  \item The gaze is moved into the rig frame, kappa is fitted on the calibration target, and the gaze point is put at the target's known depth (or at 1\,m, for parallax).
+\end{enumerate}
+The image stages take about 7 minutes per session; everything after them reads small result files and takes seconds.
+
+\subsection{Error metric}
+The error is the angle at the scene camera between the gaze point and the target.
+Per target it is the median over the frames of the hold after a 0.5\,s settling time.
+Signed errors are reported alongside: horizontal (+ = right of the target, the participant's view) and vertical (+ = below the target), so that a constant lean can be told from scatter.
+
+\subsection{Swappable parts}
+Every stage has a switch, so that one part can be turned off or replaced and the rest left unchanged (Table~\ref{tab:switches}).
+
+\begin{table}[h]\centering\small
+\caption{The switches used in the experiments.}\label{tab:switches}
+\begin{tabular}{lll}
+\toprule
+Part & Off or replaced by & Experiment \\
+\midrule
+crop around the eye & the whole image (EllSeg halves it) & E2, E3, E9 \\
+glint crop & a crop centred on the glints & E3, E9 \\
+pupil detector & Hough circles; a dark blob & E4, E9 \\
+pupil checks & off & E2 \\
+undistortion, lens centre, square pixels & off & E2 \\
+refraction (cornea) & off (\'Swirski's model) & E2 \\
+eyeball & re-fitted all the time; fresh per board; ours & E5, E9, Sec.~\ref{sec:eye-model} \\
+calibration & 1--27 targets; progressive & E6 \\
+mapping & polynomials on the pupil; PCCR & E7, E9 \\
+depth & known; assume 1\,m & E8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{Method}\label{sec:method}
 \input{../shared/way-of-working}
 
-\subsection{Participants and data} \pages{0.5} \partly
-Five people (S01--S05), 5--6 full 1-2-3\,m sessions each, right eye, no glasses, one visit each; the rig unchanged.
-One participant has a very dark iris: results pooled and without them (decision 157). Every valid session of S01
-counts, the pilot runs included (decision 182). Exclusion only for recording faults (incomplete session; a target
-whose tag or pupil is never found is left out on its own); method failures stay in as a failure rate (decisions 156,
-185). Only the researcher's eye video is shown. \note{S02--S05 recorded by \#39}
+\subsection{Participants and data}
+The participants sit in the chin rest and record 5--6 full 1-2-3\,m sessions each, right eye, no glasses, in one visit; the rig is unchanged between people.
+So far two people have been recorded: S01 (the researcher, 7 sessions) and S02 (5 sessions, contact lenses, unsure which eye is dominant).
+\missing{} Three more participants (\#39).
+Every valid session counts.
+A session is excluded only for a recording fault (an incomplete session); a target whose tag or pupil is never found is left out on its own.
+Method failures stay in, counted as targets above 10$^\circ$.
+Only the researcher's eye images are shown.
 
-\subsection{Validation} \pages{0.3} \done
-The null test: a perfect simulated eye through the same code gives 0.0002$^\circ$ (F1, F11, F14); pitfalls found on
-the way (F3, F4, F8, F10, F12).
+\subsection{Validation}
+A simulated session with a perfect eye and no cornea, written in the same format as a recording and processed by the same code, comes out at 0.0002$^\circ$ at every target, with kappa recovered exactly.
+So everything after the image stages adds no error of its own, and the real error comes from the images, the measurements and the eye.
+The pitfalls found on the way are part of the result: pye3d cannot unproject a perfectly symmetric pupil image, its confidence thresholds would have starved its eyeball model of EllSeg's frames, it assumes square pixels and a centred lens, and OpenCV 5 breaks it.
 
-\subsection{Statistics} \pages{0.2} \done
-Descriptive: median per target $\rightarrow$ per board per session $\rightarrow$ per person $\rightarrow$ pooled
-(each person once); SD between a person's sessions with MAD$\times$1.48 beside it to show outliers; a target fails
-above 10$^\circ$ (decision 192: the \#18 criterion, in a gap of the real errors). No significance tests with $n=5$.
+\subsection{Statistics}
+The statistics are descriptive.
+Per target the median over the hold; per board the median over its targets; per person the median over sessions; pooled, each person counts once.
+Spreads between a person's sessions are given as the standard deviation with MAD$\times$1.48 beside it, to show when one session drives the spread.
+A target fails above 10$^\circ$: no target lay between 9.2 and 13.5$^\circ$ on the pilot runs, so the line is not sensitive to where exactly it is drawn.
+With few people, no significance tests are made.
 
-\subsection{Experiments} \pages{1.0}
-Each experiment: one question, one command (\texttt{uv run experiment E\#}), one figure. \done
+\subsection{Experiments}
+Each experiment answers one question with one command (\texttt{uv run experiment <name>}), which writes its numbers, figure and a description.
 \begin{description}
-  \item[E1 Total error] per person, distance and grid position: the baseline. \done
-  \item[E2 One part at a time] each switch turned off, change vs the default, with the change in kappa. \done
-  \item[E3 Glint crop] whole image / EllSeg crop / glint crop; how often glints are found. \planned
-  \item[E4 Simple pupil detector] threshold + ellipse fit vs EllSeg; the dark iris. \planned
-  \item[E5 Fixed eyeball] pye3d as is / fixed / fresh per board / fresh and fixed; pye3d's eyeball distance. \done
-  \item[E6 Kappa from 1--27 targets] error on the targets left out vs number of calibration targets. \planned
-  \item[E7 Polynomial vs geometry] (a) same distance, (b) distance as input, (c) wrong distance vs own error +
-        parallax, (d) Mardanbegi \& Hansen's predictions~\cite{mardanbegi2012parallax}; pupil-only and PCCR. \planned
-  \item[E8 Parallax] the shift vs prediction, signed vertical error, least-squares fit of $b$ and offset $c$. \done
-  \item[E9 How methods interact] crop $\times$ detector $\times$ eye model $\times$ mapping. \planned
+  \item[E1 Total error] per person, distance and grid position.
+  \item[E2 One part at a time] each switch turned off; the change in error and in kappa.
+  \item[E3 Glint crop] the whole image, EllSeg's crop and a crop centred on the glints.
+  \item[E4 A simple pupil detector] Hough circles and a dark blob next to EllSeg.
+  \item[E5 The eyeball] pye3d as is, fixed after the warm-up, fresh per board, and fresh and fixed.
+  \item[E6 Kappa from 1--27 targets] the error on the targets left out.
+  \item[E7 Polynomial vs geometry] (a) the same distance, (b) distance as an input, (c) the wrong distance against the polynomial's own error plus parallax, (d) Mardanbegi and Hansen's predictions~\cite{mardanbegi2012parallax}; with the pupil and with PCCR.
+  \item[E8 Parallax] the shift between known depth and 1\,m against the prediction, and a least-squares fit of $b$ and a constant offset.
+  \item[E9 How the methods interact] image run $\times$ mapping.
+  \item[The eye model] why pye3d's eyeball fails on our images, and the fixes that led to the final pipeline (issues \#45--\#52).
+  \item[REMAIN] why about 3--3.5$^\circ$ remains on the final pipeline.
 \end{description}
+E1--E9 were run on S01's seven sessions with the pipeline of the time (pye3d's own eyeball, fixed after the warm-up); they are re-run on every participant with the final pipeline in \#43.
 
 % =====================================================================
-\section{Results}\label{sec:results} \pages{4}
-\note{Numbers below are from the 7 pilot runs of S01; every experiment is re-run on all five people and on the final
-default pipeline (decision 202).}
+\section{Results}\label{sec:results}
+\note{E1--E9 below: S01's 7 sessions, the pipeline before the eye-model study (pye3d's own eyeball, fixed).
+Re-run on all participants and the final pipeline in \#43.}
 
-\subsection{E1: Total error} \pages{0.5} \partly
-4.3 / 4.6 / 4.3$^\circ$ at 1 / 2 / 3\,m; 25 of 187 targets fail, mostly in two runs (13:35, 25 Nov 12:07); corners
-worst, centre best (F19).
-\figplaceholder{figures/experiments/E1/<latest>/figure.png}{E1: error vs distance per person and pooled; by grid position.}
+\subsection{E1: Total error}
+The median error was 4.3$^\circ$ at 1\,m, 4.6$^\circ$ at 2\,m and 4.3$^\circ$ at 3\,m, flat over distance as expected at known depth.
+The signed error leaned up and slightly right: +1.1 / +0.5 / $-$0.2$^\circ$ horizontally and $-$2.6 / $-$2.6 / $-$1.9$^\circ$ vertically.
+25 of 187 targets failed, almost all in two sessions (13:35 and 25 Nov 12:07).
+The corners were worst (4.8--5.3$^\circ$), the edges next (4.3--4.9$^\circ$) and the centre best (3.4--4.1$^\circ$) on every board.
+The lean was not one constant shift: on the top row the gaze overshot upward by 3--5$^\circ$, on the middle and bottom rows by 1--3$^\circ$, which looks like a stretched vertical range plus an offset.
 
-\subsection{E2: What each part is worth} \pages{0.6} \partly
-Crop off $+41/+10/+15^\circ$; fixed eyeball off flips three runs but fixes 13:35; lens centre off flips 13:55;
-refraction off slightly better but kappa moves 8.4$^\circ$; square pixels and pupil checks $\le$0.1$^\circ$ (F20).
-\figplaceholder{figures/experiments/E2/<latest>/figure.png}{E2: change in error with each part turned off.}
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{../../figures/experiments/E1/2026-12-02_132756/figure.png}
+\caption{E1: error per distance and grid position, combined and signed (S01, pipeline before the eye-model study).}\label{fig:e1}
+\end{figure}
 
-\subsection{E3: Glint crop} \pages{0.4} \planned
-\subsection{E4: A simple pupil detector} \pages{0.4} \planned
+\subsection{E2: What each part is worth}
+Turning the crop off made the error 10--41$^\circ$ worse and added 36--48 failures per board: EllSeg's halved whole-image input loses the 13\,px pupil and picks a dark patch of iris instead.
+The fixed eyeball and the lens-centre correction mattered by session, not on average: without the fixed eyeball three sessions flipped (+47 to +86$^\circ$) but 13:35 became 51$^\circ$ better, and without the lens-centre correction one whole session flipped while the others changed by under 0.5$^\circ$, because kappa absorbed it.
+Turning refraction off was slightly better at 2--3\,m and halved the upward lean, but moved kappa by 8.4$^\circ$ vertically: one part's error was hidden in another.
+Square pixels and the pupil checks changed nothing measurable ($\le$0.1$^\circ$).
 
-\subsection{E5: The eye model} \pages{0.5} \partly
-Fixed eyeball best (4.3 / 4.6 / 4.3$^\circ$, failures 6 / 10 / 9); a fresh pye3d per board puts the eyeball 80--106\,mm
-away (narrow 2--3\,m warm-ups) and does worse (F21).
-\figplaceholder{figures/experiments/E5/<latest>/figure.png}{E5: four eye-model variants: error, failures, eyeball distance.}
+\subsection{E3: Glint crop}
+A crop centred on the glints was as good as EllSeg's own crop, not better: 0.15--0.35$^\circ$ more error, a slightly smaller upward lean, and no dropped frames or failures.
+The glints were found on 82--100\,\% of the frames of every middle- and bottom-row target, and on none of the top-row targets: looking up, the reflection leaves the cornea or hides under the upper lid.
+This is a property of the rig, and it limits every glint-based method to the lower two rows.
 
-\subsection{E6: Kappa from more targets} \pages{0.4} \planned
-\note{First look: 1 target 2.5--3.7$^\circ$, 9 targets 2.1--3.2$^\circ$ at the eye; kappa varies 1.3--1.5$^\circ$ between sessions (F23).}
+\subsection{E4: A simple pupil detector}
+On ten hand-labelled frames, Hough circles and a dark-blob detector were as precise as EllSeg (within 0.6\,px of the label), but over whole sessions they found a usable pupil less often: Hough in 61\,\% of eye frames, the blob in 71\,\%, EllSeg in 93\,\%.
+Hough cost 0.5--1.1$^\circ$ more than EllSeg, the dark blob 2.5--3.4$^\circ$, and the blob could not calibrate one session at all.
+A fixed threshold, tuned on one session, does not follow the light and pupil-size changes between sessions.
 
-\subsection{E7: Polynomial mapping vs geometry} \pages{0.6} \planned
-\note{First look: a pupil-only polynomial fitted at 1\,m fails at 2--3\,m on the solo runs (9--84$^\circ$).}
+\subsection{E5: The eyeball}
+Fixing pye3d's eyeball after the first warm-up was best: 4.3 / 4.6 / 4.3$^\circ$ with 6 / 10 / 9 failures, against 4.7 / 14.5 / 4.9$^\circ$ with 20 / 36 / 25 for pye3d as is, whose short-term eyeball moved after re-seating and flipped whole boards.
+A fresh pye3d per board placed the eyeball 80--106\,mm from the camera instead of about 32\,mm and did worse.
+The eyeball's depth could be far off without the gaze being off, because with a fixed eyeball the gaze comes from the ellipse's shape.
+Section~\ref{sec:eye-model} returns to the eyeball, because it turned out that the 80--106\,mm placements were the physically right ones.
 
-\subsection{E8: Parallax} \pages{0.4} \partly
-The shift follows the geometry ($\approx$9\% under); least squares gives $b=149$\,mm (rig: 159\,mm) and a constant
-$c=-2.4^\circ$: the gaze sits 2.4$^\circ$ above the target at every distance (F18, F22).
-\figplaceholder{figures/experiments/E8/<latest>/figure.png}{E8: the shift, the signed vertical error, the fit.}
+\subsection{E6: Kappa from more targets}
+Kappa from the dedicated calibration recording left a constant upward offset of about 2.5$^\circ$; kappa from any single grid target removed it (offset $-$2.48 $\rightarrow$ +0.01$^\circ$) and lowered the error at 2--3\,m (4.58 $\rightarrow$ 3.73$^\circ$ and 4.27 $\rightarrow$ 3.32$^\circ$).
+More targets helped little beyond one (3.73 $\rightarrow$ 3.38$^\circ$ for the best number, 13).
+A follow-up (CAL) found that the calibration recording differs from the same target fixated 25\,s later: the pupil was larger during the calibration in all seven sessions, and kappa shifted most where it shrank most, as the pupil-size artefact predicts~\cite{drewes2014psa}; the timing within the hold, the settling time and the eye model did not explain it.
+Kappa updated from every target fixated so far gained about 0.5$^\circ$ once ten targets were known, at no extra calibration time.
+On S02, however, the calibration recording showed no upward lean, and calibrating on the 1\,m centre target or on both together added 6--14 failures (Section~\ref{sec:remaining}): the lean belongs to S01's calibration moment, not to the method.
 
-\subsection{E9: How methods interact} \pages{0.2} \planned
+\subsection{E7: Polynomial mapping vs geometry}
+At the distance it was fitted at, every simple polynomial beat the geometric model: 1.4--2.1$^\circ$ against 3.3--4.1$^\circ$ with one target left out (E7a).
+The simplest polynomials were the most robust; third-order and seven-term models overfitted nine points, as the literature warns~\cite{blignaut2014}.
+At another distance, a pupil-only polynomial failed far beyond the parallax: 9--16$^\circ$ vertically beyond the prediction (E7c).
+The reason was not depth but re-seating: the pupil for each board's centre target sat 10--52\,px apart between boards, while the whole 3$\times$3 grid spans about 100\,px, so the polynomial read the eye's movement in the image as a gaze change.
+Distance as an input worked on a perfect simulated eye but could not model this shift on real data (E7b); one constant offset per board did better (1.9--2.5$^\circ$).
+With PCCR, the glints carry the eye's position: the wrong-distance error fell from about 30$^\circ$ to about 5$^\circ$, and on the middle and bottom rows of the fitting board PCCR was the most accurate method measured (0.5--1.2$^\circ$).
+Mardanbegi and Hansen's predictions~\cite{mardanbegi2012parallax} held in simulation; on real data only the first (the error grows away from the calibration distance, in the predicted direction) could be seen through the re-seating (E7d).
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{../../figures/experiments/E7c/2026-12-04_094901/figure.png}
+\caption{E7c: a polynomial fitted at one distance, tested at another, against its own error plus the predicted parallax.}\label{fig:e7c}
+\end{figure}
+
+\subsection{E8: Parallax}
+Putting the gaze at 1\,m instead of the known depth moved it by the predicted parallax, about 9\,\% less: 3.9$^\circ$ at 2\,m (predicted 4.3$^\circ$) and 5.3$^\circ$ at 3\,m (predicted 5.8$^\circ$).
+A least-squares fit of the signed vertical error gave $b = 149$\,mm (the rig: 159\,mm) and a constant offset $c = -2.4^\circ$ at every distance; horizontally $b = -13$\,mm (the rig: 0) and $c = +1.2^\circ$.
+So the rig's geometry was right to about a centimetre, and comparing error sizes alone hid the parallax: it first cancelled the upward offset, then overshot it.
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{../../figures/experiments/E8/2026-12-02_133328/figure.png}
+\caption{E8: the shift from known depth to 1\,m, the signed errors, and the fit of $b$ and $c$.}\label{fig:e8}
+\end{figure}
+
+\subsection{E9: How the methods interact}
+Five image runs were crossed with five mappings.
+The main interaction: the pupil detector and the crop mattered a great deal for geometry and hardly for PCCR.
+With geometry the dark blob doubled the error and the whole image failed (27--53$^\circ$); with PCCR every detector gave 1.2--1.5$^\circ$ at 1\,m, because the glints carry the eye's position.
+Geometry was the steadiest across distance (4.0--4.6$^\circ$), PCCR the most accurate near its calibration distance but worse at 3\,m (7.5$^\circ$) and blind to the top row.
+
+\subsection{The eye model}\label{sec:eye-model}
+Drawing pye3d's eyeball on the eye video showed that it did not match the eye: pye3d's eyeball centre plus its 10.39\,mm pupil radius, projected along its gaze, missed the pupil EllSeg found by 22--462\,px.
+On a perfect simulated eye the same code missed by 1.2\,px, and with S01's eye simulated at 3--15\,cm from the camera with realistic ellipse noise pye3d found the eyeball within 0.1--0.7\,mm at every distance.
+On real images, though, pye3d settled at about 32\,mm from the camera, where the 18\,px pupil would be 0.7\,mm across, while the rig puts the eye 8--10\,cm away.
+Focal length, our image corrections, refraction, the warm-up pattern, pye3d's starting point and the ellipses' shape were ruled out one by one.
+The cause lies in something the real images have and the simulated ones do not: the cornea, the lids, or a bias in the ellipses.
+
+EllSeg also gives the iris, in every frame.
+The iris is about 11.7\,mm across in almost everyone~\cite{rufer2005} and does not change size, so its width in the image gives the eye's distance: 86--99\,mm on S01's sessions, which agrees with the rig.
+pye3d's own eyeball fit is blind to the pupil's size (it scales every ellipse to a unit circle), but a fit of the eyeball to the ellipses' size is not.
+A least-squares fit of an eyeball and a pupil disc to EllSeg's ellipses, with each frame's pupil size set from the iris, kept the eyeball still in simulation even when the pupil changed size (median error 0.22\,mm, against 7.4\,mm with one pupil size for the whole session), and on real images put the eyeball where the iris says, 90--115\,mm away.
+
+That eyeball looked right on the video, but the gaze read from it was far worse (15 / 44 / 41$^\circ$).
+Swapping the parts showed why (Table~\ref{tab:eye-mix}).
+With pye3d's gaze, the eyeball's position barely mattered: our eyeball with pye3d's gaze gave 4.67 / 4.33 / 4.29$^\circ$ with the same 25 failures as today.
+Our own gaze failed with either eyeball, because it was read from where the pupil sits on the eyeball, 10.4\,mm from its centre, so 1\,mm of eyeball error turns the gaze by about 5.5$^\circ$, while the fitted eyeball moved 4--11\,mm between targets.
+
+\begin{table}[h]\centering\small
+\caption{Where the eye is against where it looks (S01, 7 sessions): the eyeball from one model, the gaze from the other.}\label{tab:eye-mix}
+\begin{tabular}{llcc}
+\toprule
+Eyeball & Gaze & 1 / 2 / 3\,m & Failures \\
+\midrule
+pye3d ($\approx$32\,mm) & pye3d & 4.34 / 4.58 / 4.27$^\circ$ & 25 \\
+ours ($\approx$95\,mm) & pye3d & 4.67 / 4.33 / 4.29$^\circ$ & 25 \\
+pye3d & ours & 15.3 / 43.5 / 41.2$^\circ$ & 139 \\
+ours & ours & 15.2 / 43.7 / 41.3$^\circ$ & 140 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+pye3d's gaze, however, still came from pye3d's own misplaced eyeball, and on S02 it flipped: on two targets the pupil's two possible tilts were mistaken for each other and the gaze pointed 60--70$^\circ$ down.
+pye3d chooses between the two tilts with its eyeball, so the final step gave pye3d our eyeball and let it compute everything else itself.
+With pye3d's gaze read from the ellipse's shape and its cornea correction evaluated at 49\,mm, this fixed S02's flips; with our eyeball fitted once per session and the tilt that points towards the boards kept, nearly every failure was gone (Table~\ref{tab:final}).
+Reading the gaze from the pupil's place on the eyeball failed in every variant, and pye3d's own cornea correction could not be used with an eyeball outside its 26--49\,mm training range.
+
+\begin{table}[h]\centering\small
+\caption{The final pipeline against the pipeline of E1--E9, per participant (combined error per board; failures = targets above 10$^\circ$).}\label{tab:final}
+\begin{tabular}{lcccc}
+\toprule
+& \multicolumn{2}{c}{S01 (7 sessions, 187 targets)} & \multicolumn{2}{c}{S02 (5 sessions, 135 targets)} \\
+Pipeline & 1 / 2 / 3\,m & Failures & 1 / 2 / 3\,m & Failures \\
+\midrule
+pye3d's own eyeball, fixed (E1--E9) & 4.34 / 4.58 / 4.27$^\circ$ & 25 & 4.21 / 3.44 / 3.79$^\circ$ & 40 \\
+pye3d on our drifting eyeball, its own tilt choice & 4.46 / 3.87 / 3.91$^\circ$ & 44 & 3.48 / 3.46 / 2.82$^\circ$ & 9 \\
+\textbf{final}: steady eyeball, tilt towards the boards & \textbf{3.98 / 3.12 / 3.26$^\circ$} & \textbf{2} & \textbf{3.43 / 3.01 / 3.01$^\circ$} & \textbf{5} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The final pipeline is better on every board for both participants, by 0.4--1.5$^\circ$, and S01's upward lean shrinks from $-$2.6 to between $-$1.9 and $-$0.9$^\circ$.
+Choosing the tilt towards the boards uses knowledge of the task, that the participant looks at the boards; it is legitimate here and a limitation for general use.
+\note{To be re-run with every participant in \#43.}
+
+\subsection{Why about 3--3.5$^\circ$ remains}\label{sec:remaining}
+The final pipeline leaves a median of 3.6$^\circ$ (S01) and 3.1$^\circ$ (S02) per target.
+REMAIN separates what of it is noise and what is systematic, per participant, on all twelve sessions.
+
+\paragraph{It is not noise.}
+During a hold the gaze wobbles by about 2$^\circ$ from frame to frame (horizontal 2.1 and 1.9$^\circ$, vertical 2.4$^\circ$, standard deviation).
+The target's error is the median over 53--90 frames, which keeps only 1.2533 times the wobble divided by the square root of the number of frames: 0.43$^\circ$ for S01 and 0.57$^\circ$ for S02.
+So about 85\,\% of each target's error is systematic.
+
+\paragraph{An offset set once per session.}
+Kappa and our eyeball are each set once per session from short recordings of noisy ellipses, and their errors are frozen into every target of that session.
+Kappa varies by 1.2$^\circ$ horizontally and 1.1$^\circ$ vertically between S01's sessions (0.4 and 0.9$^\circ$ for S02), and our eyeball by 3--7\,mm.
+In the gaze, each board's mean signed error varies by 0.5--1.3$^\circ$ between sessions.
+
+\paragraph{A pattern by where the person looks.}
+With each board's offset removed, the error repeats at the same grid position across boards and sessions (Figure~\ref{fig:remain}).
+The grid position explains 22\,\% of what is left for S01 and 64\,\% for S02.
+For S02 the vertical range is stretched: the gaze lands up to 4$^\circ$ above the target at the top left and 3--4.5$^\circ$ below it at the bottom corners.
+The two participants' patterns correlate (+0.64): their shape is shared, which points at the model's fixed assumptions, such as the borrowed cornea correction and the fixed eyeball radius; their strength differs about threefold, which fits eyes that differ in cornea, size and how squarely they face the camera.
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{../../figures/experiments/REMAIN/2026-12-08_084122/figure.png}
+\caption{REMAIN: the error left at each grid position once each board's offset is removed, per participant (arrow: where the gaze lands; 1$^\circ$ = 0.1 of the target spacing).}\label{fig:remain}
+\end{figure}
+
+\paragraph{The rig is not the source.}
+Re-running the rig sweep on the final pipeline, a 5$^\circ$ error in either camera's tilt or a 10\,mm error in the cameras' offset along any axis moves the error by at most 0.3$^\circ$.
+The tags and boards were measured consistently (neighbouring tags 269 / 425 / 535\,mm apart, varying by 0.4--1.5\,mm between sessions), and a 2\,\% error in the tags' size moves the error by at most 0.1$^\circ$.
+
+Table~\ref{tab:budget} summarises the budget, with how certain each part is: shown (measured on our data), supported (consistent with our data and the literature, not isolated) or open.
+
+\begin{table}[h]\centering\small
+\caption{Why 3--3.5$^\circ$ remains on the final pipeline (S01 / S02).}\label{tab:budget}
+\begin{tabular}{p{4.6cm}p{4.4cm}p{2.2cm}l}
+\toprule
+Source & Size & Kind & Certainty \\
+\midrule
+frame-to-frame wobble & 0.43 / 0.57$^\circ$ left in a median & noise & shown \\
+offset set once per session (kappa, eyeball) & kappa $\pm$1.1--1.2 / $\pm$0.4--0.9$^\circ$; boards $\pm$0.5--1.3$^\circ$ & systematic, per session & shown \\
+pattern by gaze direction & 22 / 64\,\% of what is left & systematic, per person & shown \\
+\quad its shared shape (the model's assumptions) & patterns correlate +0.64 & systematic & supported \\
+\quad its personal strength (each eye) & about 3$\times$ apart & systematic & supported \\
+S01's calibration moment & $-$1.15$^\circ$ vertical (S02: +0.38) & systematic & shown \\
+rig measurements & $\le$0.3$^\circ$ & -- & shown \\
+tags and boards & $\le$0.1$^\circ$ & -- & shown \\
+left at a position after the pattern & 78 / 36\,\% of what is left & unclear & open \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 % =====================================================================
-\section{Discussion}\label{sec:discussion} \pages{1.5}
-\begin{itemize}
-  \item \textbf{How large is the error, and what contributes?} 3--5$^\circ$ against the 0.5--1$^\circ$ often quoted;
-        the crop (pupil detection) decides whether the pipeline works at all; the rest is a few degrees. \partly
-  \item \textbf{The one-point calibration as an error source} (F23): kappa varies 1.3--1.5$^\circ$ between sessions in
-        the same chin rest, at or above the literature's 0.6--1$^\circ$; E10 (Project B) shows that alone costs
-        $\approx$1.5$^\circ$; E6 tests how much more targets help. \partly
-  \item \textbf{The constant upward offset} (2.4$^\circ$, F22) comes from the \emph{calibration moment} (F27, F28):
-        kappa fitted on the dedicated calibration recording (the first fixation, right after the warm-up) leaves it;
-        kappa from any grid target, the same 1\,m centre spot included, removes it. Not the timing within the hold,
-        the settle time or the eye model (0 of 7 runs each). The lead: the pupil is larger at calibration in all 7 runs
-        and kappa shifts most where it shrank most, as the pupil-size artefact predicts (0.3--5$^\circ$ in the
-        literature); not proven with 7 runs. Progressive recalibration on the targets people look at anyway gains
-        $\approx$0.5$^\circ$ without extra calibration time. \partly
-  \item \textbf{Depth error costs a geometric model little} (F21, F23): the eyeball's depth moves 12--23\,mm between
-        sessions with little effect, because the gaze comes from the ellipse's shape. An argument for geometric
-        models, if the same change hurts a fitted mapping more (a hypothesis; PRD 08 candidate). \partly
-  \item \textbf{Why the fixed eyeball wins} and why a fresh model per board misplaces the eyeball (F21); why a
-        wrong eyeball depth (11:49) need not mean a wrong gaze while 13:35 fails. \partly
-  \item \textbf{Outliers} (F23): SD and MAD agree for the eyeball's left/right position and kappa, not for its
-        up/down position or depth: one or two sessions carry the spread. \partly
-  \item \textbf{Methods interact} (E9) and polynomial vs geometry (E7). \planned
-  \item \textbf{Limitations:} five people, a chin rest, three distances, right eye only, rig measured by hand, one
-        rig. \partly
-\end{itemize}
+\section{Discussion}\label{sec:discussion}
+
+\paragraph{How large is the error, and what contributes?}
+On our rig the error is 3.0--4.0$^\circ$ per board, against the 0.5--1$^\circ$ often quoted for ideal conditions~\cite{kassner2014pupil} and the 1--2$^\circ$ Pupil Labs gives for its 3D pipeline~\cite{pupillabs2024core}.
+The parts fall into three groups.
+The crop around the eye decides whether the pipeline works at all: without it the error is tens of degrees.
+The eye model and the calibration decide the remaining few degrees, and they decide it per session and per person.
+The rig and the targets matter by tenths of a degree.
+
+\paragraph{One part's error hidden in another.}
+Several switches changed little on average because kappa absorbed their error at the calibration target: the lens centre, refraction (which moved kappa by 8.4$^\circ$) and the eyeball's depth.
+A part that looks unimportant when turned off can still be wrong; the error budget has to look at kappa and the signed errors, not only the combined error.
+
+\paragraph{The eye model.}
+pye3d's gaze survived its own misplaced eyeball because it reads the gaze from the ellipse's shape, which does not depend on where the eyeball is.
+Its failures were flips, where its eyeball chose the wrong of the pupil's two tilts.
+Giving pye3d an eyeball that sits where the eye is, found from the iris, fixed most of them, and the task's direction fixed the rest.
+Why pye3d places the eyeball at 32\,mm on real images remains open; the cornea is the leading candidate, since every simulated eye, which has none, works.
+
+\paragraph{The calibration moment is personal.}
+S01's calibration recording left a constant upward lean that any later fixation of the same target did not, consistent with a pupil that was still constricting after the warm-up~\cite{drewes2014psa,choe2016}.
+S02 had no such lean, and calibrating elsewhere hurt S02: a single bad recording, calibration or not, pulls kappa off.
+What helps one person may not help another, which is why the results are reported per participant.
+
+\paragraph{Polynomials and re-seating.}
+Fitted mappings beat geometry at their own distance, but on a chin rest the participant re-seats between boards and the eye moves in the image by more than the parallax; a pupil-only mapping reads that as gaze.
+This is a chin rest's form of headset slippage~\cite{niehorster2020slippage}.
+PCCR copes with it, at the cost of the top row, where the glints are lost.
+
+\paragraph{What remains.}
+About 85\,\% of the remaining error is systematic: an offset set per session and a pattern by gaze direction whose shape is shared and whose strength is personal.
+A better pupil detector would not remove it; a cornea model valid at our distance and per-person eye parameters might.
+
+\paragraph{Limitations.}
+Two participants so far, a chin rest, three distances, the right eye only, one rig measured by hand.
+The final pipeline's tilt choice uses knowledge of the task, and its cornea correction is borrowed from another camera geometry and evaluated at the edge of its range.
+E1--E9 were run on the earlier pipeline. \note{\#43 re-runs them.}
 
 % =====================================================================
-\section{Conclusion and future work}\label{sec:conclusion} \pages{0.5}
-Answer to the problem statement in a paragraph. \missing\\
-Future work: live gaze view during recording; learned mappings (CorNN / CalNN); a head-mounted version (slippage);
-more people; the cornea and slippage in the simulator; TulipTag; a video-annotation check of the error. \done
+\section{Conclusion and future work}\label{sec:conclusion}
+
+A physical eye tracker built from standard parts reaches 3.0--4.0$^\circ$ at 1--3\,m on our rig, with almost no failed targets once the eye model is fixed.
+The parts contribute very unequally: the crop around the eye is the difference between working and not working, the eye model and the calibration set the last few degrees, and the rig and targets contribute tenths of a degree.
+Off-the-shelf pye3d misplaces the eyeball on our images; an eyeball found from the iris, given to pye3d, with the tilt chosen towards the boards, removes the flips that caused most failures.
+What remains is mostly systematic, set per session and per person, not noise.
+\missing{} The answer across all participants follows \#39 and \#43.
+
+Future work: a cornea model valid at our camera distance; per-person eye parameters fitted at calibration; a calibration that uses more than one recording without letting a bad one through; a live gaze view during recording; learned mappings; a head-mounted version, where slippage replaces re-seating; more people; and a video-annotation check of the error.
 
 \bibliographystyle{plainnat}
 \bibliography{../shared/refs}
 
 \appendix
 \section{Reproducing the results}
-\texttt{uv run process-all} (image stages) $\rightarrow$ \texttt{uv run experiment E1} \dots\ \texttt{E9}; session list;
-software versions (OpenCV 4.x pin, F5); the command overview in \texttt{docs/components.md}. \partly
+\texttt{uv run process-all} runs the image stages on every session; \texttt{uv run experiment E1} \dots\ \texttt{E9}, \texttt{PYE3D}, \texttt{CAL}, \texttt{SIZES} and \texttt{REMAIN} reproduce each result, writing \texttt{results.csv}, \texttt{figure.png} and \texttt{about.md} to \texttt{figures/experiments/<name>/<date\_time>/}.
+The final pipeline is \texttt{process-session <session> --pye3d-fit session --pupil-from-iris --pye3d-on-ours shape --pye3d-cornea 49mm --pye3d-tilt boards}.
+OpenCV is pinned to 4.x, because OpenCV 5 breaks pye3d 0.3.2.
+The full list of commands is in \texttt{docs/components.md}.
 
 \section{Decision log}
-Summary of \texttt{DECISIONS.md} (the decisions behind the method) and the ADRs. \missing
+\missing{} A summary of \texttt{DECISIONS.md} (409 decisions) and the eight ADRs: the coordinate frames, the angular error metric, the lens calibration, the session format, the processing pipeline, the explorer and the fixed eyeball.
 
 \end{document}

@@ -3,159 +3,345 @@
 
 \title{How far is a perfect simulation from a real eye tracker?}
 \author{Marcus Aandahl\\IT University of Copenhagen}
-\date{Draft skeleton, \today}
+\date{Draft, \today}
 
 % Budget: 15 pages without appendix and references (researcher, 2 Dec).
-% Intro 1.5 · Background 2.5 · Simulator 2.5 · Method 2.5 · Results 4 · Discussion 1.5 · Conclusion 0.5 = 15
-% Experiment numbers as approved by the supervisor (27 Nov; decision 174): E10-E11 here; the real side is Project A.
+% Writing rule (researcher, 8 Dec): one sentence per line, an empty line between paragraphs.
+% Marks: \missing = waits for #39 (more people); \note{...#43...} = numbers replaced by the final re-run (#43).
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-\note{$\approx$150 words, written last.} A perfect simulation of a physical eye tracker gives 0$^\circ$; the real one
-3--5$^\circ$. Errors measured on the real rig (between repeat sessions) are put into the simulation, alone (E10) and
-all together in 200 simulated people (E11), to see how much of the real error they explain and how much larger they
-would have to be to explain all of it. \missing
+A perfect simulation of a physical eye tracker gives an error of 0$^\circ$; the real tracker it copies gives 3--5$^\circ$.
+We built a simulator of our chin-rest rig that writes sessions in the recording format, so that simulated and real sessions run through the same processing code.
+Errors measured on the real rig, from repeat sessions of the same person, were put into the simulation one at a time and all together.
+Alone, only a wrong kappa and noise in the pupil ellipse's angle come near the real error; together, the measured errors explain about half of it, and every error would have to be about 1.9 times larger to explain all of it.
+The real error also has shapes the simulation cannot make: a constant lean set at the calibration moment, and a pattern by gaze direction that repeats across boards and sessions and differs in strength between people.
+Every eye-model method we tried worked on the simulated eye and failed in the same way on real images, which points at what the simulation leaves out: the cornea, and a pupil that changes size.
+\note{Numbers on the final pipeline and for all participants follow \#39 and \#43.}
 \end{abstract}
 
 \paragraph{Problem statement.}
 How far is a perfect simulated eye tracker from the real one?
-\note{Approved by the supervisor, 27 Nov (decisions 155, 174).}
 
 % =====================================================================
-\section{Introduction}\label{sec:intro} \pages{1.5}
-\begin{itemize}
-  \item \textbf{Simulation in eye tracking} \missing: synthetic eyes are used to develop and test gaze methods, and
-        geometric pipelines often come out exact in simulation, parallax included.
-  \item \textbf{Why a simulation that is wrong like reality helps} \missing: predicting a design's error before
-        building it; an error budget without hardware; knowing which errors are worth fixing.
-  \item \textbf{Approach} \partly: a simulator that copies the real rig and recording, processed by the same code;
-        errors measured on the real rig put in at their realistic sizes; the gap to reality measured.
-  \item \textbf{Contributions} \partly: (1) the simulator and its null result; (2) realistic error sizes measured from
-        repeat sessions (SIZES); (3) each error's cost alone (E10); (4) all errors together vs real people, and the
-        scale factor that would close the gap (E11).
-  \item \textbf{Relation to Project A} \done: Project A provides the rig, the code and the real measurements.
-\end{itemize}
+\section{Introduction}\label{sec:intro}
+
+Simulation is used throughout eye tracking: to train and test pupil detectors on synthetic eye images, and to develop and check geometric gaze methods on eyes whose true position and gaze are known.
+A geometric pipeline fed perfect data usually comes out exact, parallax included, so a simulation of a tracker tells little about how wrong the real one will be.
+Yet a simulation that is wrong in the same way as reality would be useful: it could predict a design's error before it is built, give an error budget without hardware, and show which errors are worth fixing.
+
+This project asks what has to be wrong inside a simulation before it is as wrong as a real eye tracker, and wrong in the same shape.
+Its goal is a list of the things that must be wrong, with their sizes, checked against real measurements.
+
+The approach is to copy a real rig in a simulator, run simulated and real sessions through the same code, measure realistic error sizes on the real rig, put them into the simulation, and measure the gap that remains.
+
+The contributions are:
+(1) a simulator of our rig and recording protocol whose perfect sessions come out at 0.0002$^\circ$ through the real pipeline;
+(2) realistic error sizes measured from a person's repeat sessions (SIZES);
+(3) each error's cost alone (E10);
+(4) all errors together in 200 simulated people against the real person, and the factor by which every error would have to grow (E11);
+(5) the eye model as a test of the simulation: methods that are exact in simulation and fail on real images in the same way;
+(6) the shape of the error that remains on the final pipeline, and which of it the simulation can and cannot make.
+
+Project A provides the rig, the code and the real measurements; this report summarises them where needed.
 
 % =====================================================================
-\section{Background}\label{sec:background} \pages{2.5}
-\subsection{Synthetic eyes and simulators} \pages{0.6} \missing
-Image-based synthetic eyes (e.g.\ UnityEyes, NVGaze, RIT-Eyes) vs geometric simulation; what they leave out.
+\section{Background}\label{sec:background}
 
-\subsection{Geometric gaze estimation, in short} \pages{0.6} \partly
-Pupil ellipse $\rightarrow$ 3D eye model~\cite{swirski2013,dierkes2018} $\rightarrow$ kappa $\rightarrow$ gaze point;
-details in Project A.
+\subsection{Synthetic eyes and simulators}
+Two kinds of simulation are common.
+Image-based synthetic eyes render the eye region, so that a pupil detector can be trained and tested on images with known answers; the NVGaze and RIT-Eyes datasets are examples, and EllSeg's errors on them are part of its evaluation~\cite{kothari2021ellseg}.
+Geometric simulation leaves out the images and produces the features directly, such as the pupil ellipse, from an eye whose position and gaze are known; it is enough to test everything after the pupil detector.
+Both usually leave out what is hard to model: the cornea's refraction, the lids, a pupil that changes size, and the person moving.
 
-\subsection{Error sources and their expected shapes} \pages{0.8} \partly
-The error budget: eyeball position, kappa, rig measurements, target position, pupil-detection noise, parallax
-($b\,(1/d_\text{cal}-1/d)$~\cite{mardanbegi2012parallax}), refraction, slippage~\cite{niehorster2020slippage}; how
-each should change with distance.
+\subsection{Geometric gaze estimation, in short}
+A circular pupil seen at an angle projects to an ellipse; over many frames, the ellipses determine an eyeball sphere and, per frame, the pupil's orientation~\cite{swirski2013}.
+pye3d adds a learned correction for the cornea~\cite{dierkes2018,dierkes2019}.
+Kappa, the angle between the optical and the visual axis, is fitted on a calibration target, and the gaze point is put at a depth.
+Project A gives the details.
 
-\subsection{Realistic sizes in the literature} \pages{0.5} \partly
-Kappa $4.96\pm1.38^\circ$~\cite{gharaee2014kappa}; one-point calibration 0.6--1$^\circ$~\cite{guestrin2006}; EllSeg
-0.3--1.7\,px~\cite{kothari2021ellseg}; AprilTag depth $\approx$1--12\,mm at 1--3\,m~\cite{wang2016apriltag2}; no
-measured value for the eyeball centre's error (\texttt{research/2026-12-01-realistic-error-sizes.md}).
+\subsection{Error sources and their expected shapes}
+Each error source has a shape over distance and over gaze direction.
+A kappa error is constant; an eyeball or scene-camera position error is absorbed by kappa at the calibration distance and grows away from it; putting the gaze at the wrong depth gives the parallax $b\,(1/d_\text{cal}-1/d)$, with $b$ the eye's offset from the scene camera~\cite{mardanbegi2012parallax}; a mismodelled cornea grows with how far the eye turns from the camera; pupil-detection noise is random per frame; and a tracker that slips moves all of them over time~\cite{niehorster2020slippage}.
+Comparing the shapes, not just the sizes, is what can tell the sources apart.
 
-% =====================================================================
-\section{The simulator}\label{sec:simulator} \pages{2.5}
-\subsection{A copy of the real rig} \pages{0.5} \done
-Today's rig and lenses (\texttt{calibration/}), the real 1-2-3\,m protocol, S01's measured eye (5.3, $-$0.7,
-31.4)\,mm and kappa ($-2.26^\circ$, $-1.96^\circ$) by default (decision 213); the same session files as a recording.
-
-\subsection{The perfect eye} \pages{0.5} \done
-Exact pupil ellipses and tag corners, no images (decision 9), and a truth file; no cornea, so it is processed with
-refraction off (F2).
-
-\subsection{The same processing code} \pages{0.4} \done
-Real and simulated sessions go through the same gaze stage, so any difference comes from the inputs.
-
-\subsection{Putting errors in: the knobs} \pages{0.8} \done
-After pye3d: eyeball offset (seen by the kappa fit or not), kappa error, scene camera position and tilt, target
-offset and per-target depth noise. Before pye3d: per-frame noise on the ellipse's centre, axes and angle. Random
-knobs repeat with a seed (decisions 123, 207--209); the explorer shows them live (ADR 0007).
-\figplaceholder{explorer snapshot}{The explorer: a simulated session with knobs.}
-
-\subsection{What it leaves out} \pages{0.3} \done
-Eye images and the pupil detector itself (only its noise), the cornea, lens distortion, headset slippage.
+\subsection{Realistic sizes in the literature}
+Kappa is $4.96\pm1.38^\circ$ across adults~\cite{gharaee2014kappa}, and a one-point calibration of a glint-based tracker reaches 0.6--1$^\circ$~\cite{guestrin2006}.
+EllSeg's median pupil-centre error is 0.3--1.7\,px on public datasets~\cite{kothari2021ellseg}.
+AprilTag positions are good to about 1--12\,mm at 1--3\,m~\cite{wang2016apriltag2}.
+The pupil-size artefact moves the measured gaze by 0.3--5.2$^\circ$ between a dilated and a constricted pupil~\cite{drewes2014psa} and up to 0.5$^\circ$ within an ordinary calibration~\cite{hooge2024psa}.
+No measured value was found for how wrong a fitted eyeball centre typically is.
 
 % =====================================================================
-\section{Method}\label{sec:method} \pages{2.5}
+\section{The simulator}\label{sec:simulator}
+
+\subsection{A copy of the real rig}
+The simulator uses the real rig's measurements and both cameras' calibrated lenses, and follows the real protocol: a warm-up, the calibration target, and the nine targets of the 1, 2 and 3\,m boards, each held for 3\,s.
+Its eye sits where pye3d placed S01's eye on the real sessions, with S01's fitted kappa.
+\note{The final pipeline places S01's eye at about 90\,mm, where the iris says it is (Project A); \#43 moves the simulated eye there.}
+It writes the same session files as a recording, plus a file with the truth: the eyeball's position, the gaze and the target on every frame.
+
+\subsection{The perfect eye}
+The simulated eye has a circular pupil on a sphere, seen by the eye camera through its lens, and the targets are tags whose corners are computed exactly.
+No images are rendered: the simulator writes the pupil ellipses and tag corners directly.
+The eye has no cornea, so simulated sessions are processed with pye3d's cornea correction off; turning it on for an eye without a cornea gives 4--12$^\circ$, because the correction undoes a bending that never happened.
+
+\subsection{The same processing code}
+Simulated and real sessions go through the same gaze stage, so any difference between them comes from the inputs, not the code.
+For the eye-model study the simulator later gained an iris (a 11.7\,mm circle around the pupil, in the same plane), a pupil whose size changes slowly over a session, and a slow random drift of the head.
+
+\subsection{Putting errors in: the knobs}
+Errors are put in as knobs.
+After pye3d: an offset of the eyeball (seen by the kappa fit, as in reality, or not), an error in kappa, an error in the scene camera's position and tilt and in the eye camera's tilt, an offset of every target and random noise in each target's depth.
+Before pye3d: random noise on each pupil ellipse's centre, axes and angle, every frame.
+Random knobs repeat with a seed.
+An interactive explorer shows a session with live knobs.
+
+\subsection{What it leaves out}
+Eye images and the pupil detector itself (only its noise), the cornea, the lids, lens distortion in the eye image, and a tracker that slips.
+
+% =====================================================================
+\section{Method}\label{sec:method}
 \input{../shared/way-of-working}
 
-\subsection{Real data} \pages{0.3} \partly
-Project A's sessions: five people, 5--6 sessions each (S01's pilot runs so far); the real error per person and
-board, size and signed direction (E1, E8).
+\subsection{Real data}
+The real side is Project A's sessions: S01 (7 sessions) and S02 (5 sessions) so far, each a full 1-2-3\,m recording on a chin rest. \missing{} Three more participants (\#39).
+The real error per person and board is used in size and in signed direction (horizontal + right, vertical + below).
 
-\subsection{The null result} \pages{0.4} \done
-A perfect simulated session: 0.0002$^\circ$ at known depth (F1, F11, F14); "assume 1\,m" gives pure parallax,
-matching the prediction within 5\% (F18).
+\subsection{The null result}
+A perfect simulated session runs through the real pipeline and must come out at zero at known depth; with the gaze put at 1\,m instead, it must give the predicted parallax.
 
-\subsection{Measuring realistic sizes (SIZES)} \pages{0.5} \partly
-A person's repeat sessions in the same chin rest: the spread of pye3d's eyeball and of kappa between sessions (SD,
-MAD$\times$1.48 beside it); the ellipse's wobble within a hold (an upper bound on detection noise); literature for what
-the data cannot measure (decisions 210--212).
+\subsection{Measuring realistic sizes (SIZES)}
+A person's repeat sessions in the same chin rest give the realistic size of the errors that are fixed once per session: the spread of the fitted eyeball and of kappa between sessions, as a standard deviation with MAD$\times$1.48 beside it to show when one session drives it.
+The pupil ellipse's wobble within a hold gives an upper bound on the detection noise, since the eye's own small movements are in it.
+What the data cannot measure (the scene camera's position and tilt, the targets' depths) is taken from the literature.
 
-\subsection{E10: One error at a time} \pages{0.4} \done
-Each error swept from 0 to twice the larger of its measured and literature size, both ways for fixed errors, 5 seeds
-for random ones; error per board at the realistic size and its share of the real error (decisions 214--215).
+\subsection{E10: One error at a time}
+Each error is swept from zero to twice its realistic size, both ways for fixed errors and over five seeds for random ones, on a perfect simulated session.
+At the realistic size, its error per board and its share of the real error are reported.
 
-\subsection{E11: All errors together} \pages{0.4} \planned
-200 simulated people, each with its own eye and all errors at once drawn at their realistic sizes; their spread of
-error per board (size and signed vertical) vs the real people; the percentile of the real median; the share
-explained; the factor $k$ by which every size must grow for the simulation to match (Q178--Q181).
+\subsection{E11: All errors together}
+200 simulated people are made, each with its own true eye (a 1.6\,mm spread around S01's) and its own kappa, and every error at once, drawn at its realistic size from its own seed.
+Their spread of error per board is compared with the real person: the real median's percentile among the simulated people, the share of the real error the simulation explains, and the factor $k$ by which every size must grow for the simulated median to match.
 
-% =====================================================================
-\section{Results}\label{sec:results} \pages{4}
-\note{Numbers below are from S01's 7 pilot runs; re-run on all five people (decision 202).}
+\subsection{The eye model as a test of the simulation}
+Project A's eye-model study tried six ways of fitting the eyeball to the pupil ellipses.
+Each was tested first on a simulated eye, then on the real sessions; where a method works in simulation and fails on real images, the difference between the two shows what the simulation lacks.
 
-\subsection{The null result} \pages{0.4} \done
-\figplaceholder{figures/<null-test>/}{The null test: a perfect eye gives $\approx$0$^\circ$; "assume 1\,m" gives parallax.}
-
-\subsection{Realistic sizes (SIZES)} \pages{0.9} \partly
-Kappa 1.3--1.5$^\circ$ between sessions (literature 0.6--1$^\circ$); eyeball x/y 1.6--1.7\,mm, depth 23\,mm (SD) / 12\,mm
-(MAD); ellipse wobble 0.6\,px, 0.5\,px, 3$^\circ$ (F23).
-\figplaceholder{figures/experiments/SIZES/<latest>/figure.png}{Realistic sizes: measured vs literature.}
-
-\subsection{E10: Each error alone} \pages{1.2} \partly
-At realistic sizes: kappa $\approx$1.5$^\circ$ (horizontal) and 1.35$^\circ$ (vertical), ellipse-angle noise
-$\approx$1.5$^\circ$ (each $\le$40\% of the real 4.3$^\circ$); eyeball depth $\le$0.6$^\circ$; everything else
-$\le$0.4$^\circ$ (F24).
-\figplaceholder{figures/experiments/E10/<latest>/figure.png}{E10: each error swept alone; its share of the real error.}
-
-\subsection{E11: All errors together vs reality} \pages{1.5} \planned
-\figplaceholder{figures/experiments/E11/<latest>/figure.png}{E11: simulated people vs real people; the factor $k$.}
+\subsection{The shape of what remains (REMAIN)}
+On the final pipeline, Project A separates the remaining error into noise, an offset set once per session, and a pattern by grid position (Project A, Section~5.11).
+Here these shapes are compared with what the simulator's knobs can produce.
 
 % =====================================================================
-\section{Discussion}\label{sec:discussion} \pages{1.5}
-\begin{itemize}
-  \item \textbf{How far is the simulation from reality?} The share explained and $k$ (E11). \planned
-  \item \textbf{Which errors matter:} kappa and the ellipse's shape, not the eyeball's position or the rig (E10). The
-        one-point calibration as a real error source. \partly
-  \item \textbf{What random errors cannot explain:} the constant 2.4$^\circ$ upward offset (Project A, E8; E11 puts the
-        real vertical lean at the 5--11th percentile of the simulated people). It is a systematic error of the
-        calibration \emph{moment} (F27, F28), most likely the pupil-size artefact (the measured gaze moves when the pupil
-        changes size): an error the simulation has no knob for, since its pupil never changes size. A candidate knob for
-        future work, with the cornea and the vertical stretch. \partly
-  \item \textbf{Measured vs literature sizes:} the eyeball's depth moves far more than assumed (23 vs $\sim$1\,mm) yet
-        costs little; kappa varies more than the literature suggests. \partly
-  \item \textbf{Upper bounds:} the ellipse wobble includes the eye's own movements, so ellipse noise is a worst case.
-        \partly
-  \item \textbf{Limitations:} no images, no cornea, sizes from five people's repeats, errors assumed independent.
-        \partly
-\end{itemize}
+\section{Results}\label{sec:results}
+\note{SIZES, E10 and E11: S01's 7 sessions with the pipeline before the eye-model study (pye3d's own eyeball, fixed after the warm-up).
+Re-run on all participants and the final pipeline in \#43.}
+
+\subsection{The null result}
+A perfect simulated session came out at 0.0002$^\circ$ or less on every target, with kappa recovered exactly and pye3d's eyeball within 0.5\,mm of the truth on every frame.
+With the gaze put at 1\,m, the simulator gave exactly the parallax geometry predicts: 0$^\circ$ on the 1\,m board and 4.1--5.6$^\circ$ at 2\,m and 6.3--7.6$^\circ$ at 3\,m, within 5\,\% of the prediction.
+Our rig makes parallax large: the eye sits about 20\,cm below and 11\,cm behind the scene camera, where a head-mounted tracker has it a few centimetres away.
+
+\subsection{Realistic sizes (SIZES)}
+Table~\ref{tab:sizes} gives the sizes measured on S01's seven sessions.
+Kappa varied by 1.3--1.5$^\circ$ between sessions, at or above the literature's 0.6--1$^\circ$ for a one-point calibration.
+pye3d's eyeball varied by 1.6--1.7\,mm sideways and up and down, but by 23\,mm in depth (12\,mm by MAD, so one or two sessions drive it), far beyond the millimetre or so a literature table would assume.
+The pupil ellipse wobbled by 0.6\,px in its centre, 0.5\,px in its axes and 3$^\circ$ in its angle within a hold, the same at the centre and the corners of the board.
+
+\begin{table}[h]\centering\small
+\caption{Realistic error sizes (S01, 7 sessions) and the range E10 sweeps.}\label{tab:sizes}
+\begin{tabular}{lcccc}
+\toprule
+Error & SD & MAD$\times$1.48 & Literature & E10 sweeps to \\
+\midrule
+eyeball sideways / up--down & 1.6 / 1.7\,mm & 1.3 / 0.4\,mm & $\sim$1\,mm & 3.1 / 3.3\,mm \\
+eyeball depth & 22.8\,mm & 11.7\,mm & $\sim$1\,mm & 45.6\,mm \\
+kappa horizontal / vertical & 1.5 / 1.3$^\circ$ & 1.1 / 0.9$^\circ$ & 0.6--1$^\circ$ & 3.1 / 2.6$^\circ$ \\
+ellipse centre (within a hold) & 0.61\,px & -- & 0.3--1.7\,px & 3.4\,px \\
+ellipse axes & 0.47\,px & -- & -- & 3.4\,px \\
+ellipse angle & 3.0$^\circ$ & -- & -- & 10$^\circ$ \\
+scene camera position / tilt; target depth & not measurable & & 1\,mm / 1$^\circ$ / 12\,mm & 2\,mm / 2$^\circ$ / 24\,mm \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{E10: Each error alone}
+At their realistic sizes, only three errors came near the real 4.3$^\circ$ (Table~\ref{tab:e10}).
+A kappa error cost its own size at every distance, about 1.5$^\circ$, a third of the real error.
+Noise in the ellipse's angle cost about 1.5$^\circ$, because the gaze is read from the ellipse's shape; its measured size is an upper bound, so this is a worst case.
+The eyeball's depth, even at 23\,mm, cost at most 0.6$^\circ$, and every other error at most 0.4$^\circ$.
+Each error moved the gaze in the direction geometry says: a kappa error only along its own axis, eyeball and scene-camera errors mostly up and down, because the scene camera sits above the eye.
+
+\begin{table}[h]\centering\small
+\caption{E10: each error alone at its realistic size (S01's rig).}\label{tab:e10}
+\begin{tabular}{lcccc}
+\toprule
+Error (realistic size) & 1\,m & 2\,m & 3\,m & Share of the real 4.3$^\circ$ \\
+\midrule
+kappa horizontal (1.5$^\circ$) & 1.57$^\circ$ & 1.53$^\circ$ & 1.54$^\circ$ & 36\,\% \\
+kappa vertical (1.3$^\circ$) & 1.41$^\circ$ & 1.35$^\circ$ & 1.33$^\circ$ & 32\,\% \\
+ellipse angle noise (2.9$^\circ$) & 1.73$^\circ$ & 1.52$^\circ$ & 1.35$^\circ$ & 40\,\% \\
+eyeball depth (23\,mm) & 0.27$^\circ$ & 0.46$^\circ$ & 0.56$^\circ$ & 13\,\% \\
+target vertical offset (12\,mm) & 0.02$^\circ$ & 0.32$^\circ$ & 0.42$^\circ$ & 10\,\% \\
+ellipse axes noise (0.47\,px) & 0.19$^\circ$ & 0.19$^\circ$ & 0.20$^\circ$ & 5\,\% \\
+target depth noise (12\,mm) & 0.07$^\circ$ & 0.04$^\circ$ & 0.04$^\circ$ & 2\,\% \\
+eyeball sideways and up--down; scene camera; ellipse centre noise & $\le$0.06$^\circ$ & & & $\le$1\,\% each \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{../../figures/experiments/E10/2026-12-02_133827/figure.png}
+\caption{E10: each error swept alone, and its share of the real error.}\label{fig:e10}
+\end{figure}
+
+\subsection{E11: All errors together against reality}
+With every measured error at its realistic size, the 200 simulated people had a median error of 2.2--2.4$^\circ$ per board, against the real 4.3--4.6$^\circ$ (Table~\ref{tab:e11}).
+The real person sat at the 97.5--99th percentile of the simulated people: the measured errors explain about half of the real error.
+Every error would have to be about 1.9 times larger ($k = 1.84$--$1.98$) for the simulation to match, and the simulated median grows almost linearly with $k$.
+The horizontal lean of the real person was within what random errors give (the 48--76th percentile), but the vertical lean was not: the real $-1.9$ to $-2.6^\circ$ upward sat at the 5.5--11th percentile, while the simulated people centred on zero.
+The upward lean is a systematic error that the budget lacks, not an unlucky draw.
+
+\begin{table}[h]\centering\small
+\caption{E11: 200 simulated people with every measured error, against the real person (S01).}\label{tab:e11}
+\begin{tabular}{lccccc}
+\toprule
+Board & Real median & Simulated median & Real's percentile & Share explained & $k$ to match \\
+\midrule
+1\,m & 4.34$^\circ$ & 2.37$^\circ$ & 97.5 & 55\,\% & 1.84 \\
+2\,m & 4.58$^\circ$ & 2.19$^\circ$ & 99.0 & 48\,\% & 1.98 \\
+3\,m & 4.27$^\circ$ & 2.17$^\circ$ & 98.0 & 51\,\% & 1.93 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{../../figures/experiments/E11/2026-12-02_140133/figure.png}
+\caption{E11: the simulated people against the real person, and the factor $k$.}\label{fig:e11}
+\end{figure}
+
+\subsection{The eye model: exact in simulation, wrong on real images}
+pye3d's eyeball, projected along its gaze, landed on the simulated pupil within 1.2\,px, and with S01's eye simulated anywhere from 3 to 15\,cm from the camera, with realistic ellipse noise, it found the eyeball within 0.1--0.7\,mm.
+On the real sessions the same code placed the eyeball at about 32\,mm from the camera, where the rig and the iris put it at 8--10\,cm, and missed the pupil by 22--462\,px.
+Focal length, image corrections, the cornea correction switched on or off, the warm-up's gaze pattern, pye3d's starting point and the ellipses' shape were ruled out as causes.
+
+Project A then fitted the eyeball itself, six ways.
+On a simulated eye every way worked: the eyeball was found within 0.5\,mm, also with realistic ellipse noise and 1.7\,mm of simulated head drift.
+On real images none did.
+A single eyeball per session left 0.9--2\,px of mismatch with the ellipses and broke the gaze; matching every ellipse exactly needed an eyeball that wandered 9--31\,mm, which a head on a chin rest does not do.
+
+Two things the simulation lacked explain the difference.
+First, the pupil changes size: on real images the fitted eyeball moved closer and further as the pupil grew and shrank.
+When the simulator was given a pupil that changes size, a fit with one pupil size per session let the eyeball wander by 7.4\,mm (median); with each frame's pupil size taken from the iris, it stayed within 0.22\,mm, and on real images that fit put the eyeball where the iris says, 90--115\,mm away.
+Second, the cornea: our fits project the pupil through a plain camera, while the real pupil is seen through the cornea, which magnifies and shifts it more as the eye turns.
+The simulator has no cornea, which is why every fit worked there.
+
+\subsection{The shape of what remains}
+On the final pipeline (Project A), about 85\,\% of each target's error is systematic: frame-to-frame noise leaves only 0.43--0.57$^\circ$ in a target's median.
+The systematic part has two shapes.
+
+The first is an offset that is the same for every target of a session and changes between sessions: kappa varies by 0.4--1.2$^\circ$ between a person's sessions, the fitted eyeball by 3--7\,mm, and each board's mean error by 0.5--1.3$^\circ$.
+The simulator makes this shape: it is what the kappa and eyeball knobs do, drawn once per simulated session.
+
+The second is a pattern by gaze direction that repeats at the same grid position across boards and sessions.
+With each board's offset removed, the grid position explains 22\,\% of what is left for S01 and 64\,\% for S02; for S02 the vertical range is stretched, with the gaze up to 4$^\circ$ too high at the top left and 3--4.5$^\circ$ too low at the bottom corners.
+The two people's patterns correlate (+0.64): the shape is shared and the strength is personal.
+No knob makes this shape.
+A kappa error is constant, eyeball and camera errors shift the whole board with distance, and ellipse noise is random; only a mismodelled cornea, whose effect grows with how far the eye turns from the camera, would give a pattern by gaze direction.
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{../../figures/experiments/REMAIN/2026-12-08_084122/figure.png}
+\caption{The error left at each grid position once each board's offset is removed, per participant, on the final pipeline (Project A's REMAIN).
+No simulator knob produces this shape.}\label{fig:remain}
+\end{figure}
 
 % =====================================================================
-\section{Conclusion and future work}\label{sec:conclusion} \pages{0.5}
-Answer to the problem statement in a paragraph. \missing\\
-Future work: the cornea (refraction) and slippage in the simulator; image-based simulation so the detector itself
-runs; correlated errors; other rigs. \done
+\section{Discussion}\label{sec:discussion}
+
+\paragraph{How far is the simulation from reality?}
+With the errors measured on the real rig, the simulation explains about half of the real error, and every error would have to be about 1.9 times larger to explain all of it.
+Scaling every error up is not the answer, though, because the real error has shapes the simulation cannot make.
+
+\paragraph{What must be wrong inside the simulation.}
+Table~\ref{tab:must} answers the project's question as far as the data allows.
+It lists what must be wrong for the simulation to be as wrong as reality, with the sizes measured on the real rig and how each shows up.
+
+\begin{table}[h]\centering\small
+\caption{What must be wrong in the simulation, with sizes measured on the real rig, and whether the simulator can put it in.}\label{tab:must}
+\begin{tabular}{p{3.6cm}p{3.3cm}p{3.6cm}p{2.3cm}}
+\toprule
+What is wrong & Size (measured) & How it shows up & In the simulator? \\
+\midrule
+kappa from one recording & 0.4--1.5$^\circ$ between sessions & constant over targets and distance & yes \\
+the eyeball's position & 3--7\,mm (iris-based), 23\,mm in depth (pye3d) & small once kappa is fitted & yes \\
+the pupil ellipse's angle & 3$^\circ$ within a hold (upper bound) & random, $\approx$1.5$^\circ$ & yes \\
+the calibration moment (pupil still changing size) & $\approx$2.5$^\circ$ upward for S01, none for S02 & a constant lean, per person & no \\
+the cornea & a pattern up to 4.5$^\circ$ (S02) & grows with the eye's turn; shared shape, personal strength & no \\
+the pupil changing size & enough to move a fitted eyeball 7\,mm & moves a size-based eyeball & since \#47 \\
+re-seating between boards & the eye moves 10--52\,px in the image & breaks pupil-only mappings & no \\
+rig and targets & $\le$0.3$^\circ$ & small & yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Which errors matter.}
+At realistic sizes, a wrong kappa and noise in the ellipse's angle dominate; the eyeball's position and the rig matter little, because the gaze is read from the ellipse's shape and kappa absorbs much of the rest at the calibration target.
+Kappa's spread between sessions is larger than the literature's 0.6--1$^\circ$, so the one-point calibration is a real error source, not a formality.
+
+\paragraph{What random errors cannot explain.}
+The real upward lean sat at the edge of the simulated people's range.
+It comes from the calibration moment: kappa fitted on the first fixation after the warm-up leaves it, and any later fixation of the same target does not (Project A).
+The leading explanation is the pupil-size artefact~\cite{drewes2014psa,hooge2024psa,choe2016}: the pupil was larger during the calibration in all of S01's sessions, and a one-point calibration freezes whatever shift the pupil's size causes at that moment.
+S02 shows no lean, so it is personal; a simulator would need a pupil that changes size, and each person's response to it.
+
+\paragraph{The eye model as evidence.}
+That every eye-model method worked on the simulated eye and failed on real images in the same way is itself a result.
+A simulation that is exact by construction cannot reveal a method's weaknesses on real eyes; the cornea and the changing pupil, which the simulator left out, were exactly what the real images needed.
+
+\paragraph{Measured against literature sizes.}
+The fitted eyeball's depth moved by centimetres between sessions where the literature would assume a millimetre, yet cost little; kappa varied more than the literature suggests.
+Measured sizes, not assumed ones, are needed for a realistic budget.
+
+\paragraph{Limitations.}
+No images, so the pupil detector's own failures are not simulated, only its noise; no cornea and no lids; sizes from two people's repeat sessions; errors drawn independently, while in reality some are linked (the pupil's size moves both the ellipse and the calibration).
+SIZES, E10 and E11 were run on the earlier pipeline and on S01. \note{\#43 re-runs them.}
+
+% =====================================================================
+\section{Conclusion and future work}\label{sec:conclusion}
+
+A perfect simulation of our rig is exact, and our real tracker is 3--5$^\circ$ off.
+The errors measured on the real rig explain about half of that when put into the simulation, and a simulation would need every error about 1.9 times larger to match.
+More importantly, the real error has shapes the simulation cannot make: a lean set at the calibration moment, and a pattern by gaze direction whose shape is shared between people and whose strength is personal.
+What must be wrong inside the simulation, beyond the errors it already has, is the cornea, a pupil that changes size, and the person's own calibration moment.
+\missing{} The answer across all participants follows \#39 and \#43.
+
+Future work: a cornea in the simulator, with the same refraction the real eye has; a pupil whose size follows light and viewing distance, with a person-specific pupil-size artefact; rendered eye images, so the pupil detector itself runs; errors drawn together rather than independently; and other rigs, such as a head-mounted one, where slippage replaces re-seating.
 
 \bibliographystyle{plainnat}
 \bibliography{../shared/refs}
 
 \appendix
 \section{Knobs}
-Definitions, units, sign conventions and the commands that reproduce each figure. \partly
+\begin{table}[h]\centering\small
+\caption{The simulator's knobs (\texttt{--knob name=value} on \texttt{process-session}; also in the explorer).}\label{tab:knobs}
+\begin{tabular}{llp{6.5cm}}
+\toprule
+Knob & Units & What it does \\
+\midrule
+\texttt{eyeball=X,Y,Z} & mm & moves the eyeball (level rig frame: right, down, forward), seen by the kappa fit (or after it, with \texttt{--knob-after-kappa}) \\
+\texttt{kappa=H,V} & degrees & adds an error to the fitted kappa \\
+\texttt{scenecam=X,Y,Z} & mm & moves the scene camera from its measured position \\
+\texttt{scenetilt=DEG} & degrees & tilts the scene camera from its measured tilt \\
+\texttt{eyetilt=DEG} & degrees & tilts the eye camera from its measured tilt \\
+\texttt{target=X,Y,Z} & mm & moves every target (scene frame) \\
+\texttt{targetnoise=SD} & mm & random error in each target's depth, per target \\
+\texttt{ellipse=C,A,ANG} & px, px, degrees & random noise on each pupil ellipse's centre, axes and angle, per frame, before pye3d \\
+\bottomrule
+\end{tabular}
+\end{table}
+Random knobs repeat with \texttt{--seed}.
+\texttt{uv run experiment SIZES}, \texttt{E10} and \texttt{E11} reproduce the results, writing to \texttt{figures/experiments/<name>/<date\_time>/}; \texttt{uv run simulate-session} writes a simulated session; the additions of the eye-model study (a pupil that changes size, head drift) are arguments of \texttt{simulate\_session} in Python (\texttt{pupil\_radius\_range\_mm}, \texttt{head\_drift\_mm\_per\_s}).
 
 \end{document}
