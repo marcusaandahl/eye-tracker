@@ -715,3 +715,23 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **Adding the previous-frame rule breaks everything** (50–83° on S01): once a frame picks wrong (a blink, a jump between targets within 0.2 s), it carries the wrong choice on; not investigated further.
 - **Reading the gaze from the pupil's place (B) fails with any cure,** as in F43/F47.
 - **The boards rule is prior knowledge of the task** (the person looks at the boards): legitimate here, a limitation for general use.
+
+## F49 — The remaining ~3–3.5° is systematic: per-session offsets and a pattern by gaze direction; noise and the rig are small (#51)
+*2026-12-08, `uv run experiment REMAIN` (packages/analysis/src/et_analysis/remaining.py; output `figures/experiments/REMAIN/2026-12-08_084122/`: results.csv, figure.png = the pattern per person, noise.png, about.md; method in research/2026-12-08-remaining-error.md), the final pipeline (decision 399) on 12 sessions (S01 × 7, 187 targets; S02 × 5, 135 targets). Decisions 400–407. Certainty: **shown** = measured on our data, **supported** = consistent with our data and the literature but not isolated, **open** = not tested.*
+
+| Source | Size | Noise or systematic | Evidence | Certainty |
+|---|---|---|---|---|
+| Frame-to-frame wobble (EllSeg's ellipse, the eye's fixation movements) | ~2° per frame, but only **0.43° (S01) / 0.57° (S02)** left in a target's median | noise | this finding | shown |
+| A per-session offset (kappa from one recording, the eyeball fitted per session) | board offsets vary ±1.27° h / ±0.83° v (S01), ±0.51° / ±1.04° (S02); kappa varies ±1.1–1.2° (S01), ±0.4–0.9° (S02) between sessions; our eyeball ±3–7 mm | systematic per session | this finding; F23 | shown |
+| A pattern by gaze direction, repeating at the same grid position across boards and sessions | explains **22 % (S01) / 64 % (S02)** of what is left after the board offsets; S02: up to 4–4.5° vertically at the top-left and bottom corners (the vertical range stretched: above the target at the top, below it at the bottom) | systematic per person | this finding; F25 | shown |
+| … of which shared by both people (the eye model's assumptions) | the two people's patterns correlate +0.64 | systematic, the model | this finding | supported |
+| … of which per person (each eye differs: cornea, eyeball size, how squarely it faces the camera) | the pattern's strength differs ~3× (22 % vs 64 %) | systematic per person | this finding; F46 | supported |
+| S01's upward lean | board offsets v −1.15° (S01), +0.38° (S02) | systematic, S01's calibration moment | F27, F45–F46 | shown |
+| The rig measurements | ±5° tilt / ±10 mm offset move the error ≤ 0.3° on the new pipeline | — | this finding; F44 | shown |
+| Tags and boards | ≤ 0.1° | — | F44 | shown |
+| What is left at a grid position after the pattern (fixation accuracy, per-target detection bias) | 78 % (S01) / 36 % (S02) of the residual after the board offsets | unclear | — | open |
+
+- **It is not noise:** the frame-to-frame wobble (~2°) shrinks to 0.4–0.6° in each target's median of 53–90 frames; the per-target error is 3.1–3.6°, so ~85 % is systematic.
+- **Two systematic parts dominate:** an offset that is constant within a session and changes between sessions (kappa and the eyeball are each set once per session from short, noisy recordings), and a pattern that depends on where the person looks.
+- **The pattern supports the researcher's hypothesis that our eye assumptions cause a per-person error that repeats by location:** its shape is shared by both people (r = +0.64: the model's fixed assumptions, such as the borrowed cornea correction and the fixed eyeball radius), its strength is personal (S02's is ~3× S01's, with a stretched vertical range, like F25's top row).
+- **The rig is ruled out again** on the new pipeline (≤ 0.3°).
