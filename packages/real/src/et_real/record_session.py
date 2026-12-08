@@ -20,9 +20,10 @@ a 10 s warm-up and its grid (DECISIONS 147-149). --only-1m stops after the 1 m g
    window so it gets the keys. Instructions are spoken and shown.
      Space = I'm looking at the target, record it     Enter = repeat the instruction
      q / Esc = stop (what was recorded is kept)
-3. Saves everything, prints a check, writes side_by_side.mp4 (uv run export-session)
-   and opens the session folder in Finder with side_by_side.mp4 selected
-   (to play it back instead: uv run play-session <folder>).
+3. Saves everything and prints a check, then returns at once: the next recording can start right away. The quick
+   check and side_by_side.mp4 run in the background, one session at a time, paused while a recording runs; the
+   result is written to quick_check.txt, shown as a notification and spoken (issue #54).
+   uv run quick-check --status shows the queue; uv run play-session <folder> plays a session back.
 """
 
 from __future__ import annotations
@@ -47,7 +48,7 @@ from et_core.tag_geometry import TagSizes
 
 from et_real.display import side_by_side
 from et_real.calibrate_lens import open_full_resolution
-from et_real.export_session import export_side_by_side
+from et_real.background import enqueue, ensure_worker, recording
 from et_real.guide import Guide
 from et_real.session import SessionWriter, check_session, frames
 from et_real.tags import detect_tags
@@ -362,11 +363,14 @@ def main() -> None:
     parser.add_argument("--only-1m", action="store_true",
                         help="only the 1 m board (warm-up, calibration target, 9 targets); default is 1, 2 and 3 m")
     args = parser.parse_args()
-    folder = record(args.subject, args.eye, args.skip_rig, args.only_1m)
+    data = Path("data")
+    with recording(data):  # background checks pause while recording (decision 411)
+        folder = record(args.subject, args.eye, args.skip_rig, args.only_1m)
     print_check(folder)
-    video = export_side_by_side(folder)
-    print(f"  wrote {video.name}")
-    subprocess.run(["open", "-R", str(video)], check=False)  # Finder, the video selected; play-session plays it
+    enqueue(folder, data)
+    ensure_worker(data)
+    print("  queued: the quick check and side_by_side.mp4 run in the background (uv run quick-check --status);"
+          " you can start the next recording now")
 
 
 def play_main() -> None:

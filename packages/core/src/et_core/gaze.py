@@ -369,6 +369,15 @@ def _read_tags(path: Path) -> list[tuple[Seconds, int, TagCorners]]:
                 for r in csv.DictReader(f)]
 
 
+FINAL_PIPELINE: dict[str, object] = {"pye3d_fit": "session", "pupil_from_iris": True, "pye3d_on_ours": "shape",
+                                      "pye3d_cornea": "49mm", "pye3d_tilt": "boards"}  # decision 399
+
+
+def final_settings(refraction: bool = True) -> GazeSettings:
+    """The final pipeline (decision 399): pye3d on our steady, iris-based eyeball, the tilt towards the boards."""
+    return replace(GazeSettings(refraction=refraction), **FINAL_PIPELINE)  # type: ignore[arg-type]
+
+
 PREVIOUS_GAP_S = 0.2  # decision 396: "previous" only looks back this far (within one fixation)
 
 

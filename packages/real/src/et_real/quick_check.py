@@ -4,12 +4,15 @@ DECISIONS 156, 185, 332-336).
     uv run quick-check data/sessions/<session>                  one session (runs the image stage if missing, ~7 min)
     uv run quick-check data/sessions/<session> --dark-iris      also the dark-iris check (first session of that person)
     uv run quick-check --all                                    every full session: how often the calibration is unusable
+    uv run quick-check --status                                 the background queue: queued, running, done (#54)
 
 Reports: complete or not (the only exclusion, decision 185); per target the share of scene frames with its tag, the
 share of eye frames (after settling) with a usable pupil and why the others were dropped, and the gaze error at known
 depth (> 10° flagged: a failure, a result, not a fault); a verdict. Warnings, while the participant is still there: a
-tag or usable pupil in < 50 % of a target's frames; an unusable calibration recording (re-record), with why. The
-dark-iris check looks at the target frames' "darker inside" contrast (decision 335).
+tag or usable pupil in < 50 % of a target's frames; an unusable calibration recording (re-record), with why; a
+target where the eye camera ran below 90 % of the session's usual frame rate (dropped frames, decision 414). The
+dark-iris check looks at the target frames' "darker inside" contrast (decision 335). Runs the final pipeline
+(decision 413). After a recording, record-session runs it in the background (et_real.background).
 """
 
 from __future__ import annotations
@@ -21,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
-from et_core.gaze import SETTLE_S, GazeSettings, evaluate, track_eye
+from et_core.gaze import SETTLE_S, GazeSettings, evaluate, final_settings, track_eye
 from et_core.protocol import solo_protocol
 from et_core.pupil_checks import MIN_CONTRAST
 from et_core.session import full_sessions, image_stage_done, load_session
@@ -30,6 +33,7 @@ LOW_SHARE = 0.5  # decision 334
 FAILURE_DEG = 10.0
 DARK_DROP_SHARE = 0.10  # decision 335
 DARK_MEDIAN_FACTOR = 2.0
+MIN_FRAME_RATE_SHARE = 0.9  # decision 414: a target's eye frame rate below 90 % of the session's usual one
 
 
 @dataclass
@@ -41,6 +45,8 @@ class Report:
     targets: list[dict[str, object]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     dark_iris: dict[str, float] | None = None
+    frame_rates: dict[int, float] = field(default_factory=dict)  # eye frames per second, per target (tag id)
+    usual_fps: float = float("nan")
 
 
 def _ellipse_rows(images: Path) -> list[dict[str, str]]:
@@ -68,7 +74,7 @@ def _calibration_why(folder: Path, images: Path) -> str:
 
 def check(folder: Path, dark_iris: bool = False) -> Report:
     folder = Path(folder)
-    settings = GazeSettings(refraction=not load_session(folder).info.get("simulated"))
+    settings = final_settings(refraction=not load_session(folder).info.get("simulated"))
     images = folder / "processed" / settings.image_run
     if not image_stage_done(images):
         from et_real.image_stages import run_image_stages  # EllSeg: slow to import
@@ -115,6 +121,17 @@ def check(folder: Path, dark_iris: bool = False) -> Report:
         if 0 < float(t["pupil_share"]) < LOW_SHARE:  # type: ignore[arg-type]
             report.warnings.append(f"tag {t['tag_id']}: a usable pupil in only {100 * float(t['pupil_share']):.0f} % "  # type: ignore[arg-type]
                                    f"of frames ({', '.join(f'{k}: {v}' for k, v in t['drops'].items())})")  # type: ignore[attr-defined]
+    eye_t = np.asarray(s.timestamps["eye"], float)
+    for seg in s.segments:
+        if seg.tag_id is not None and not seg.is_calibration and seg.end > seg.start:
+            n = int(np.sum((eye_t >= seg.start) & (eye_t < seg.end)))
+            report.frame_rates[seg.tag_id] = n / (seg.end - seg.start)
+    if report.frame_rates:
+        report.usual_fps = float(np.median(list(report.frame_rates.values())))
+        for tag, fps in report.frame_rates.items():
+            if fps < MIN_FRAME_RATE_SHARE * report.usual_fps:
+                report.warnings.append(f"tag {tag}: the eye camera ran at {fps:.1f} fps (usual {report.usual_fps:.1f}):"
+                                       f" frames were dropped")
     if not usable:
         report.warnings.append(f"the calibration recording is unusable, kappa cannot be fitted: re-record this session "
                                f"({why})")
@@ -141,22 +158,46 @@ def _dark_iris(s, images: Path) -> dict[str, float] | None:
             "dropped_share": float(np.mean(v < MIN_CONTRAST)), "frames": float(len(v))}
 
 
-def _print(r: Report) -> None:
-    print(f"{r.folder.name}: {r.verdict}")
-    print(f"  calibration recording: {'usable' if r.calibration_usable else 'UNUSABLE (' + r.calibration_why + ')'}")
+def format_report(r: Report) -> str:
+    lines = [f"{r.folder.name}: {r.verdict}",
+             f"  calibration recording: {'usable' if r.calibration_usable else 'UNUSABLE (' + r.calibration_why + ')'}"]
     for d in (1.0, 2.0, 3.0):
         ts = [t for t in r.targets if t["distance_m"] == d]
         if ts:
-            print(f"  {d:g} m: " + "  ".join(
+            lines.append(f"  {d:g} m: " + "  ".join(
                 f"{t['tag_id']}:{100 * float(t['tag_share']):.0f}%/{100 * float(t['pupil_share']):.0f}%"  # type: ignore[arg-type]
                 + ("/–" if t["error_deg"] is None else f"/{float(t['error_deg']):.1f}°" + ("!" if t["failure"] else ""))  # type: ignore[arg-type]
                 for t in ts))
-    print("  (per target: tag seen / usable pupil / gaze error at known depth; ! = above 10°, a failure, not a fault)")
+    lines.append("  (per target: tag seen / usable pupil / gaze error at known depth; ! = above 10°, a failure, not a fault)")
+    if np.isfinite(r.usual_fps):
+        lines.append(f"  eye camera: {r.usual_fps:.1f} fps on the targets")
     if r.dark_iris:
-        print(f"  dark iris (targets): median contrast {r.dark_iris['median_contrast']:.0f}, lowest tenth "
-              f"{r.dark_iris['p10_contrast']:.0f}, {100 * r.dark_iris['dropped_share']:.0f} % below the threshold")
-    for w in r.warnings:
-        print(f"  WARNING: {w}")
+        lines.append(f"  dark iris (targets): median contrast {r.dark_iris['median_contrast']:.0f}, lowest tenth "
+                     f"{r.dark_iris['p10_contrast']:.0f}, {100 * r.dark_iris['dropped_share']:.0f} % below the threshold")
+    lines += [f"  WARNING: {w}" for w in r.warnings]
+    return "\n".join(lines)
+
+
+def _print(r: Report) -> None:
+    print(format_report(r))
+
+
+def write_report(r: Report) -> Path:
+    """The report in the session folder (decision 412)."""
+    path = r.folder / "quick_check.txt"
+    path.write_text(format_report(r) + "\n")
+    return path
+
+
+def summary(r: Report) -> str:
+    """One spoken line: the session's time, the verdict, and the first warning (decision 412)."""
+    when = r.folder.name[11:17]
+    when = f"{when[:2]}:{when[2:4]}" if when.isdigit() else r.folder.name
+    failures = sum(1 for t in r.targets if t["failure"])
+    text = f"Session {when}: {r.verdict}" + (f", {failures} targets above 10 degrees" if failures else "")
+    if r.warnings:
+        text += f". {len(r.warnings)} warning{'s' if len(r.warnings) > 1 else ''}: {r.warnings[0]}"
+    return text
 
 
 def main() -> None:
@@ -165,7 +206,12 @@ def main() -> None:
     parser.add_argument("--dark-iris", action="store_true", help="also the dark-iris check (decision 335)")
     parser.add_argument("--all", action="store_true", help="every full session: how often the calibration is unusable")
     parser.add_argument("--data", type=Path, default=Path("data"))
+    parser.add_argument("--status", action="store_true", help="the background queue: queued, running, done (#54)")
     a = parser.parse_args()
+    if a.status:
+        from et_real.background import status
+        print(status(a.data))
+        return
     if a.all:
         folders = [f for f in full_sessions(a.data)
                    if image_stage_done(f / "processed" / GazeSettings().image_run)]

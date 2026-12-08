@@ -560,3 +560,11 @@ Project decisions. Technical decisions go in `docs/adr/`.
 407. **#51 closes; the pipeline is final** (researcher, 8 Dec, Q342): no more method changes; decision 399's pipeline is the default (switched in at the start of #43). The #51 analysis becomes a reproducible experiment in the repo (not a scratch script), so the report explains the remaining error with concrete, re-runnable analysis; a cornea model of our own is future work.
 408. **No storage changes during the project** (researcher, 8 Dec, Q343): 200 GB freed elsewhere; compressing or moving the raw videos (options measured: general compression 0 %, better FFV1 ~10–25 %, lossy copies or an external drive) can wait until after the project.
 409. **Both reports written in full** (researcher, 8 Dec): from the skeletons, one sentence per line, an empty line between paragraphs; what #39/#43 add is left marked; storage untouched (decision 408).
+
+## 2026-12-08 — Issue #54 round (Q344–Q348)
+
+410. **Processing moves to a background queue** (Q344): `record-session` saves, prints its summary and returns; the side-by-side video and the quick check go into a queue, one session at a time, in recording order.
+411. **Nothing runs while recording** (Q345 (b), researcher: "I'd rather process everything after"): a check running when a recording starts is paused and resumes when it ends; queued checks wait.
+412. **Results** (Q346): `quick_check.txt` in the session folder, a macOS notification and the result spoken; `uv run quick-check --status` lists queued, running and done.
+413. **The quick check uses the final pipeline** (Q347, decision 399); the other defaults switch in #43.
+414. **Tests** (Q348): processed after the recording command has exited; two sessions in order; the result file; a frame-rate warning on a session with frames removed.
