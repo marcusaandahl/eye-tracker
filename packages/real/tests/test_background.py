@@ -99,3 +99,23 @@ def test_the_summary_is_one_spoken_line():
     r.warnings.append("tag 12: a usable pupil in only 40 % of frames")
     assert qc.summary(r).endswith("1 warning: tag 12: a usable pupil in only 40 % of frames")
     json.dumps(qc.summary(r))
+
+
+def test_status_works_while_a_job_runs_and_after_a_session_was_deleted(tmp_path):
+    """A running job's running.json is not a queued job; a session deleted before or after its check is reported,
+    not a crash (the researcher deleted a test session mid-check, 8 Dec)."""
+    data = tmp_path / "data"
+    gone = tmp_path / "sessions" / "2026-12-08_123451_test_full"  # never created: deleted
+    bg.enqueue(tmp_path / "s1", data)
+    (bg._dir(data) / "running.json").write_text(json.dumps({"folder": str(gone)}))
+    with open(bg._dir(data) / "done.jsonl", "a") as f:
+        f.write(json.dumps({"folder": str(gone), "finished": 0}) + "\n")
+    assert [p.name for p in bg.pending(data)] == [p.name for p in bg._dir(data).glob("[0-9]*.json")]
+    text = bg.status(data)
+    assert f"running: {gone.name}" in text and "queued: s1" in text and "deleted" in text
+
+
+def test_a_job_for_a_deleted_session_is_skipped(tmp_path):
+    gone = tmp_path / "2026-12-08_123451_test_full"
+    os.environ["ET_QUIET"] = "1"
+    assert "deleted" in bg.run_job(gone)

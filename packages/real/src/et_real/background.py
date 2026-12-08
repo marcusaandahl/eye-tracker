@@ -59,7 +59,8 @@ def enqueue(folder: Path, data: Path) -> Path:
 
 
 def pending(data: Path) -> list[Path]:
-    return sorted(_dir(data).glob("*.json"), key=lambda p: int(p.stem))
+    return sorted((p for p in _dir(data).glob("*.json") if p.stem.isdigit()),  # not running.json
+                  key=lambda p: int(p.stem))
 
 
 def recording_now(data: Path) -> bool:
@@ -142,13 +143,18 @@ def run_job(folder: Path) -> str:
     from et_real.export_session import export_side_by_side
     from et_real.quick_check import check, summary, write_report
     folder = Path(folder)
+    if not folder.is_dir():  # deleted after it was queued
+        short = f"{folder.name}: skipped, the session was deleted"
+        notify(short)
+        return short
     try:
         report = check(folder)
         write_report(report)
         short = summary(report)
     except Exception as e:  # noqa: BLE001  the researcher must hear about it, whatever it is
         short = f"{folder.name}: the quick check failed ({type(e).__name__}: {e})"
-        (folder / "quick_check.txt").write_text(short + "\n")
+        if folder.is_dir():  # it may have been deleted while it was checked
+            (folder / "quick_check.txt").write_text(short + "\n")
     try:
         export_side_by_side(folder)
     except Exception as e:  # noqa: BLE001
@@ -181,7 +187,12 @@ def status(data: Path) -> str:
     for line in done:
         folder = Path(json.loads(line)["folder"])
         txt = folder / "quick_check.txt"
-        first = txt.read_text().splitlines()[0] if txt.exists() else "(no report)"
+        if not folder.is_dir():
+            first = f"{folder.name}: (session deleted)"
+        elif txt.exists() and txt.read_text().strip():
+            first = txt.read_text().splitlines()[0]
+        else:
+            first = f"{folder.name}: (no report)"
         lines.append(f"done: {first}")
     worker = _read_pid(d / "worker.pid") is not None
     lines.append(f"worker: {'running' if worker else 'not running'}")
