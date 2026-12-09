@@ -48,6 +48,7 @@ def run_image_stages(folder: Path, undistort: bool = True, eye_crop: bool = True
     s = load_session(folder)
     out = image_run_dir(folder, undistort, eye_crop, glint_crop, detector)
     out.mkdir(parents=True, exist_ok=True)
+    (out / "tags.csv").unlink(missing_ok=True)  # until this run's tags are complete, the stage is not done
     eye_u, scene_u = (Undistorter(s.eye_lens), Undistorter(s.scene_lens)) if undistort else (None, None)
     started = time.perf_counter()
 
@@ -92,13 +93,17 @@ def run_image_stages(folder: Path, undistort: bool = True, eye_crop: bool = True
     if glint_file:
         glint_file.close()
 
-    with open(out / "tags.csv", "w", newline="") as f:
+    # tags.csv marks the stage as finished (image_stage_done), so it appears only once complete:
+    # a run killed half-way is redone, not taken as done (#39 overnight run)
+    partial = out / "tags.csv.partial"
+    with open(partial, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["frame", "t", "tag_id", "x0", "y0", "x1", "y1", "x2", "y2", "x3", "y3"])
         for i, (frame, t) in enumerate(zip(frames(s, "scene"), s.timestamps["scene"])):
             img = scene_u.image(frame) if scene_u else frame
             for tag_id, corners in detect_tags(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)).items():
                 w.writerow([i, repr(float(t)), tag_id, *corners.ravel()])
+    partial.replace(out / "tags.csv")
 
     (out / "info.json").write_text(json.dumps({
         "undistort": undistort, "eye_crop": eye_crop, "glint_crop": glint_crop, "detector": detector_name,

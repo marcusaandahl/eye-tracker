@@ -70,3 +70,27 @@ def test_a_simple_detector_is_its_own_image_run(tmp_path, monkeypatch):
     assert image_run_dir(folder, True, detector="hough").name == "images_undistort-on_detector-hough"
     assert GazeSettings(detector="blob").image_run == "images_undistort-on_detector-blob"
     assert "_detector-hough" in GazeSettings(detector="hough").run_name
+
+
+def test_a_run_killed_while_finding_tags_does_not_look_finished(tmp_path, monkeypatch):
+    """#39 overnight run: tags.csv appears only once complete, so a run stopped half-way
+    (killed, power lost) is redone, not taken as done with half its tags."""
+    import pytest
+    from et_core.session import image_stage_done
+    from et_real import image_stages
+    folder = simulate_session(tmp_path / "data" / "sessions" / "2026-11-20_140529_S01_full", order="solo_full")
+    import numpy as np
+    run = image_stages.image_run_dir(folder, False, True, detector="blob")
+    monkeypatch.setattr(image_stages, "frames", lambda s, cam: (np.zeros((120, 160, 3), np.uint8) for _ in range(20)))
+    calls = []
+
+    def dies_on_the_third_frame(gray):
+        calls.append(1)
+        if len(calls) == 3:
+            raise KeyboardInterrupt
+        return {}
+
+    monkeypatch.setattr(image_stages, "detect_tags", dies_on_the_third_frame)
+    with pytest.raises(KeyboardInterrupt):
+        image_stages.run_image_stages(folder, False, True, detector="blob")
+    assert (run / "ellipses.csv").is_file() and not image_stage_done(run)

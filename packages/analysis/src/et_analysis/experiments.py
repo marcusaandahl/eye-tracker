@@ -1,12 +1,16 @@
 """The experiment runner (issue #20, PRD 06, DECISIONS 154, 156, 157, 159, 183-188).
 
-    uv run experiment <E#> [sessions...] [--participants data/participants.json]
+    uv run experiment <E#> [sessions...] [--participants data/participants.json] [--pipeline final|original]
 
 One experiment = one question, one function, one plot. The runner gives it the sessions
 (default: every full 1-2-3 m session in data/sessions/), leaves out sessions with a
 recording fault, and writes into a new figures/experiments/<E#>/<date_time>/:
 results.csv (the numbers), figure.png (the plot), about.md (the question, the sessions,
 the participants, what was left out and why). It never overwrites.
+
+Real sessions run on the final pipeline (decisions 399, 407) unless --pipeline original
+(today's earlier default; #39/#43, Q350); the folder ends in _final or _original.
+Simulated sessions keep their own settings on either (no cornea, no iris).
 
 Everything after the image stage is computed in memory: pye3d once per session and
 setting, cached (DECISIONS 184). The image stages come from `uv run process-all`.
@@ -21,6 +25,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import cache
@@ -29,7 +34,7 @@ from typing import Callable, Iterable, Mapping, Sequence
 
 import numpy as np
 import plotly.graph_objects as go
-from et_core.gaze import ErrorKey, Evaluation, EyeTrack, GazeSettings, evaluate, track_eye
+from et_core.gaze import ErrorKey, Evaluation, EyeTrack, GazeSettings, evaluate, final_settings, track_eye
 from et_core.protocol import solo_protocol
 from et_core.gaze import SETTLE_S
 from et_core.session import Segment, full_sessions, image_stage_done, load_session
@@ -77,14 +82,79 @@ def session_fault(folder: Path) -> str | None:
 
 # ---- one session, in memory ----
 
+TRACK_CACHE_ENV = "ET_TRACK_CACHE"  # "0" turns the disk cache off
+
+
+@cache
+def _code_fingerprint() -> str:
+    """et_core's source and pye3d's version: a track computed by other code is never reused."""
+    import hashlib
+    import importlib.metadata
+
+    import et_core
+    h = hashlib.sha1()
+    for f in sorted(Path(et_core.__file__).parent.rglob("*.py")):
+        h.update(f.name.encode() + f.read_bytes())
+    h.update(importlib.metadata.version("pye3d").encode())
+    return h.hexdigest()
+
+
+def _track_file(folder: Path, settings: GazeSettings) -> Path:
+    """Where a session's track for these settings is kept: keyed by the settings, the image run's
+    files (size and time) and the code, so any change makes a new key (#39 overnight run)."""
+    import hashlib
+    images = folder / "processed" / settings.image_run
+    stamp = [(f.name, f.stat().st_size, f.stat().st_mtime_ns) for f in sorted(images.glob("*.csv"))]
+    stamp += [(f.name, f.stat().st_size, f.stat().st_mtime_ns)
+              for f in sorted(folder.glob("*.json")) + sorted(folder.glob("*.csv"))]
+    key = hashlib.sha1(repr((settings, stamp, _code_fingerprint())).encode()).hexdigest()[:20]
+    return folder / "processed" / "tracks" / f"{key}.pkl"
+
+
 @cache
 def _track(folder: Path, settings: GazeSettings) -> EyeTrack:
-    return track_eye(folder, settings)
+    """pye3d once per session and setting, kept on disk so other experiments and their worker
+    processes reuse it (~30 s a session on the final pipeline, 0.1 s to load)."""
+    import pickle
+    if os.environ.get(TRACK_CACHE_ENV) == "0":
+        return track_eye(folder, settings)
+    try:
+        path = _track_file(folder, settings)
+        if path.is_file():
+            return pickle.loads(path.read_bytes())
+    except Exception:  # an unreadable cache file is recomputed, never a failure
+        path = None
+    tr = track_eye(folder, settings)
+    if path is not None:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            partial = path.with_name(f"{path.stem}.{os.getpid()}.partial")
+            partial.write_bytes(pickle.dumps(tr, protocol=pickle.HIGHEST_PROTOCOL))
+            partial.replace(path)  # whole or not at all, even if the run is killed
+        except Exception:
+            pass
+    return tr
 
 
-def default_settings(folder: Path) -> GazeSettings:
-    """The default run: refraction on for real sessions, off for simulated ones (no cornea, findings F2)."""
-    return GazeSettings(refraction=not load_session(folder).info.get("simulated"))
+PIPELINES = ("final", "original")
+PIPELINE_ENV = "ET_PIPELINE"  # the run's pipeline; run_experiment sets it, so the experiments' own calls
+#                               and their worker processes (which inherit the environment) follow it
+
+
+def current_pipeline() -> str:
+    return os.environ.get(PIPELINE_ENV, "final")
+
+
+def default_settings(folder: Path, pipeline: str | None = None) -> GazeSettings:
+    """The default run: for real sessions the final pipeline (decisions 399, 407) or the original
+    (refraction on, pye3d's own gaze); simulated ones keep refraction off and pye3d's gaze
+    (no cornea, findings F2; no iris for the final pipeline's pupil size)."""
+    if load_session(folder).info.get("simulated"):
+        return GazeSettings(refraction=False)
+    pipeline = pipeline or current_pipeline()
+    if pipeline not in PIPELINES:
+        raise ValueError(f"unknown pipeline {pipeline!r}: use one of {', '.join(PIPELINES)}")
+    return final_settings() if pipeline == "final" else GazeSettings(refraction=True)
 
 
 def track(folder: Path, settings: GazeSettings | None = None) -> EyeTrack:
@@ -247,8 +317,8 @@ def load_experiments() -> None:
         importlib.import_module(m)
 
 
-def _new_folder(root: Path) -> Path:
-    base = root / f"{datetime.now():%Y-%m-%d_%H%M%S}"
+def _new_folder(root: Path, suffix: str = "") -> Path:
+    base = root / f"{datetime.now():%Y-%m-%d_%H%M%S}{suffix}"
     out, n = base, 2
     while out.exists():
         out, n = base.with_name(f"{base.name}-{n}"), n + 1
@@ -257,13 +327,24 @@ def _new_folder(root: Path) -> Path:
 
 
 def run_experiment(name: str, folders: Sequence[Path], participants: Participants,
-                   figures_root: Path = Path("figures")) -> Path:
-    """Run one experiment on the sessions; write results.csv, figure.png and about.md to a new folder."""
+                   figures_root: Path = Path("figures"), pipeline: str = "final") -> Path:
+    """Run one experiment on the sessions with the given pipeline; write results.csv, figure.png
+    and about.md to a new folder <date_time>_<pipeline>."""
+    if pipeline not in PIPELINES:
+        raise ValueError(f"unknown pipeline {pipeline!r}: use one of {', '.join(PIPELINES)}")
     exp = EXPERIMENTS[name]
-    excluded = {Path(f): fault for f in folders if (fault := session_fault(Path(f))) is not None}
-    sessions = [SessionData.load(Path(f), participants) for f in folders if Path(f) not in excluded]
-    result = exp.run(sessions, participants)
-    out = _new_folder(Path(figures_root) / "experiments" / name)
+    before = os.environ.get(PIPELINE_ENV)
+    os.environ[PIPELINE_ENV] = pipeline
+    try:
+        excluded = {Path(f): fault for f in folders if (fault := session_fault(Path(f))) is not None}
+        sessions = [SessionData.load(Path(f), participants) for f in folders if Path(f) not in excluded]
+        result = exp.run(sessions, participants)
+    finally:
+        if before is None:
+            os.environ.pop(PIPELINE_ENV, None)
+        else:
+            os.environ[PIPELINE_ENV] = before
+    out = _new_folder(Path(figures_root) / "experiments" / name, f"_{pipeline}")
 
     with open(out / "results.csv", "w", newline="") as f:
         keys = list(dict.fromkeys(k for r in result.rows for k in r))
@@ -274,7 +355,11 @@ def run_experiment(name: str, folders: Sequence[Path], participants: Participant
     for name, extra in result.extra_figures.items():
         _write_png(extra, out / f"{name}.png")
 
+    about_pipeline = ("final (decision 399: pye3d on our steady eyeball, pupil size from the iris, gaze from the "
+                      "ellipse's shape, cornea turn at 49 mm, tilt towards the boards)" if pipeline == "final"
+                      else "original (refraction on, pye3d's own gaze)")
     lines = [f"# {name}: {exp.question}", "", result.about, "", f"Run {datetime.now():%Y-%m-%d %H:%M}.", "",
+             f"Pipeline: {about_pipeline}; simulated sessions keep their own settings.", "",
              "## Sessions", ""]
     for s in sessions:
         faults = "; ".join(f"tag {t}: {why}" for t, why in sorted(s.target_faults.items()))
@@ -296,11 +381,13 @@ def main() -> None:
     parser.add_argument("sessions", nargs="*", type=Path, help="default: every full session in data/sessions/")
     parser.add_argument("--participants", type=Path, default=Path("data/participants.json"))
     parser.add_argument("--figures", type=Path, default=Path("figures"))
+    parser.add_argument("--pipeline", choices=PIPELINES, default="final",
+                        help="real sessions on the final pipeline (decision 407) or the original")
     a = parser.parse_args()
     if a.experiment not in EXPERIMENTS:
         parser.error(f"unknown experiment {a.experiment!r}: use one of {', '.join(EXPERIMENTS) or '(none yet)'}")
     folders = a.sessions or default_sessions()
-    out = run_experiment(a.experiment, folders, load_participants(a.participants), a.figures)
+    out = run_experiment(a.experiment, folders, load_participants(a.participants), a.figures, a.pipeline)
     print(f"wrote {out}")
 
 

@@ -568,3 +568,8 @@ Project decisions. Technical decisions go in `docs/adr/`.
 412. **Results** (Q346): `quick_check.txt` in the session folder, a macOS notification and the result spoken; `uv run quick-check --status` lists queued, running and done.
 413. **The quick check uses the final pipeline** (Q347, decision 399); the other defaults switch in #43.
 414. **Tests** (Q348): processed after the recording command has exited; two sessions in order; the result file; a frame-rate warning on a session with frames removed.
+415. **S01 keeps its five 20 Nov sessions** (Q349, #39): the two 25 Nov runs (11:49, 12:07) move to `data/sessions/archive/`, so everyone has one sitting of five sessions; chosen by sitting, not by result (decision 156).
+416. **Participants' marks** (researcher, #39): S02 contact lenses and long blinks; S04 dark iris; S05 moved their head between sessions 1–2 and 3–5 (`data/participants.json`).
+417. **Every experiment runs on both pipelines** (Q350, #39/#43): `uv run experiment <E> --pipeline final|original`, final the default (decision 407); folders end in `_final` / `_original`; simulated sessions keep their own settings.
+418. **E2/E3/E4's image runs for everyone** (Q351): undistort off, crop off, glint crop, Hough and blob on all 25 sessions.
+419. **The overnight run** (#39): `caffeinate -ims uv run python tools/overnight.py` (image runs, tracks, every experiment × pipeline; restartable, `--status`); tracks kept on disk per session and setting (keyed by settings, image files and code); a half-written `tags.csv` no longer counts as a finished image run.
