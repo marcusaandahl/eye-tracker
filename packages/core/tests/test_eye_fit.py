@@ -167,3 +167,33 @@ def test_a_planted_flip_is_undone_by_the_tilt_rule(tmp_path, monkeypatch, tilt):
     med = lambda tr: np.nanmedian([r["error_known_depth_deg"] for r in evaluate(tr).results
                                    if r["tag_id"] is not None and r["error_known_depth_deg"] is not None])
     assert med(right) < 0.5 and med(flipped) > 5.0 and med(cured) < 0.5
+
+
+def test_a_step_into_a_degenerate_ellipse_is_rejected_not_a_crash():
+    """#39 overnight run (E4, final pipeline, a simple detector's ellipses): a trial step whose projected
+    ellipse is singular counts as a worse step; the fit carries on from where it was."""
+    import numpy as np
+    from et_core.eye_fit import _lm
+
+    def f(x):
+        if x[0] > 0.5:
+            raise np.linalg.LinAlgError("Singular matrix")
+        return np.array([x[0] - 2.0, x[1] - 1.0])
+
+    x = _lm(f, np.zeros(2), iters=30)
+    cost = lambda p: float(f(p) @ f(p))  # noqa: E731
+    assert np.all(np.isfinite(x)) and x[0] <= 0.5 and cost(x) < cost(np.zeros(2))
+
+
+def test_a_pupil_circle_seen_edge_on_gives_a_huge_miss_not_a_crash():
+    """#39 overnight run (S02 16:13, blob detector, final pipeline): a circle whose plane passes through the
+    camera projects to a line; every fit must see a very bad but finite residual there."""
+    import numpy as np
+    from et_core.ellipse import Ellipse
+    from et_core.eye_fit import PYE3D_SPHERE_MM, ellipse_params_residual, projected_ellipse
+    K = np.array([[600.0, 0, 320], [0, 600.0, 240], [0, 0, 1]])
+    g = np.array([1.0, 0.0, 0.0])
+    E = np.array([0.0, 0.0, 50.0]) - PYE3D_SPHERE_MM * g  # the circle's centre at (0, 0, 50), its plane x = 0
+    assert all(np.isfinite(projected_ellipse(E, g, 2.0, K)))
+    res = ellipse_params_residual(E, g, 2.0, K, Ellipse((320.0, 240.0), 40.0, 30.0, 0.0))
+    assert np.all(np.isfinite(res)) and np.abs(res).max() > 1e4

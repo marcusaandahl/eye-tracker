@@ -46,22 +46,30 @@ def circle_points(E: np.ndarray, g: np.ndarray, r: float, K: np.ndarray) -> np.n
     return q[:, :2] / q[:, 2:3]
 
 
+DEGENERATE = (1e6, 1e6, 1e6, 1e6, 0.0)  # a circle seen edge-on (a line, no ellipse): a huge but finite miss (#39)
+
+
 def projected_ellipse(E: np.ndarray, g: np.ndarray, r: float, K: np.ndarray) -> tuple[float, float, float, float, float]:
     """The exact image of the pupil circle (centre E + R·g, normal g, radius r): (cx, cy, major, minor, angle°), full
     axis lengths, the major axis's angle in [0, 180). From the circle's plane through the camera's homography."""
     g = g / np.linalg.norm(g)
     a, b = _basis(g)
     H = np.asarray(K, float) @ np.column_stack([a, b, E + PYE3D_SPHERE_MM * g])
-    Hi = np.linalg.inv(H)
-    Q = Hi.T @ np.diag([1.0, 1.0, -r * r]) @ Hi  # the image conic x^T Q x = 0
-    M = Q[:2, :2]
-    c = np.linalg.solve(M, -Q[:2, 2])
-    f = float(Q[2, 2] + Q[:2, 2] @ c)
-    w, V = np.linalg.eigh(M / -f)  # (x-c)^T (M/-f) (x-c) = 1
+    try:
+        with np.errstate(all="ignore"):
+            Hi = np.linalg.inv(H)
+            Q = Hi.T @ np.diag([1.0, 1.0, -r * r]) @ Hi  # the image conic x^T Q x = 0
+            M = Q[:2, :2]
+            c = np.linalg.solve(M, -Q[:2, 2])
+            f = float(Q[2, 2] + Q[:2, 2] @ c)
+            w, V = np.linalg.eigh(M / -f)  # (x-c)^T (M/-f) (x-c) = 1
+    except (np.linalg.LinAlgError, ZeroDivisionError):
+        return DEGENERATE
     w = np.maximum(w, 1e-12)
     semi = 1.0 / np.sqrt(w)  # w ascending: the larger semi-axis first
     angle = float(np.degrees(np.arctan2(V[1, 0], V[0, 0])) % 180.0)
-    return float(c[0]), float(c[1]), float(2 * semi[0]), float(2 * semi[1]), angle
+    out = (float(c[0]), float(c[1]), float(2 * semi[0]), float(2 * semi[1]), angle)
+    return out if all(np.isfinite(out)) else DEGENERATE
 
 
 def ellipse_params_residual(E: np.ndarray, g: np.ndarray, r: float, K: np.ndarray, e: Ellipse) -> np.ndarray:
@@ -85,18 +93,38 @@ def ellipse_residual(pts: np.ndarray, e: Ellipse) -> np.ndarray:
 
 def _lm(f: Callable[[np.ndarray], np.ndarray], x0: np.ndarray, iters: int = 20, h: float = 1e-4,
         clip: Callable[[np.ndarray], np.ndarray] = lambda x: x) -> np.ndarray:
-    """Levenberg-Marquardt with a forward-difference Jacobian."""
+    """Levenberg-Marquardt with a forward-difference Jacobian. A point where f cannot be evaluated (a degenerate
+    projected ellipse: singular matrix, or not finite) counts as worse: the step is rejected, not a crash (#39)."""
+    def safe(p: np.ndarray) -> np.ndarray | None:
+        try:
+            v = f(p)
+        except np.linalg.LinAlgError:
+            return None
+        return v if np.all(np.isfinite(v)) else None
+
     x, lam = np.asarray(x0, float).copy(), 1e-3
     r = f(x)
     cost = float(r @ r)
     for _ in range(iters):
-        J = np.stack([(f(x + h * np.eye(len(x))[i]) - r) / h for i in range(len(x))], axis=1)
+        cols = []
+        for i in range(len(x)):
+            e = h * np.eye(len(x))[i]
+            fwd = safe(x + e)
+            if fwd is not None:
+                cols.append((fwd - r) / h)
+                continue
+            bwd = safe(x - e)  # the forward point is degenerate: difference backwards instead
+            cols.append((r - bwd) / h if bwd is not None else np.zeros_like(r))
+        J = np.stack(cols, axis=1)
         A = J.T @ J
-        step = np.linalg.solve(A + lam * np.diag(np.diag(A) + 1e-12), -J.T @ r)
+        try:
+            step = np.linalg.solve(A + lam * np.diag(np.diag(A) + 1e-12), -J.T @ r)
+        except np.linalg.LinAlgError:
+            break
         trial = clip(x + step)
-        rt = f(trial)
-        ct = float(rt @ rt)
-        if ct < cost:
+        rt = safe(trial)
+        ct = float(rt @ rt) if rt is not None else np.inf
+        if rt is not None and ct < cost:
             x, r, cost, lam = trial, rt, ct, lam / 3
             if np.linalg.norm(step) < 1e-7:
                 break
