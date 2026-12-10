@@ -15,6 +15,7 @@ import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
+from et_analysis import experiments
 from et_analysis.experiments import (EXPERIMENTS, KNOWN, Experiment, ExperimentResult, Participants, SessionData,
                                      board_medians, board_signed, per_person, pooled, target_signed)
 from et_analysis.report_figures import GROUPS
@@ -62,6 +63,13 @@ def _grid_values(s: SessionData) -> list[tuple[float, int, float]]:
 
 
 def run(sessions: list[SessionData], participants: Participants) -> ExperimentResult:
+    rows, targets = _rows(sessions, participants)
+    return ExperimentResult(rows, _figure(rows, sessions, targets, participants, grid_bias(sessions)), ABOUT)
+
+
+def _rows(sessions: list[SessionData], participants: Participants
+          ) -> tuple[list[dict[str, object]], dict[str, list[tuple[float, int, float]]]]:
+    """E1's results table (session, person and pooled rows) and every session's grid targets."""
     rows: list[dict[str, object]] = []
     targets = {s.folder.name: _grid_values(s) for s in sessions}
     boards = [m for s in sessions for m in board_medians(s)]
@@ -101,7 +109,7 @@ def run(sessions: list[SessionData], participants: Participants) -> ExperimentRe
                          "sessions": len({m.session for m in boards if m.subject not in leave_out}),
                          "signed_h_deg": signed_median([x for x in signed if subject_of[x] not in leave_out], d, 0, True),
                          "signed_v_deg": signed_median([x for x in signed if subject_of[x] not in leave_out], d, 1, True)})
-    return ExperimentResult(rows, _figure(rows, sessions, targets, participants, grid_bias(sessions)), ABOUT)
+    return rows, targets
 
 
 def grid_bias(sessions: list[SessionData]) -> dict[tuple[float, int], tuple[float, float, float, float]]:
@@ -222,4 +230,109 @@ def _figure(rows: list[dict[str, object]], sessions: list[SessionData], targets:
     return fig
 
 
+# E1 with both pipelines side by side (#43, decisions 247, 421, Q355) ---------------------------------
+
+BOTH = ("original", "final")
+BOTH_COLOURS = {"original": "#999999", "final": "#1f77b4"}
+
+ABOUT_BOTH = f"""**What it shows.** E1 on the original pipeline (refraction on, pye3d's own gaze) and the final
+pipeline (decision 399), on the same sessions: error vs distance for each (same scale), both pooled
+in one panel, and failures (targets over {FAILURE_DEG:g}°) per person. Each pipeline's full E1 figure,
+with the bias maps, is in `figures/experiments/E1/<date>_original` and `…_final`.
+
+**How it is computed.** As E1, once per pipeline: every session is loaded again with that
+pipeline's settings (simulated sessions keep their own on both). The runner's "Pipeline:" line
+below does not apply: this experiment always runs both.
+
+**results.csv.** E1's rows with a `pipeline` column (original, final)."""
+
+
+def run_both(sessions: list[SessionData], participants: Participants) -> ExperimentResult:
+    rows: list[dict[str, object]] = []
+    for p in BOTH:
+        again = [SessionData.load(s.folder, participants, experiments.default_settings(s.folder, p)) for s in sessions]
+        rows += [{"pipeline": p, **r} for r in _rows(again, participants)[0]]
+    return ExperimentResult(rows, _figure_both(rows, participants), ABOUT_BOTH)
+
+
+def _distance_panel(fig: go.Figure, rows: list[dict[str, object]], col: int, participants: Participants,
+                    subjects: list[str], legend: bool) -> None:
+    off: dict[float, list[str]] = {}  # sessions above the scale, per distance: one ▲ with all their values
+    for i, subject in enumerate(subjects):
+        colour = PERSON_COLOURS[i % len(PERSON_COLOURS)]
+        sess = [r for r in rows if r["level"] == "session" and r["subject"] == subject]
+        low = [r for r in sess if float(r["median_deg"]) <= Y_MAX_DEG]  # type: ignore[arg-type]
+        high = [r for r in sess if float(r["median_deg"]) > Y_MAX_DEG]  # type: ignore[arg-type]
+        fig.add_trace(go.Scatter(x=[r["distance_m"] for r in low], y=[r["median_deg"] for r in low], mode="markers",
+                                 marker=dict(color=colour, size=6, opacity=0.35), legendgroup=subject,
+                                 showlegend=False, name=f"{subject} sessions"), 1, col)
+        for r in high:
+            off.setdefault(float(r["distance_m"]), []).append(f"{subject} {float(r['median_deg']):.0f}°")  # type: ignore[arg-type]
+        person = [r for r in rows if r["level"] == "person" and r["subject"] == subject]
+        dark = " (dark iris)" if subject in participants.dark_iris else ""
+        fig.add_trace(go.Scatter(x=[r["distance_m"] for r in person], y=[r["median_deg"] for r in person],
+                                 mode="lines+markers", line=dict(color=colour, width=2), name=subject + dark,
+                                 legendgroup=subject, showlegend=legend), 1, col)
+    if off:
+        fig.add_trace(go.Scatter(x=list(off), y=[Y_MAX_DEG * 0.97] * len(off), mode="markers+text",
+                                 marker=dict(color="black", size=9, symbol="triangle-up"),
+                                 text=["<br>".join(v) for v in off.values()],
+                                 textposition=["bottom left" if d >= 3 else "bottom right" for d in off],
+                                 textfont=dict(size=10), showlegend=False, name="off the scale"), 1, col)
+    pooled_rows = [r for r in rows if r["level"] == "pooled"]
+    fig.add_trace(go.Scatter(x=[r["distance_m"] for r in pooled_rows], y=[r["median_deg"] for r in pooled_rows],
+                             mode="lines+markers", line=dict(color="black", width=4), name="pooled (everyone)",
+                             legendgroup="pooled", showlegend=legend), 1, col)
+
+
+def _figure_both(rows: list[dict[str, object]], participants: Participants) -> go.Figure:
+    of = {p: [r for r in rows if r["pipeline"] == p] for p in BOTH}
+    subjects = sorted({str(r["subject"]) for r in rows if r["level"] == "person"})
+    fails = {p: sum(int(r["failures"]) for r in of[p] if r["level"] == "pooled") for p in BOTH}  # type: ignore[arg-type]
+    n_targets = sum(int(r["targets"]) for r in of["final"] if r["level"] == "pooled")  # type: ignore[arg-type]
+    fig = make_subplots(rows=2, cols=3, horizontal_spacing=0.07, vertical_spacing=0.16, row_heights=[0.58, 0.42],
+                        specs=[[{}, {}, {}], [{"colspan": 3}, None, None]],
+                        subplot_titles=(f"Original pipeline: {fails['original']} failures",
+                                        f"Final pipeline: {fails['final']} failures",
+                                        "Both pipelines, pooled over people",
+                                        f"Failures per person (targets over {FAILURE_DEG:g}°)"))
+    _distance_panel(fig, of["original"], 1, participants, subjects, legend=True)
+    _distance_panel(fig, of["final"], 2, participants, subjects, legend=False)
+    for p, dash in (("original", "dash"), ("final", "solid")):
+        pr = [r for r in of[p] if r["level"] == "pooled"]
+        fig.add_trace(go.Scatter(x=[r["distance_m"] for r in pr], y=[r["median_deg"] for r in pr],
+                                 mode="lines+markers+text", text=[f"{float(r['median_deg']):.2f}°" for r in pr],  # type: ignore[arg-type]
+                                 textposition="top center" if p == "original" else "bottom center",
+                                 line=dict(color=BOTH_COLOURS[p], width=4, dash=dash), name=f"{p}, pooled"), 1, 3)
+    for p in BOTH:
+        person = {str(r["subject"]): 0 for r in of[p] if r["level"] == "person"}
+        for r in of[p]:
+            if r["level"] == "person":
+                person[str(r["subject"])] += int(r["failures"])  # type: ignore[arg-type]
+        dark = {s: f"{s} (dark iris)" if s in participants.dark_iris else s for s in person}
+        fig.add_trace(go.Bar(x=list(person), y=list(person.values()), name=p, marker_color=BOTH_COLOURS[p],
+                             text=list(person.values()), textposition="outside", customdata=[dark[s] for s in person],
+                             hovertemplate="%{customdata}: %{y}"), 2, 1)
+    for col in (1, 2, 3):
+        fig.update_xaxes(title_text="target distance (m)", tickvals=[1, 2, 3], range=[0.8, 3.2], row=1, col=col)
+        fig.update_yaxes(title_text="median error at known depth (°)" if col == 1 else None,
+                         range=[0, Y_MAX_DEG if col < 3 else 6], row=1, col=col)
+    fig.update_xaxes(title_text="person", row=2, col=1)
+    fig.update_yaxes(title_text=f"failures (of {n_targets} targets)", rangemode="tozero", row=2, col=1)
+    fig.update_layout(
+        title=dict(text=f"E1 · original vs final pipeline — {len(subjects)} people · "
+                        f"failures {fails['original']} → {fails['final']} of {n_targets} targets",
+                   y=0.99, yref="container", yanchor="top", x=0.02),
+        barmode="group", width=1500, height=1150, template="plotly_white", margin=dict(t=170, b=120),
+        legend=dict(orientation="h", y=1.04, yanchor="bottom", x=0))
+    fig.add_annotation(text="Per target: median over its frames after settling → per board → per person (median of "
+                            "sessions) → pooled (each person once). Dots = sessions; ▲ = a session above "
+                            f"{Y_MAX_DEG:g}° (person and value shown).<br>Right panel: pooled only (dashed = original, solid "
+                            "= final); note its shorter scale. Without the dark-iris participant: results.csv.",
+                       xref="paper", yref="paper", x=0, y=-0.09, yanchor="top", showarrow=False,
+                       font=dict(size=11, color="#555"), xanchor="left", align="left")
+    return fig
+
+
+EXPERIMENTS["E1-both"] = Experiment("E1-both", "E1 with the original and the final pipeline side by side", run_both)
 EXPERIMENTS["E1"] = Experiment("E1", "How large is the error, per person, distance and grid position?", run)
