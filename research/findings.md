@@ -735,3 +735,24 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **Two systematic parts dominate:** an offset that is constant within a session and changes between sessions (kappa and the eyeball are each set once per session from short, noisy recordings), and a pattern that depends on where the person looks.
 - **The pattern supports the researcher's hypothesis that our eye assumptions cause a per-person error that repeats by location:** its shape is shared by both people (r = +0.64: the model's fixed assumptions, such as the borrowed cornea correction and the fixed eyeball radius), its strength is personal (S02's is ~3× S01's, with a stretched vertical range, like F25's top row).
 - **The rig is ruled out again** on the new pipeline (≤ 0.3°).
+
+## F50 — Five people: the final pipeline is 2.9–3.3° pooled with 13 failures instead of 123; better or equal for everyone (#39)
+*2026-12-10, `uv run experiment E1 --pipeline final|original` in the overnight run (decision 419; `figures/experiments/E1/2026-12-09_220930_final/` and `…/2026-12-09_222840_original/`), 25 sessions (S01–S05 × 5, 673 targets). Per person: the median of their sessions; pooled: the median over people, each once. Participants' marks in decision 416.*
+
+| Person | Final: 1 / 2 / 3 m | Failures | Original: 1 / 2 / 3 m | Failures | Note |
+|---|---|---|---|---|---|
+| S01 | 4.14 / 3.34 / 3.36° (v −2.41 / −1.71 / −0.93) | 2 | 4.34 / 4.58 / 4.27° | 19 | the researcher; upward lean (F27) |
+| S02 | 3.43 / 3.01 / 3.01° | 5 | 4.21 / 3.44 / 3.79° | 40 | contact lenses, long blinks |
+| S03 | 2.75 / 2.94 / 2.91° (h +0.65 / +1.75 / +1.53) | 0 | 2.79 / 3.04 / 2.90° | 2 | |
+| S04 | 3.26 / 3.11 / 2.76° (v −0.68 / +1.35 / +1.34) | 5 | 3.42 / 3.44 / 2.98° | 15 | dark iris |
+| S05 | 2.34 / 1.83 / 2.48° | 1 | 3.97 / 7.70 / 6.68° | 47 | head moved between sessions 1–2 and 3–5 |
+| **Pooled** | **3.26 / 3.01 / 2.91°** | **13** | 3.97 / 3.44 / 3.79° | 123 | |
+| Pooled without dark iris | 3.09 / 2.98 / 2.96° | 8 | 4.09 / 4.01 / 4.03° | 108 | |
+
+- **The final pipeline is better or equal for every person on every board** (−0.04 to −5.9°; S03 at 3 m equal, +0.01°), and **failures drop from 123 to 13 of 673 targets**; 12 of the 13 are at 1 m.
+- **The original pipeline's failures are pye3d's gaze flips, and they are personal:** S05 47, S02 40, S03 2; whole sessions flip (S05 18:46: 62–69°; S02 16:02 and S04 13:58 at 2–3 m). The final pipeline removes them for everyone, so F48's fix holds on three new people.
+- **The three new people are at or below S01 and S02:** 1.8–3.3°. S01 (the researcher) is the worst at 1 m on both pipelines, as before: their upward lean (v −2.4° at 1 m) is still the largest signed error.
+- **The dark iris does not hurt:** S04 is at the pooled level (3.26 / 3.11 / 2.76°), and leaving S04 out changes the pool by ≤ 0.17°; S04 has 5 of the 13 failures (all at 1 m).
+- **Contact lenses (S02) give no extra error beyond F48** (same sessions, same numbers).
+- **S05's head move shows up as a vertical shift, not a larger error:** sessions 1–2 land below the targets (v +0.45 to +1.65°, one board −1.20°), sessions 3–5 above (v −0.25 to −2.04° on all nine boards; signed vertical is + below, decision 222); the error is 2.2–4.2° before and 1.6–2.7° after. Each session is calibrated on its own, so the move should be absorbed; that it shows as a sign change agrees with F49's per-session offset.
+- **Each person has their own lean** (S01 up, S03 right, S04 below at 2–3 m, S05 per head position), so the pooled signed errors (≤ 0.74°) hide per-person offsets of up to 2.4°, as in F49.
