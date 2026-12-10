@@ -187,10 +187,13 @@ def _e9(rows: Rows) -> str:
 
 
 def _e10(rows: Rows) -> str:
-    real = {}
-    for r in rows:
-        if _f(r["size"]) == _f(r["realistic"]) and _f(r["distance_m"]) == 2.0:
-            real[r["error"]] = _f(r["median_deg"])
+    real: dict[str, float] = {}
+    for err in {r["error"] for r in rows}:
+        mine = [r for r in rows if r["error"] == err and _f(r["distance_m"]) == 2.0]
+        target = abs(_f(mine[0]["realistic"])) if mine else float("nan")
+        best = min(mine, key=lambda r: abs(abs(_f(r["size"])) - target), default=None)
+        if best is not None:
+            real[err] = _f(best["median_deg"])
     top = sorted(real, key=lambda e: -real[e])[:2]
     return "alone at the measured size, 2 m: " + "; ".join(f"{e} {real[e]:.2f}°" for e in top)
 
@@ -290,7 +293,7 @@ def write(root: Path, out: Path) -> None:
         "only. Pooled = median per person, then over people. Original = refraction on, pye3d's own gaze; final = "
         "decision 399. Signed errors: + right, + below. The polynomial and PCCR rows (E7a–E7d, E7*-pccr) map the "
         "pupil or glint directly, without the pipeline's gaze, so they match on both except where the eyeball's place "
-        "enters (parallax); E10 and PYE3D do not use the pipeline's gaze either.\n\n"
+        "enters (parallax). E10 and E11 are simulations whose error sizes come from each pipeline's SIZES; the simulated eye sits where the final pipeline places S01's eye, 83 mm from the eye camera (decision 428).\n\n"
         + table(root) + "\n\n## Runs read\n\n"
         + "\n".join(f"- {exp}: `{r['original']}`, `{r['final']}`" for exp, r in runs.items()) + "\n")
     out.parent.mkdir(parents=True, exist_ok=True)

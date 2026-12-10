@@ -61,3 +61,13 @@ def test_the_table_is_written_where_asked(tmp_path):
     summary.write(tmp_path, out)
     text = out.read_text()
     assert text.startswith("# ") and "| E1 " in text
+
+
+def test_e10_takes_each_error_at_the_size_nearest_its_measured_one(tmp_path):
+    rows = []
+    for err, real, sizes in (("kappa horizontal", 0.83, (0.5, 0.75, 1.0)), ("target offset", 12.0, (-12.0, 12.0))):
+        for s in sizes:
+            rows.append({"error": err, "unit": "°", "size": s, "distance_m": 2.0, "median_deg": abs(s), "realistic": real})
+    _write(tmp_path, "E10", "2026-12-10_080000_final", rows)
+    cell = summary.headline("E10", summary.latest_run(tmp_path, "E10", "final"))
+    assert cell.startswith("alone at the measured size, 2 m: target offset 12.00°; kappa horizontal 0.75°")

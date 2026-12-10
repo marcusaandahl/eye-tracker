@@ -756,3 +756,24 @@ Switches on `140529` (median known-depth error, 1 / 2 / 3 m): default 4.0 / 3.2 
 - **Contact lenses (S02) give no extra error beyond F48** (same sessions, same numbers).
 - **S05's head move shows up as a vertical shift, not a larger error:** sessions 1–2 land below the targets (v +0.45 to +1.65°, one board −1.20°), sessions 3–5 above (v −0.25 to −2.04° on all nine boards; signed vertical is + below, decision 222); the error is 2.2–4.2° before and 1.6–2.7° after. Each session is calibrated on its own, so the move should be absorbed; that it shows as a sign change agrees with F49's per-session offset.
 - **Each person has their own lean** (S01 up, S03 right, S04 below at 2–3 m, S05 per head position), so the pooled signed errors (≤ 0.74°) hide per-person offsets of up to 2.4°, as in F49.
+
+## F51 — Every experiment on five people and both pipelines: the final pipeline helps every geometric result, the polynomials are unchanged, the classic detectors fail on whole people, and the simulation explains more (#43)
+*2026-12-10, the overnight run (decision 419) plus `uv run experiment E1-both`, E4 per person (decision 425) and E10/E11/PYE3D with the simulator's eye moved to 83 mm (decision 428). Every number per experiment: `research/results-summary.md` (`uv run experiment-summary`, decisions 422, 424). 25 sessions, S01–S05; pooled = median per person, then over people.*
+
+| | Original | Final |
+|---|---|---|
+| E1, pooled 1 / 2 / 3 m | 3.97 / 3.44 / 3.79°, 123 failures | 3.26 / 3.01 / 2.91°, 13 failures (F50) |
+| E3, glint crop vs EllSeg crop | 4.05 / 3.60 / 3.67 vs 3.97 / 3.44 / 3.79° | 3.10 / 2.91 / 2.91 vs 3.26 / 3.01 / 2.91° |
+| E5, fresh pye3d per board | 4.28 / 13.80 / 13.01° | 3.27 / 3.01 / 2.99° (the switch no longer matters) |
+| E6, kappa on 26 targets vs the calibration recording | 3.88 / 3.39 / 2.99 vs 3.97 / 3.44 / 3.79° | 3.08 / 2.83 / 2.67 vs 3.26 / 3.01 / 2.91° |
+| E8, fitted b (rig) and offset c | 141 mm (146), −0.60° | 137 mm (126), −0.65° |
+| E11, share explained; k (simulated eye at 83 mm) | 95–106 %; 0.86–0.99 | 61–65 %; 1.58–1.68 |
+
+- **The final pipeline improves every experiment that uses the geometric gaze**, and makes the eyeball switches (E2's fixed eyeball and lens centre, E5) irrelevant: it fits its own eyeball and no longer flips.
+- **The polynomial and PCCR experiments (E7a–d, E7*-pccr) are identical on both pipelines**: they map the pupil or glint directly; only the parallax prediction moves with the eyeball's place. PCCR still closes the re-seating gap (wrong distance ~5° vs ~24° for the pupil, 11 of 11 polynomials).
+- **The classic detectors fail on whole people (E4):** Hough and the dark blob calibrate none of S02's five sessions (contact lenses), the dark blob none of S05's, Hough 3 of 5. The dark iris (S04) is fine on all three (3.0–3.1°). Pooled E4 numbers flatter the classic detectors, because they pool only the people they worked for.
+- **The glints reach the top row for some people (E3):** never for S01 and S03, 0–30 % for S05, but 35–91 % for S02 and 89–100 % for S04; on the middle and bottom rows a median of 95–100 % for four people, 39 % for S05. The top-row limit of F34 is personal, not only the rig.
+- **The calibration moment's lean is S01's (E6, E8, CAL):** the pupil is larger during the calibration recording in 24 of 25 sessions for everyone, but only S01's kappa shifts much (−3.0° v; others −1.2 to +0.9°); offset c −2.6° for S01, −1.1 to +0.3° for the others. Pooled, the lean disappears (E11's real vertical lean at the 17.5–74.5th percentile).
+- **The simulator's eye at 83 mm (decision 428) changes the error budget (E10):** the ellipse's axes noise now costs ~0.9° (was ~0.2° at 31 mm) next to the angle (0.9–1.2°) and kappa (0.8–0.9°); the eyeball's position ≤ 0.14°. With five people's sizes, the simulation explains 61–65 % (k ≈ 1.6), up from ~50 % (k ≈ 1.9) on S01's development sessions.
+- **E11 on the original pipeline explains everything only because its sizes are large:** its kappa varies 2.8° between sessions (SIZES, flips included) against 0.8° on the final pipeline, so the simulated people come out as poor as the real ones.
+- **The remaining pattern by gaze direction is partly shared (REMAIN):** 8 of 10 pairs correlate positively (up to +0.72); its share of what is left ranges 21–79 % by person; S05's pattern is the odd one out.
