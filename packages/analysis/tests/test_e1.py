@@ -70,3 +70,8 @@ def test_bias_map_has_every_target_and_a_panel_per_board(run):
         assert abs(gaze_right - right) < 0.1 and abs(gaze_up - up) < 0.1  # a perfect eye lands on the target
     titles = " ".join(a.text for a in result.figure.layout.annotations if a.text)
     assert all(f"Bias map, {d} m board" in titles for d in (1, 2, 3))
+
+
+def test_the_title_sits_above_the_legend(run):
+    lay = run[1].figure.layout
+    assert lay.title.yref == "container" and lay.title.yanchor == "top"

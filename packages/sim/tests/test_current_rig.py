@@ -32,3 +32,11 @@ def test_a_perfect_eye_on_todays_rig_comes_out_at_0_deg(session):
     ev = evaluate(track_eye(session, GazeSettings(refraction=False)))
     errors = [r["error_known_depth_deg"] for r in ev.results if r["tag_id"] is not None]
     assert len(errors) == 28 and max(errors) < 0.1
+
+
+def test_the_default_eye_sits_where_the_iris_puts_it():
+    """#43 (decision 428): S01's eye and kappa from the final pipeline (median over S01's five sessions), ~83 mm from
+    the eye camera, not pye3d's ~31 mm placement of the pilot runs."""
+    import numpy as np
+    assert 80.0 <= float(np.linalg.norm(S01_EYE_MM)) <= 100.0
+    assert S01_KAPPA_DEG == (-3.61, -0.50)

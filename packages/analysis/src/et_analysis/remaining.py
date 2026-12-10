@@ -196,10 +196,14 @@ def figure(rows: list[dict[str, object]]) -> go.Figure:
     """Per person: the error left at each grid position once each board's offset is removed (arrows, 1° = 0.1 of
     the spacing between targets), as the target grid seen by the person."""
     people = [r for r in rows if r["level"] == "person"]
-    fig = make_subplots(1, max(len(people), 1), subplot_titles=[
-        f"{p['subject']}: grid position explains {100 * float(p['position_share']):.0f} % of what is left"  # type: ignore[arg-type]
+    cols = min(max(len(people), 1), 3)
+    n_rows = max(1, -(-len(people) // cols))
+    fig = make_subplots(n_rows, cols, horizontal_spacing=0.04, vertical_spacing=0.1, subplot_titles=[
+        f"{p['subject']}: the grid position explains {100 * float(p['position_share']):.0f} % of what is left"  # type: ignore[arg-type]
         for p in people])
-    for c, p in enumerate(people, start=1):
+    for k, p in enumerate(people):
+        row, col = k // cols + 1, k % cols + 1
+        ax = "" if k == 0 else str(k + 1)
         means = {int(r["grid_pos"]): (float(r["mean_h_deg"]), float(r["mean_v_deg"]))  # type: ignore[arg-type]
                  for r in rows if r["level"] == "position" and r["subject"] == p["subject"]}
         xs = [pos % 3 for pos in range(9)]
@@ -207,19 +211,21 @@ def figure(rows: list[dict[str, object]]) -> go.Figure:
         fig.add_trace(go.Scatter(x=xs, y=ys, mode="markers", marker={"size": 8, "color": MUTED},
                                  hovertext=[f"position {i}: h {means.get(i, (0, 0))[0]:+.1f}°, "
                                             f"v {means.get(i, (0, 0))[1]:+.1f}°" for i in range(9)],
-                                 showlegend=False), 1, c)
+                                 showlegend=False), row, col)
         for pos, (h, v) in means.items():
             x0, y0 = pos % 3, -(pos // 3)
-            fig.add_annotation(x=x0 + 0.1 * h, y=y0 - 0.1 * v, ax=x0, ay=y0, xref=f"x{c}", yref=f"y{c}",
-                               axref=f"x{c}", ayref=f"y{c}", showarrow=True, arrowhead=2, arrowwidth=2,
+            fig.add_annotation(x=x0 + 0.1 * h, y=y0 - 0.1 * v, ax=x0, ay=y0, xref=f"x{ax}", yref=f"y{ax}",
+                               axref=f"x{ax}", ayref=f"y{ax}", showarrow=True, arrowhead=2, arrowwidth=2,
                                arrowcolor=INK, text="")
-            fig.add_annotation(x=x0 + 0.08, y=y0 + 0.12, xref=f"x{c}", yref=f"y{c}", showarrow=False, xanchor="left",
-                               text=f"{h:+.1f}°, {v:+.1f}°", font={"size": 11, "color": MUTED})
-        fig.update_xaxes(range=[-0.7, 2.7], visible=False, row=1, col=c)
-        fig.update_yaxes(range=[-2.6, 0.6], visible=False, scaleanchor=f"x{c}", row=1, col=c)
-    fig.update_layout(title="What is left after each board's offset, by grid position (arrow: where the gaze lands; "
-                            "1° = 0.1 target spacing; + h right, + v below)",
-                      width=1200, height=560, plot_bgcolor="white", paper_bgcolor="white", font={"color": INK})
+            fig.add_annotation(x=x0, y=y0 + 0.2, xref=f"x{ax}", yref=f"y{ax}", showarrow=False, xanchor="center",
+                               text=f"{h:+.1f}, {v:+.1f}", font={"size": 10, "color": MUTED})
+        fig.update_xaxes(range=[-0.6, 2.6], visible=False, row=row, col=col)
+        fig.update_yaxes(range=[-2.6, 0.5], visible=False, scaleanchor=f"x{ax}", row=row, col=col)
+    fig.update_layout(title=dict(text="What is left after each board's offset, by grid position (arrow: where the gaze "
+                                      "lands, 1° = 0.1 target spacing; numbers: horizontal + right, vertical + below, in °)",
+                                 x=0.02, font={"size": 15}),
+                      width=1500, height=150 + 430 * n_rows, margin=dict(t=110, l=20, r=20, b=20),
+                      plot_bgcolor="white", paper_bgcolor="white", font={"color": INK})
     return fig
 
 

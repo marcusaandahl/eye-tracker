@@ -73,9 +73,11 @@ def warm_up_angles(pattern: str, times: np.ndarray, rng: np.random.Generator,
 EYE_IN_EYE_CAMERA_MM: tuple[float, float, float] = (3.1, 1.2, 40.8)
 TAG_MM_PER_M = 80.0  # simulated tags scale with distance: 80 mm on the 1 m board
 IMAGE_RUN = "images_undistort-on"
-# S01's eye as measured: median of pye3d's fixed eyeball and of kappa over the 7 pilot full runs (2 Dec, DECISIONS 213)
-S01_EYE_MM: tuple[float, float, float] = (5.3, -0.7, 31.4)
-S01_KAPPA_DEG: tuple[float, float] = (-2.26, -1.96)
+# S01's eye as measured on the final pipeline (decision 399): median of the iris-based eyeball and of kappa over S01's
+# five sessions (#43, decision 428). Before: pye3d's fixed eyeball on the 7 pilot runs, (5.3, -0.7, 31.4) mm and
+# (-2.26, -1.96)° (DECISIONS 213), which pye3d had misplaced (F37-F38).
+S01_EYE_MM: tuple[float, float, float] = (4.2, -3.8, 83.1)
+S01_KAPPA_DEG: tuple[float, float] = (-3.61, -0.50)
 SCENE_RECORD_RESOLUTION = (1280, 720)  # the scene camera records at 720p, its lens scaled from 1080p (DECISIONS 141)
 Order = Literal["full", "solo_1m", "solo_full"]  # which recording to simulate
 ORDERS: tuple[Order, ...] = ("full", "solo_1m", "solo_full")  # full: the old 0.5-1-2-3 m order; solo_full: the real 1-2-3 m run

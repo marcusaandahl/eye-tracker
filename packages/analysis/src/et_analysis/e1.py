@@ -150,6 +150,7 @@ def _figure(rows: list[dict[str, object]], sessions: list[SessionData], targets:
                             "Error by grid position (pooled over people)",
                             "Bias map, 1 m board", "Bias map, 2 m board", "Bias map, 3 m board"))
     subjects = sorted({s.subject for s in sessions})
+    off: dict[float, list[str]] = {}
     for i, subject in enumerate(subjects):
         colour = PERSON_COLOURS[i % len(PERSON_COLOURS)]
         sess = [r for r in rows if r["level"] == "session" and r["subject"] == subject]
@@ -158,17 +159,19 @@ def _figure(rows: list[dict[str, object]], sessions: list[SessionData], targets:
         fig.add_trace(go.Scatter(x=[r["distance_m"] for r in low], y=[r["median_deg"] for r in low], mode="markers",
                                  marker=dict(color=colour, size=7, opacity=0.4), name=f"{subject} sessions",
                                  legendgroup=subject, showlegend=False), 1, 1)
-        if high:  # off the scale: a failed session (flipped gaze), shown at the top with its value
-            fig.add_trace(go.Scatter(x=[r["distance_m"] for r in high], y=[Y_MAX_DEG * 0.97] * len(high),
-                                     mode="markers+text", marker=dict(color=colour, size=9, symbol="triangle-up"),
-                                     text=[f"{float(r['median_deg']):.0f}°" for r in high],  # type: ignore[arg-type]
-                                     textposition="middle right", name=f"{subject} off the scale",
-                                     legendgroup=subject, showlegend=False), 1, 1)
+        for r in high:  # off the scale: a failed session (flipped gaze), listed at the top with its value
+            off.setdefault(float(r["distance_m"]), []).append(f"{subject} {float(r['median_deg']):.0f}°")  # type: ignore[arg-type]
         person = [r for r in rows if r["level"] == "person" and r["subject"] == subject]
         dark = " (dark iris)" if subject in participants.dark_iris else ""
         fig.add_trace(go.Scatter(x=[r["distance_m"] for r in person], y=[r["median_deg"] for r in person],
                                  mode="lines+markers", line=dict(color=colour, width=2), name=subject + dark,
                                  legendgroup=subject), 1, 1)
+    if off:
+        fig.add_trace(go.Scatter(x=list(off), y=[Y_MAX_DEG * 0.97] * len(off), mode="markers+text",
+                                 marker=dict(color="black", size=9, symbol="triangle-up"),
+                                 text=["<br>".join(v) for v in off.values()],
+                                 textposition=["bottom left" if d >= 3 else "bottom right" for d in off],
+                                 textfont=dict(size=10), showlegend=False, name="off the scale"), 1, 1)
     fig.add_trace(go.Scatter(x=[r["distance_m"] for r in pooled_rows], y=[r["median_deg"] for r in pooled_rows],
                              mode="lines+markers", line=dict(color="black", width=4), name="pooled (everyone)"), 1, 1)
     if participants.dark_iris & set(subjects):
@@ -215,14 +218,15 @@ def _figure(rows: list[dict[str, object]], sessions: list[SessionData], targets:
         fig.update_xaxes(title_text="right of the camera's axis (°)", row=2, col=col)
         fig.update_yaxes(title_text="up (°)", scaleanchor=xref, scaleratio=1, row=2, col=col)
     fig.update_layout(
-        title=f"E1 · Total error — {len(subjects)} {'person' if len(subjects) == 1 else 'people'}, "
-              f"{len(sessions)} sessions · "
-              f"failures (target > {FAILURE_DEG:g}°): {n_fail} of {n_targets} targets",
-        barmode="group", width=1400, height=1250, template="plotly_white", margin=dict(t=150, b=170),
-        legend=dict(orientation="h", y=1.03, yanchor="bottom"))
+        title=dict(text=f"E1 · Total error — {len(subjects)} {'person' if len(subjects) == 1 else 'people'}, "
+                        f"{len(sessions)} sessions · "
+                        f"failures (target > {FAILURE_DEG:g}°): {n_fail} of {n_targets} targets",
+                   y=0.99, yref="container", yanchor="top", x=0.02),
+        barmode="group", width=1400, height=1250, template="plotly_white", margin=dict(t=170, b=170),
+        legend=dict(orientation="h", y=1.03, yanchor="bottom", x=0))
     fig.add_annotation(text="Median per target after settling → per board → per person → pooled (each person once). "
                             "Centre = grid position 4, edges = 1, 3, 5, 7, corners = 0, 2, 6, 8. "
-                            f"▲ = a session above {Y_MAX_DEG:g}° (value shown).<br><b>Bias maps:</b> each board as the "
+                            f"▲ = sessions above {Y_MAX_DEG:g}° (person and value listed).<br><b>Bias maps:</b> each board as the "
                             "scene camera sees it, at true angular scale; arrows go from each target (square) to where "
                             "the gaze lands on average (pooled). Arrows all pointing one way = a constant lean.",
                        xref="paper", yref="paper", x=0, y=-0.1, showarrow=False, font=dict(size=11, color="#555"),

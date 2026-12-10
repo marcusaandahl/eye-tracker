@@ -65,3 +65,14 @@ def test_a_perfect_eye_has_no_noise_and_no_error(result):
     assert np.median([float(r["error_deg"]) for r in targets]) < 0.5  # type: ignore[arg-type]
     person = next(r for r in result.rows if r["level"] == "person")
     assert {"noise_left_deg", "kappa_h_sd_deg", "eyeball_sd_mm", "position_share"} <= set(person)
+
+
+def test_five_people_fit_in_rows_of_three_with_short_titles():
+    from et_analysis import remaining
+    rows = [{"level": "person", "subject": f"S0{i}", "position_share": 0.5} for i in range(1, 6)]
+    rows += [{"level": "position", "subject": f"S0{i}", "grid_pos": g, "mean_h_deg": 0.5, "mean_v_deg": -0.5}
+             for i in range(1, 6) for g in range(9)]
+    fig = remaining.figure(rows)
+    domains = {round(fig.layout[k].domain[0], 2) for k in fig.layout if k.startswith("xaxis")}
+    assert len(domains) == 3  # three columns, two rows
+    assert all(len(a.text) < 60 for a in fig.layout.annotations if a.text and "explains" in a.text)
