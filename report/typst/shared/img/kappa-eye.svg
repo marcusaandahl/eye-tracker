@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <rect width="720" height="300" fill="#ffffff"/>
+  <!-- eyeball and cornea -->
+  <circle cx="230" cy="150" r="105" fill="#f7f7f7" stroke="#555" stroke-width="1.5"/>
+  <path d="M 312.7,85.4 A 62 62 0 0 1 312.7,214.6" fill="#eaf3fb" stroke="#555" stroke-width="1.5"/>
+  <text x="365" y="88" fill="#333">cornea</text>
+  <!-- pupil (seen edge-on) -->
+  <line x1="331" y1="136" x2="331" y2="164" stroke="#222" stroke-width="5"/>
+  <text x="283" y="128" fill="#222">pupil</text>
+  <!-- eyeball centre and fovea -->
+  <circle cx="230" cy="150" r="4" fill="#1f77b4"/>
+  <text x="200" y="138" fill="#1f77b4">eyeball centre</text>
+  <circle cx="133" cy="172" r="5" fill="#2ca02c"/>
+  <text x="123" y="198" fill="#2ca02c">fovea</text>
+  <!-- optical axis -->
+  <line x1="230" y1="150" x2="690" y2="150" stroke="#1f77b4" stroke-width="2.5"/>
+  <text x="520" y="172" fill="#1f77b4" font-weight="bold">optical axis</text>
+  <!-- visual axis -->
+  <line x1="133" y1="172" x2="690" y2="108.2" stroke="#2ca02c" stroke-width="2.5" stroke-dasharray="7 4"/>
+  <text x="520" y="88.5" fill="#2ca02c" font-weight="bold">visual axis</text>
+  <!-- kappa -->
+  <path d="M 600,150 A 275 275 0 0 0 599.5,118.5" fill="none" stroke="#d62728" stroke-width="2"/>
+  <text x="608" y="139.2" fill="#d62728" font-weight="bold" font-size="17">κ</text>
+</svg>

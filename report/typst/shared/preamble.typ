@@ -11,6 +11,11 @@
 #let note(body) = text(fill: gray, size: 0.9em, emph(body))
 // Claude's suggestions (9 Dec): keep, edit or remove each one.
 #let suggest(body) = text(fill: purple, size: 0.9em)[[Suggestion: #body]]
+// Claude's results marks (10 Dec): the text from a #todo down to the next heading holds experiment results that
+// Claude writes and overwrites when results change. Leave it to Claude; edit around it, or write a #note to Claude.
+#let todo(body) = text(fill: rgb("#d2691e"), size: 0.9em)[[Results, written by Claude: #body]]
+// Planned content (13 Dec): one idea per mark, to be written into prose and then removed.
+#let idea(body) = text(fill: rgb("#1f6f8b"), size: 0.9em)[[Idea: #body]]
 
 // The page, as in the LaTeX version: A4, 2.5 cm margins, 11 pt, numbered sections.
 #let report(title: "", author: "", date: "", body) = {
