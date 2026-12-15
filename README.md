@@ -24,7 +24,7 @@ uvx pyright            # type check: should say 0 errors
 | `packages/analysis/` (`et_analysis`) | Experiments (one per question), the explorer, the 3D view, the null test, report figures |
 | `tools/` | `make_targets.py` (printable AprilTags and checkerboards, saved to `tools/targets/`), `camview.py` (live camera viewer) |
 | `calibration/` | Lens calibrations, the default `rig.json`, tag positions |
-| `docs/` | Guide, components, PRDs, ADRs, meeting notes, rig diagram |
+| `docs/` | How it works (`components.md`), PRDs, ADRs, meeting notes |
 | `research/` | Research notes, `findings.md` (the results), `results-summary.md` |
 | `report/typst/` | Both reports (`project-a/`, `project-b/`) and the files they share |
 | `DECISIONS.md`, `LOG.md` | Project decisions (numbered) and a short log of each discussion |
@@ -38,10 +38,10 @@ Run each one with `uv run <command>` (the two `tools/` scripts as shown); `--hel
 
 | Command | What it does |
 |---|---|
-| `uv run tools/make_targets.py` | Write printable targets to `tools/targets/*.pdf` (print at 100 %, then measure the scale bar) |
+| `tools/make_targets.py` | Write printable targets to `tools/targets/*.pdf` (print at 100 %, then measure the scale bar) |
 | `calibrate-lens --name eye_camera --square-mm <measured>` | Calibrate one camera's lens from live checkerboard views and write `calibration/<camera>.json` |
 | `edit-rig` | Check or update the rig measurements in `calibration/rig.json` |
-| `uv run tools/camview.py` | Live camera view: fps, sharpness, optional EllSeg and tag overlay |
+| `tools/camview.py` | Live camera view: fps, sharpness, optional EllSeg and tag overlay |
 
 **Record**
 
@@ -57,7 +57,7 @@ Run each one with `uv run <command>` (the two `tools/` scripts as shown); `--hel
 | Command | What it does |
 |---|---|
 | `process-all` | Run the slow image stages (undistort, EllSeg, tags) on every full session that is missing them. `--also-*` flags add the extra runs that E2–E4 need |
-| `process-session <session> [flags]` | Process one session with one setting and write `processed/<run>/` (results and `gaze.mp4`). The flags are explained in [guide page 9](docs/guide/9-switches.md) |
+| `process-session <session> [flags]` | Process one session with one setting and write `processed/<run>/` (results and `gaze.mp4`). The flags are explained in [docs/components.md §6](docs/components.md#6-switches-and-knobs) |
 
 **Results**
 
@@ -83,10 +83,8 @@ To build the reports, run this from `report/typst/`: `typst compile --root . pro
 
 ## Where to look for more
 
-- [docs/guide/](docs/guide/README.md): **start here**. The whole project in diagrams, about 30 minutes, with a [glossary](docs/guide/glossary.md)
-- [docs/components.md](docs/components.md): what each component takes in and gives out
-- [docs/null-test.md](docs/null-test.md): the null test and its three cases
-- [docs/prd/](docs/prd/README.md) and [GitHub issues](https://github.com/marcusaandahl/eye-tracker/issues): what was planned and built, piece by piece
+- [docs/components.md](docs/components.md): **start here**. How it all works, from the rig to the experiments, with diagrams and a glossary
+- [docs/prd/](docs/prd/OVERVIEW.md) and [GitHub issues](https://github.com/marcusaandahl/eye-tracker/issues): what was planned and built, piece by piece
 - [docs/adr/](docs/adr/): technical decisions (coordinate systems, angular error, session format, pipeline, …)
 - [DECISIONS.md](DECISIONS.md): every project decision, numbered (the code cites them as "decision N")
 - [research/findings.md](research/findings.md): the results (F1–F51), each with the command and output folder that produced it
