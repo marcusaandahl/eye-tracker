@@ -3,14 +3,15 @@
 #show: report.with(
   title: "Seeing the error: a physical gaze-estimation pipeline with swappable parts",
   author: "Project MSc Computer Science 2026
+  (KIP07501PE 7.5 ECTS)
   IT University of Copenhagen
   
-  Marcus Andreas Aandahl (maraa@itu.dk)\nSupervisor: Dan Witzner Hansen (witzner@itu.dk)
+  Marcus Andreas Aandahl (maraa@itu.dk - 21199)\nSupervisor: Dan Witzner Hansen (witzner@itu.dk)
   
-  Project can be seen on GitHub:
+  Project on GitHub:
 https://github.com/marcusaandahl/eye-tracker",
 
-  date: "Draft, " + datetime.today().display()
+  date: "Submitted on " + datetime.today().display()
   )
 
 #pagebreak()
@@ -102,7 +103,7 @@ The report ends by attempting to answer the problem statement, and by pointing t
 == What an eye tracker does <sec:chain> // LOCKED
 Most eye trackers today are video-based.
 A camera films the eye and software works out from the video where the person is looking @hansen2010beholder.
-The chain of steps used in this project and report are as follows.
+The chain of steps used in this project and report is as follows.
 
 First, the eye is found in the image, and the pupil is outlined.
 From the pupil's outline, the direction in which the eye points is worked out in the form of a line originating from the eye, commonly called the _gaze ray_.
@@ -112,7 +113,7 @@ This last step thus needs to know, or guess, how far away the person looks.
 
 Eye trackers differ based on where their cameras sit @hansen2010beholder.
 A _remote_ tracker has its camera in front of the person, for example a computer webcam, and the person's head is free to move.
-A _head-mounted_ tracker is worn like a pair of glasses or similarly.
+A _head-mounted_ tracker is worn like a pair of glasses or similarl.
 It has an _eye camera_, which films the eye from close by, and a _scene camera_, which films what the person sees.
 The gaze point is given as a point in the scene camera's image.
 The tracker built for this project lies in between the two.
@@ -120,7 +121,7 @@ Although it is built like a head-mounted tracker, and this report primarily char
 
 Most eye trackers light the eye with infrared light, which the person cannot see.
 In infrared light, the pupil stands out clearly from the iris, whatever the colour of the eye @hansen2010beholder.
-The lights also leave small, bright reflections on the front of the eye, called _glints_. This project uses four infrared lights pointing in the same direction as the eye-camera, and also tests it on a dark-irised subject.
+The lights also leave small, bright reflections on the front of the eye, called _glints_. This project uses four infrared lights pointing in the same direction as the eye camera, and also tests it on a dark-irised subject.
 
 The error of an eye tracker is given as an angle. This is because the same angle is a different number of millimetres at different distances, making it a more robust metric. For example, 1° is about 17mm at 1m, but about 52mm at 3m.
 Two kinds of error are told apart.
@@ -147,7 +148,7 @@ At its front sits the _cornea_, a clear dome that light passes through on its wa
 Behind the cornea lies the _iris_, the coloured ring, with the _pupil_ in its middle, an opening that lets the light in.
 At the back of the eye, the light lands on a small spot of sharp vision, the _fovea_, and a person turns their eye so that what they want to see lands there.
 
-Two axis go through the eye, as depicted in @fig:kappa-eye.
+Two axes go through the eye, as depicted in @fig:kappa-eye.
 The _optical axis_ runs through the centre of the eyeball and the centre of the pupil.
 This is the line a camera can calculate, as it is derived from the pupil.
 The _visual axis_ runs through the fovea, and is where the person actually looks.
@@ -162,7 +163,7 @@ Kappa is about 5° in adults @gharaee2014kappa but differs from person to person
 This is why an eye tracker needs a calibration.
 The person looks at a target at a known position, and kappa is set to the angle between the measured optical axis and the true direction of the target.
 
-Another characteristic of the eye, the cornea bends the light that passes through it, like a lens.
+Another characteristic of the eye is the cornea, which bends the light that passes through it, like a lens.
 The camera therefore never sees the pupil itself, but a magnified and shifted image of it.
 This is the same effect as when a spoon looks bent in a glass of water.
 The further the eye turns away from the camera, especially at a sharper angle, the more the pupil is shifted @dierkes2018.
@@ -174,11 +175,11 @@ This is called the _pupil-size artefact_.
 
 The iris, in contrast, keeps its size at around 11.7mm in diameter in almost everyone @rufer2005.
 As its real size is more or less known, it can be used as a guideline to estimate how far away the eye is from the camera.
-It can basically act almost like a ruler held next to the pupil.
+It can act almost like a ruler held next to the pupil.
 
 == Cameras and lenses <sec:cameras> // LOCKED
 Both cameras of the tracker are described with the _pinhole camera model_ @hartley2003.
-This assumes every ray of light is passing through one point, the camera's centre, before it lands on the image.
+This assumes every ray of light passes through one point, the camera's centre, before it lands on the image.
 Every pixel thus belongs to one direction out of the camera.
 Which direction depends on two properties of the camera, those being its _focal length_ which says how strongly it magnifies, and its _lens centre_ which is the pixel that the camera looks straight through.
 Together, they are called the camera's _intrinsics_.
@@ -222,7 +223,7 @@ Another uses _Hough circles_.
 Every edge in the image votes for all the circles it could be part of, and the circle with the most votes wins @duda1972hough. This can be seen in @fig:hough.
 #figure(
   image("../shared/figures/pupil-hough.png", width: 100%),
-  caption: [Hough circles on the an image of a person's eye, step by step, from left to right. First the original image, then the image blurred, some more processing, then every edge votes for the centres of the circles it could be part of (bright means many votes). Finally the circles with enough votes (yellow), of which the darkest is taken as the pupil (red).],
+  caption: [Hough circles on an image of a person's eye, step by step, from left to right. First the original image, then the image blurred, some more processing, then every edge votes for the centres of the circles it could be part of (bright means many votes). Finally the circles with enough votes (yellow), of which the darkest is taken as the pupil (red).],
 ) <fig:hough>
 Such detectors need no training and are fast.
 However, they can fail badly, for example when eyelashes cut through the pupil's edge, when the eyelid covers part of the pupil, or when a dark iris is mistaken for the pupil @fuhl2016else@hansen2010beholder.
@@ -231,7 +232,7 @@ Neural networks are instead trained on many eye images, in which the pupil and t
 EllSeg @kothari2021ellseg is such a network.
 It outputs both the pupil and the iris as ellipses, even when part of them is hidden behind the eyelid.
 Its median error in the pupil's centre is 0.3--1.7px on public sets of eye images.
-@fig:ellseg shows EllSeg on the image of a persons' eye.
+@fig:ellseg shows EllSeg on the image of a person's eye.
 
 #figure(
   image("../shared/figures/pupil-ellseg.png", width: 45%),
@@ -260,14 +261,14 @@ One ellipse alone, however, leaves two questions open, both depicted in @fig:ell
 
 #figure(
   image("../shared/img/ellipse-issues.svg", width: 90%),
-  caption: [The two questions that one pupil ellipse leaves open, seen from the camera. (1) The same ellipse fits in two places. (2) The pupils are the same, but one eyeball is futher/smaller than the other.],
+  caption: [The two questions that one pupil ellipse leaves open, seen from the camera. (1) The same ellipse fits in two places. (2) The pupils are the same, but one eyeball is futher away than the other.],
 ) <fig:ellipse-issues>
 
 #cite(<swirski2013>, form: "prose") answer both by looking at many frames at once.
-The pupil always sits on the surface of the eyeball, so over many frames, in which the eye looks in different directions, the ellipses together point out the eyeball they move on. This is also shows in @fig:eyeball-fit.
+The pupil always sits on the surface of the eyeball, so over many frames, in which the eye looks in different directions, the ellipses together point out the eyeball they move on. This is also shown in @fig:eyeball-fit.
 #figure(
   image("../shared/img/eyeball-fit.svg", width: 55%),
-  caption: [Pupil ellipses in the eye image, one per frame, as the eye looks in different directions. Their axis (dashed) meet towards the eyeball's centre (red ring). Many ellipses together therefore give the eyeball (blue dotted circle).],
+  caption: [Pupil ellipses in the eye image, one per frame, as the eye looks in different directions. Their axes (dashed) meet towards the eyeball's centre (red ring). Many ellipses together therefore give the eyeball (blue dotted circle).],
 ) <fig:eyeball-fit>
 Once the eyeball is known, it decides which of the two pupil tilts is right in each new frame.
 For the sake of the project, the chosen pupil tilt/axis is always towards the targets.
@@ -301,7 +302,7 @@ On a chin rest, the tracker cannot slip as easily, but the person can sit down s
 A gaze ray is a line, and to place the gaze point on it, the tracker must know how far away the person looks.
 
 This matters because the scene camera does not sit at the eye, but above it.
-Two points may lie on a person's line of sight, one near and one far, but be in two different places from the point of view of the scene camera
+Two points may lie on a person's line of sight, one near and one far, but be in two different places from the point of view of the scene camera.
 This is called _parallax_, and can be seen in @fig:parallax.
 
 #figure(
@@ -371,7 +372,8 @@ On the first session with all three distances, the gaze on eight of the nine 2m 
 pye3d keeps re-fitting its eyeball as new images arrive, and when the person sat back down in the chin rest before the 2m board, that eyeball moved by about 10mm.
 As the gaze was read from where the pupil sat on this moving eyeball, the gaze moved with it.
 The solution was in two parts.
-First, lock the position of, also referred to as "fixing", the eyeball after the first warm-up, in which the person looks around the board before the targets in order to make the geometric model
+First, lock the position of, also referred to as "fixing", the eyeball after the first warm-up, in which the person looks around the board before the targets in order to make the geometric model.
+Secondly, read the gaze from the shape of each pupil ellipse instead, so that the fixed eyeball only chooses between the pupil's two possible tilts.
 Together, these brought the 2m board from 66° down to 5.1°.
 
 Between 27 November and 1 December, the experiments E1 to E9 were planned and approved, and they were first run on the seven real sessions recorded during development.
@@ -439,9 +441,15 @@ On both, the corners of the squares landed within half a pixel of where they wer
 The eye camera's lens has strong barrel distortion, whilst the scene camera's bends much less.
 How the eye camera's lens centre and focal lengths are handled for pye3d is described in @sec:pipeline.
 
-The targets are AprilTags @olson2011apriltag@wang2016apriltag2, nine per board in a 3$times$3 grid, on boards at 1, 2 and 3m.
+The targets are AprilTags @olson2011apriltag@wang2016apriltag2, square black-and-white patterns that a camera can find and tell apart, with a dot at their centre for the person to look at (@fig:apriltags).
+There are nine per board in a 3$times$3 grid, on boards at 1, 2 and 3m.
 They were measured by hand, edge to edge, at 76.8mm on the 1m board and 163.7mm on the 2 and 3m boards.
 As the scene camera's lens is calibrated and the tags' sizes are known, the four corners of each tag give its position and orientation in 3D, and thus the target's position.
+
+#figure(
+  image("../shared/figures/apriltags.png", width: 55%),
+  caption: [Two of the targets, the top-left (left) and centre (right) AprilTags of the 1m board, each with the dot that the person looks at.],
+) <fig:apriltags>
 
 How the corners are located turned out to matter.
 Whilst OpenCV's default way of refining the corners was seen to put the tag 14mm too far away, the AprilTag library's own refinement put it 2.3mm off, so the latter is used.
@@ -477,10 +485,10 @@ Each eye image is first undistorted, so that it follows the pinhole model.
 
 EllSeg takes an image of 320$times$240 pixels.
 To avoid shrinking the image and the pupil to about 6 pixels, EllSeg is rather given a crop around the eye at full resolution.
-To place the crop, EllSeg is first run on the whole image, halved, wherein the iris is usually found as starting point to crop.
+To place the crop, EllSeg is first run on the whole image, halved, wherein the iris is usually found as starting point for the crop.
 From then on, the crop follows the iris from one image to the next, and the whole image is only used again after an image without a usable pupil.
 
-A pupil is then dropped if 1. EllSeg is less than 80% confident 2. the pupil is clearly not darker than its iris 3. it is more than half as wide as the iris.
+A pupil is then dropped if 1. EllSeg is less than 80% confident 2. the pupil is clearly not darker than its iris, or 3. it is more than half as wide as the iris.
 This is done to avoid feeding erroneous pupils to the gaze estimator, as to catch closed eyes, glints, or dark patches mistaken for the pupil.
 
 === Gaze ray // LOCKED
@@ -508,7 +516,7 @@ To measure the parallax, it can instead be put at 1m, the calibration target's d
 The error of each image of the eye camera, here called a _frame_, is the angle between its gaze point and the target, seen from the scene camera.
 A target counts as _failed_ when its error is above 10°.
 
-Its error is the median of its frames' errors over the 3 seconds that it is looked at, leaving out the first 0.5 seconds, in which the eye is still settling.
+A target's error is the median of its frames' errors over the 3 seconds that it is looked at, leaving out the first 0.5 seconds, in which the eye is still settling.
 The median is used, as it is hardly moved by a few bad frames, such as a blink.
 A board's error is the median of its nine targets' errors, leaving out the calibration target.
 A person's error on a board is the median over their five sessions, and when people are pooled, the median is over the five people such that each person counts once.
@@ -561,7 +569,7 @@ This can be seen in @fig:e1.
 
 #figure(
   image("../shared/figures/e1-report.png", width: 100%),
-  caption: [E1 on the original and the final pipeline. Top show the error against distance. Bottom show the failed targets (more than 10° off) per participant.],
+  caption: [E1 on the original and the final pipeline. Top shows the error against distance. Bottom shows the failed targets (more than 10° off) per participant.],
 ) <fig:e1>
 
 The original pipeline failed often: 123 of the 673 targets were more than 10° off.
@@ -605,12 +613,12 @@ Pooled over the participants, these leans nearly cancel out, to at most 0.7° in
 
 == The pupil (E3, E4) // LOCKED
 Without a crop around the eye, the error was 10--14° on both pipelines (E3).
-The alternative is de-scaling the image, for which the pupil is then too small to be found reliably.
+The alternative is downscaling the image, for which the pupil is then too small to be found reliably.
 
-Whilst a centred crop using an initial EllSeg run brought it down to 3.3, 3.0 and 2.9° at 1, 2 and 3m boards, the final glint-based cropping brought it down to 3.1, 2.9 and 2.9° with a slight improvement on the final pipeline.
+Whilst a centred crop using an initial EllSeg run brought it down to 3.3, 3.0 and 2.9° on the 1, 2 and 3m boards, the final glint-based cropping brought it down to 3.1, 2.9 and 2.9° with a slight improvement on the final pipeline.
 The glints, however, were not always there.
 On the middle and bottom rows of a board, they were found in a median of 96--100% of a target's frames for four of the five participants, but in only 39% for S05.
-On the top row, they were never found for S01 and S03, and only rarely for S05 (0--30%), whilst for S02 (37--98%) and S04 (89--100%) they were (coincidentally also both the only female subjects).
+On the top row, they were never found for S01 and S03, and only rarely for S05 (0--30%), whilst for S02 (37--98%) and S04 (89--100%) they were (coincidentally, the only female subjects).
 
 When the eye looks up, the reflections can fall off the cornea or hide under the upper eyelid.
 Methods that rely on the glints are therefore limited to the lower rows for most participants.
@@ -639,7 +647,7 @@ Both use a fixed threshold, tuned on one person's frames, and it does not follow
 == The eyeball and the eye model (E5) <sec:eye-model> // LOCKED
 E5 compared three ways of handling pye3d's own eyeball on the original pipeline.
 Left as it is, pye3d keeps updating its eyeball as new images arrive, and the error was 4.3, 5.2 and 6.2° at 1, 2 and 3m.
-This included 76--87 failed targets per board, likely due to the eyeball moving due to participant movement.
+This included 76--87 failed targets per board, likely because to the eyeball moved when the participant did.
 Fixing the eyeball after the first warm-up was best, at 4.0, 3.4 and 3.8°, with 36--50 failures per board.
 Fitting a fresh eyeball for each board was worst on the 2 and 3m boards (13.8 and 13.0°, 121 failures each).
 On the final pipeline, pye3d's own eyeball is replaced by the project's, so how pye3d handles its eyeball no longer matters.
@@ -652,8 +660,8 @@ The code was deemed not the cause.
 On a perfect simulated eye, it missed the pupil by only 1.2px, and with S01's eye simulated anywhere from 3 to 15cm away, with realistic noise on the ellipses, it found the eyeball within 0.1--0.7mm.
 What pulls pye3d's eyeball in on real images is still open.
 
-As the iris keeps more-or-less its size, its width in the image can give the eye's distance, which on S01's sessions was 86--99mm.
-The project's own eyeball fit, with each image's pupil size set from the iris and fitted to match EllSeg's pupil, put the eyeball 90--115mm away, around where the iris also says it is.
+As the iris keeps more or less its size, its width in the image can give the eye's distance, which on S01's sessions was 86--99mm.
+The project's own eyeball fit, with each image's pupil size set from the iris and fitted to match EllSeg's pupil, put the eyeball about 90mm away, around where the iris also says it is.
 
 The eyeball that looked right, however, did not give a better gaze on its own, as the results show in @tab:eye-mix.
 The difference is the way the gaze is read, as described in @sec:gaze.
@@ -663,7 +671,7 @@ However, read from the pupil's place on the eyeball, both eyeball models failed.
 This is assumed to be because the eyeball's centre and the pupil are only 10.4mm apart, so the line through them is very sensitive to where the centre is.
 Moving it 1mm sideways turns the gaze by about 5.5°.
 The fitted eyeball moved by 4--11mm between targets, which turned the gaze by tens of degrees.
-This likely resulted in reading from the ellipse to give better results.
+This is likely why reading from the ellipse gave better results.
 
 Furthermore, the gaze being close to the same with two different eyeballs, but still with notable error could point to the cause of the error being from an unknown source.
 In such case, once that source was found out and mitigated, there might be more notable variation in the use in different eyeballs.
@@ -695,7 +703,7 @@ Choosing the tilt pointing towards the boards uses knowledge of the task, namely
 == Calibration (E6) // LOCKED
 E6 asked whether kappa improves when it is fitted on more targets than the one calibration target, measuring the error on the targets that were not used for the fit.
 On the final pipeline, kappa from an arbitrary single grid target was worse than from the calibration target.
-The arbitary one showed 3.9, 3.3 and 3.3° at 1, 2 and 3m, against 3.3, 3.0 and 2.9°.
+The arbitrary one showed 3.9, 3.3 and 3.3° at 1, 2 and 3m, against 3.3, 3.0 and 2.9°.
 More targets helped.
 With all 26 other targets, the error was 3.1, 2.8 and 2.7°.
 More calibration targets were thus measured to lower the error by about 0.2°, which is small next to the 3° that remain.
@@ -707,13 +715,13 @@ It was attempted to run sessions calibrated with both the first and the second l
 Calibrating on the first look caused the gaze to land about 2.5° above every other target, whilst calibrating on the second look did not.
 
 A follow-up test looked for the cause.
-The pupil was larger in the first look than in second for 24 of the 25 sessions and for every participant.
+The pupil was larger in the first look than in the second for 24 of the 25 sessions and for every participant.
 A pupil that is still narrowing after the warm-up could shift the measured gaze as the pupil-size artefact predicts @drewes2014psa.
 
 The shift was, however, personal.
 On the final pipeline, kappa from the calibration target lay higher than kappa from the later look by a median of 2.4° for S01, 1.2° for S05, 0.7° for S02 and 0.4° for S04, and not at all for S03.
 
-It was attempted to give more time for the pupil to settle before calibrating, within the original window of calibration, and trying to fit on different eyeball models as mentioned above, none of which improved the issue in more than 2 of the 25 sessions.
+It was attempted to give more time for the pupil to settle before calibrating, within the original window of calibration, and to fit on different eyeball models as mentioned above, none of which improved the issue in more than 2 of the 25 sessions.
 It seems that the calibration on one recording thus freezes whatever the pupil's size does at that moment, and how much that matters differs from person to person.
 
 == Mapping and parallax (E7, E8) // LOCKED
@@ -842,7 +850,7 @@ The rig's measurements and the targets only change the error by tenths of a degr
 
 The last few degrees are left to the eye model and the calibration.
 More calibration targets lowered the error by only about 0.2°, whilst a fitted mapping removed about 2.5° on the same targets.
-This project therefore argues that much of the remaining error likely lies between the pupil and the gaze, in a part that a fitted mapping can absorb, but a single kappa cannot (at least entirely).
+This project therefore argues that much of the remaining error likely lies between the pupil and the gaze, in a part that a fitted mapping can absorb, but a single kappa cannot (at least not entirely).
 
 == One part's error can hide in another // LOCKED
 Kappa is fitted so that the gaze lands on the calibration target.
@@ -854,7 +862,7 @@ A component that seems not to matter when turned off can therefore still be wron
 
 Kappa only hides an error where it is the same as at the calibration target.
 Parallax is an example of this, as seen in E8 (with the \~1cm offset between real and predicted eye and scene camera offset), where it is taken into kappa at 1m, and comes back at 2 and 3m as predicted.
-The pattern by gaze direction also differs from target to target, and is thus why a single kappa can barely move any of it.
+The pattern by gaze direction also differs from target to target, which is why a single kappa can barely move any of it.
 
 The combined error alone therefore says little about whether each part is right.
 Kappa and the signed errors have to be looked at beside it, which is why both are reported here.
@@ -862,7 +870,7 @@ Kappa and the signed errors have to be looked at beside it, which is why both ar
 == The eye model and the calibration moment // LOCKED
 In the final pipeline, the pye3d eyeball no longer decides the gaze, it only helps choose between the pupil's two tilts.
 The gaze therefore rests on the ellipse's shape alone, and the three-dimensional model adds little beyond preventing flips.
-However, this relies on knowing that the participant looks at the boards, which an eye tracker can generally not assume.
+However, this relies on knowing that the participant looks at the boards, which an eye tracker generally cannot assume.
 
 The misplaced eyeball is, however, a sign that the model does not fit the real eye.
 The simulated eyes, which follow the model exactly, were found within a millimetre, so the gap lies between the model and the real eye.
@@ -882,10 +890,10 @@ A calibration spread over the session, rather than taken from one moment, would 
 A fitted mapping was the most accurate method in the project, but only on the board it was fitted on.
 Its weakness was not the distance, but the person moving between sessions.
 Each time the head is moved, even though a chin rest was used, the eye sits slightly differently in the eye image, and a mapping on the pupil's position reads this as gaze.
-A chin rest therefore does not remove the problem of a head-worn tracker slipping @niehorster2020slippage, it only makes it smaller.
+A chin rest therefore does not remove the problem of a head-worn tracker slipping @niehorster2020slippage; it only makes it smaller.
 
 PCCR copes with this, as the glints move with the eye.
-It also made the pupil detector matter less, as seen in E9, as even the simple dark blob did well with it.
+It also made the pupil detector matter less, as seen in E9, where even the simple dark blob did well with it.
 Its cost is coverage, as the glints were lost on the top row for three of the five participants.
 Furthermore, as mentioned, the pupil detector might matter more as other error sources become alleviated.
 
@@ -893,14 +901,14 @@ Neither method is thus better outright.
 The eye model covers the whole board from one calibration target, but leaves about 3°.
 PCCR reaches about 1°, but needs several fitting targets, ideally at each distance, and only works where the glints are found.
 
-Generally, this report believes that they each are their own tool, best for their own job, but that an eye-model based eye tracker is more versatile, aligning more with this report's philosophy.
+Generally, this report believes that they each are their own tool, best for their own job, but that an eye-model-based eye tracker is more versatile, aligning more with this report's philosophy.
 
 == What remains // LOCKED
 The remaining error was characterised as primarily steady.
 This means it may call for a better model rather than better measurements.
 A better pupil detector would mostly lower the noise, which was the smaller part, and the rig was already ruled out.
 
-The seen steady pattern by gaze direction points at the eye model.
+The steady pattern seen by gaze direction points at the eye model.
 Eight of the ten pairs of participants had patterns that correlate positively, so part of its shape is shared, whilst its strength differs from person to person.
 A shared shape fits the model's fixed assumptions, which are the same for everyone, such as one eyeball size and a borrowed cornea correction.
 A personal strength fits eyes that differ in exactly those things.
@@ -933,7 +941,7 @@ A physical eye tracker was built from a self-built rig with two cameras and a ch
 It then utilised a pipeline of open components such as AprilTags for the targets, EllSeg for the pupil and pye3d for the eye model.
 Every stage has a switch, so its component can be turned off or swapped whilst the rest stays the same.
 Off the shelf, the components did not work together, and three primary fixes made them do so.
-That was 1. a crop around the eye for EllSeg, 2. an eyeball placed from the iris for pye3d, and 3. the pupil's tilt chosen towards the boards.
+Those were 1. a crop around the eye for EllSeg, 2. an eyeball placed from the iris for pye3d, and 3. the pupil's tilt chosen towards the boards.
 
 The final pipeline's error was 3.3, 3.0 and 2.9° at 1, 2 and 3m, with 13 of 673 targets failed, against 4.0, 3.4 and 3.8° and 123 failed targets on the original pipeline, which even already had some of the fixes implemented.
 
@@ -948,11 +956,11 @@ The rig's measurements and the targets changed the error by only tenths of a deg
 About 3° remains, of which the source is not known, but a fitted mapping removed about 2.5° of it, pointing at the eye model.
 
 Future work could therefore start with an improved eye model.
-That new model might have an improved cornea model valid at wider camera distance range.
+That new model might have an improved cornea model valid over a wider range of camera distances.
 It may even be able to fit eye parameters per person.
 Generally, this report deems pye3d to be very black-box to work with, and would encourage exploring a more open solution.
 
-A calibration from more than one recording could remove the personal lean, or different protocols.
+A calibration from more than one recording could remove the personal lean, as could a different protocol.
 Finally, this report encourages taking the methodology and applying it to a head-mounted version, possibly with more participants.
 
 #pagebreak()
@@ -979,7 +987,7 @@ The code is a Python 3.13 workspace managed with uv, with four packages: `core`,
 OpenCV is pinned to version 4, and pye3d to version 0.3.2.
 The recordings and the experiments' results are not included in the repository.
 
-Guides of how to use the project are also described in the repository.
+Guides on how to use the project are also described in the repository.
 
 The results are reproduced in three steps:
 + `uv sync` installs the workspace.
@@ -989,7 +997,7 @@ The results are reproduced in three steps:
 Recording a single session on the final pipeline can be done with:
 
 ```
-uv run record-session --subject S05 --eye right --skip-rig
+uv run record-session --subject <ID> --eye right --skip-rig
 ```
 
 A single session can be processed on the final pipeline with:

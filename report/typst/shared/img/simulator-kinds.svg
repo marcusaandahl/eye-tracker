@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 770 260" font-family="Helvetica, Arial, sans-serif" font-size="14">
+<rect width="770" height="260" fill="#ffffff"/>
+<defs>
+<marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d62728"/></marker>
+</defs>
+<!-- the processing chain -->
+<rect x="20" y="150" width="150" height="50" fill="#ececec" stroke="#999"/>
+<text x="95" y="180" text-anchor="middle">Eye images</text>
+<rect x="200" y="150" width="120" height="50" fill="#ececec" stroke="#999"/>
+<text x="260" y="180" text-anchor="middle">Pupil detector</text>
+<rect x="350" y="150" width="120" height="50" fill="#ececec" stroke="#999"/>
+<text x="410" y="180" text-anchor="middle">Pupil ellipses</text>
+<rect x="500" y="150" width="120" height="50" fill="#ececec" stroke="#999"/>
+<text x="560" y="180" text-anchor="middle">Gaze estimation</text>
+<rect x="650" y="150" width="105" height="50" fill="#ececec" stroke="#999"/>
+<text x="702" y="180" text-anchor="middle">Gaze point</text>
+<line x1="170" y1="175" x2="198" y2="175" stroke="#555" stroke-width="2" marker-end="url(#g)"/>
+<line x1="320" y1="175" x2="348" y2="175" stroke="#555" stroke-width="2" marker-end="url(#g)"/>
+<line x1="470" y1="175" x2="498" y2="175" stroke="#555" stroke-width="2" marker-end="url(#g)"/>
+<line x1="620" y1="175" x2="648" y2="175" stroke="#555" stroke-width="2" marker-end="url(#g)"/>
+<!-- where each source enters -->
+<rect x="10" y="30" width="90" height="50" fill="#ffffff" stroke="#333"/>
+<text x="55" y="52" text-anchor="middle"><tspan x="55">Real</tspan><tspan x="55" dy="17">tracker</tspan></text>
+<line x1="55" y1="80" x2="60" y2="148" stroke="#555" stroke-width="2" marker-end="url(#g)"/>
+<rect x="110" y="30" width="110" height="50" fill="#ffffff" stroke="#333"/>
+<text x="165" y="52" text-anchor="middle"><tspan x="165">Image-based</tspan><tspan x="165" dy="17">simulator</tspan></text>
+<line x1="165" y1="80" x2="135" y2="148" stroke="#555" stroke-width="2" marker-end="url(#g)"/>
+<rect x="335" y="30" width="150" height="50" fill="#ffffff" stroke="#d62728" stroke-width="2"/>
+<text x="410" y="52" text-anchor="middle" fill="#d62728"><tspan x="410">Geometric simulator</tspan><tspan x="410" dy="17">(this project)</tspan></text>
+<line x1="410" y1="80" x2="410" y2="148" stroke="#d62728" stroke-width="2" marker-end="url(#r)"/>
+<!-- what the geometric simulator skips -->
+<path d="M20,215 L20,225 L320,225 L320,215" fill="none" stroke="#d62728" stroke-dasharray="4 3"/>
+<text x="170" y="245" text-anchor="middle" fill="#d62728">skipped by the geometric simulator</text>
+</svg>
