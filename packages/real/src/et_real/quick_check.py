@@ -4,7 +4,6 @@ DECISIONS 156, 185, 332-336).
     uv run quick-check data/sessions/<session>                  one session (runs the image stage if missing, ~7 min)
     uv run quick-check data/sessions/<session> --dark-iris      also the dark-iris check (first session of that person)
     uv run quick-check --all                                    every full session: how often the calibration is unusable
-    uv run quick-check --status                                 the background queue: queued, running, done (#54)
 
 Reports: complete or not (the only exclusion, decision 185); per target the share of scene frames with its tag, the
 share of eye frames (after settling) with a usable pupil and why the others were dropped, and the gaze error at known
@@ -12,7 +11,7 @@ depth (> 10° flagged: a failure, a result, not a fault); a verdict. Warnings, w
 tag or usable pupil in < 50 % of a target's frames; an unusable calibration recording (re-record), with why; a
 target where the eye camera ran below 90 % of the session's usual frame rate (dropped frames, decision 414). The
 dark-iris check looks at the target frames' "darker inside" contrast (decision 335). Runs the final pipeline
-(decision 413). After a recording, record-session runs it in the background (et_real.background).
+(decision 413).
 """
 
 from __future__ import annotations
@@ -182,36 +181,13 @@ def _print(r: Report) -> None:
     print(format_report(r))
 
 
-def write_report(r: Report) -> Path:
-    """The report in the session folder (decision 412)."""
-    path = r.folder / "quick_check.txt"
-    path.write_text(format_report(r) + "\n")
-    return path
-
-
-def summary(r: Report) -> str:
-    """One spoken line: the session's time, the verdict, and the first warning (decision 412)."""
-    when = r.folder.name[11:17]
-    when = f"{when[:2]}:{when[2:4]}" if when.isdigit() else r.folder.name
-    failures = sum(1 for t in r.targets if t["failure"])
-    text = f"Session {when}: {r.verdict}" + (f", {failures} targets above 10 degrees" if failures else "")
-    if r.warnings:
-        text += f". {len(r.warnings)} warning{'s' if len(r.warnings) > 1 else ''}: {r.warnings[0]}"
-    return text
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", type=Path, nargs="?")
     parser.add_argument("--dark-iris", action="store_true", help="also the dark-iris check (decision 335)")
     parser.add_argument("--all", action="store_true", help="every full session: how often the calibration is unusable")
     parser.add_argument("--data", type=Path, default=Path("data"))
-    parser.add_argument("--status", action="store_true", help="the background queue: queued, running, done (#54)")
     a = parser.parse_args()
-    if a.status:
-        from et_real.background import status
-        print(status(a.data))
-        return
     if a.all:
         folders = [f for f in full_sessions(a.data)
                    if image_stage_done(f / "processed" / GazeSettings().image_run)]
