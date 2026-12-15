@@ -245,9 +245,26 @@ flowchart LR
 `uv run simulate-session [--order full|solo_1m|solo_full] [--video]` writes the files the image stage would have written, but exact, plus `truth.csv` (the true eyeball, axes and target for every eye frame). It has no cornea, so it is processed with `--no-refraction`. By default the eye sits where S01's iris puts it, with S01's kappa (decision 428). `--video` also draws the two videos, for watching only. The default order, `solo_full`, matches the real 1-2-3 m recording; `solo_1m` is the 1 m board alone, and `full` still includes a 0.5 m board, which was dropped from the real recordings.
 
 What this gives:
-- **The null test** (`uv run null-test`): a perfect simulated eye must come out at about 0°. This shows the pipeline adds no error of its own. The test prints PASS or FAIL and writes step figures.
+- **The null test** (below): a perfect simulated eye must come out at about 0°.
 - **Errors one at a time**: the knobs (§6) on a simulated session show each error's effect alone (`E10`), and all of them together against the real people (`E11`).
 - **Test people**: `uv run simulate-people` writes five error-free people (`SIM1`–`SIM5`, `SIM3` marked dark iris) for the experiment tests. They are never used as results.
+
+### The null test
+
+When the real tracker comes out wrong, the question is whether that is a bug in the code or real physics. The null test feeds the pipeline perfect data where the right answer is known, so any error left over comes from the code or from pye3d itself, not from the world. It has two levels.
+
+**The eye model alone** (`packages/core/tests/test_null.py`; `uv run pytest -s packages/core/tests/test_null.py` prints the numbers). A synthetic eye 50 mm from a perfect pinhole camera (no image, no EllSeg, no distortion) looks around for a 150-frame warm-up and then at a 3×3 grid at ±15°. The exact pupil ellipses go into the pye3d wrapper, and the optical axis and eyeball centre it gives back are compared with the truth:
+
+| Case | Lens centre in `K` | Refraction | Lens-centre correction | Result (F1–F2) |
+|---|---|---|---|---|
+| 1. perfect eye, perfect camera | the middle pixel | off | on (nothing to shift) | passes: worst 0.0002° / 0.0005 mm |
+| 2. refraction on | the middle pixel | on | on | 4–12°, eyeball 9.3 mm too deep: pye3d corrects for a cornea the synthetic eye does not have |
+| 3a. off-centre lens, corrected | 15 px right | off | on | passes, like case 1 |
+| 3b. off-centre lens, not corrected | 15 px right | off | off | 1.0° / 1.2 mm |
+
+Case 1 is pye3d's own bias on perfect data, the floor of the error budget. Case 2 is why the simulator is processed with `--no-refraction`. Case 3 is why the lens-centre correction exists: pye3d assumes the lens centre is the middle pixel, so a 15 px offset at a 600 px focal length turns every ray by atan(15/600) ≈ 1.4°.
+
+**The whole chain** (`uv run null-test`, issue #8). A perfect simulated session goes through the rig, the scene camera and the targets. The test prints PASS or FAIL (limits 0.1° and 0.5 mm) and writes four step figures to `figures/<session>/` (the eye camera's ellipses, pye3d's eyeball against the truth, the gaze rays from the side and from above, and gaze against target in the scene image), plus `3d_view.html`. On 17 Nov it gave 0.00° at every target, with the eyeball centre within 7 × 10⁻⁶ mm (F14).
 
 ## 8. Experiments and analysis
 

@@ -7,7 +7,9 @@ data/
 tools/captures/
 
 # generated figures (rebuilt by uv run null-test etc.)
-figures/
+/figures/
+
+/report/typst/shared/figures/make*.py
 
 # Python / uv
 __pycache__/

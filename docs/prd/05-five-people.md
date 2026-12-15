@@ -39,4 +39,4 @@ Other people's time is the bottleneck, so this is planned **last** (decision 158
 - Showing other participants' eye videos.
 
 ## Open questions
-- ~~Does using other participants' data in results need any paperwork?~~ Asked of the supervisor (27 Nov); he approved the plan without commenting on it. Asked again at the next meeting ([docs/meetings/next.md](../meetings/next.md)).
+- ~~Does using other participants' data in results need any paperwork?~~ Asked of the supervisor (27 Nov); he approved the plan without commenting on it. Asked again at the next meeting.

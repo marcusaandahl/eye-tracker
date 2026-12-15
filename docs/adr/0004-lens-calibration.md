@@ -3,7 +3,7 @@
 **Status:** accepted, 2026-11-13 (grill Q20–Q25; DECISIONS 75–79)
 
 ## Context
-Every later step turns pixels into directions through each camera's `K` and distortion. pye3d can't model distortion and ignores the lens centre (ADR 0002, `docs/null-test.md`), so the calibration has to be good and its quality visible. The eye camera only sees sharply at ~5 cm, which needs a tiny board.
+Every later step turns pixels into directions through each camera's `K` and distortion. pye3d can't model distortion and ignores the lens centre (ADR 0002; the null test, findings F1–F2), so the calibration has to be good and its quality visible. The eye camera only sees sharply at ~5 cm, which needs a tiny board.
 
 ## Decision
 - **Model:** OpenCV's standard pinhole model with 5 distortion values (k1, k2, p1, p2, k3), fitted with `calibrateCamera` (Zhang 2000). Not the fisheye model, unless the reprojection error comes out poor.

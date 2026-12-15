@@ -16,4 +16,4 @@ Experiment numbers follow the plan approved by the supervisor ([docs/meetings/20
 
 **Build order** (decision 158): 06 → 09 → 08 → 07 → 05. Everything before 05 is built and tested on the pilot runs and simulated test people, so recording five people never blocks the reports.
 
-Every PRD here is written. Anything not in one is future work (OVERVIEW).
+Every PRD here is written. Anything not in one is future work.

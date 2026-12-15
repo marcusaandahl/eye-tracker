@@ -1,4 +1,4 @@
-Source of truth is in OVERVIEW.md. This is a summary of the timeline, what is built, and the goal.
+Start with README.md (the project, its layout and every command) and docs/components.md (how it all works). Results are in research/findings.md.
 
 We follow Matt Pocock's workflow.
 This means we create PRDs, then issues for each of them, the adr when issues are solved if necessary.

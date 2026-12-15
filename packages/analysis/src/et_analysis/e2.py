@@ -2,7 +2,7 @@
 
     uv run experiment E2 [sessions...]
 
-For each switch (one part of the pipeline turned off or swapped, guide page 9) and each
+For each switch (one part of the pipeline turned off or swapped, docs/components.md §6) and each
 board: the change in median error vs the default pipeline, signed (+ = worse), at known
 depth. Per session, then the median per person, then pooled (each person once). Also the
 change in kappa (one part can hide another's error in it) and in failures (targets > 10°).

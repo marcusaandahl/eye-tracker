@@ -3,7 +3,7 @@
 A perfect synthetic eye (no noise, no refraction) is drawn as exact pupil
 ellipses and given to the wrapper. The gaze and eyeball centre it recovers
 must match the truth (refraction off). Any remaining bias is printed: it is the floor of the
-error budget (DECISIONS 38). Run with `-s` to see it. Explained in docs/null-test.md.
+error budget (DECISIONS 38). Run with `-s` to see it. Explained in docs/components.md §7.
 """
 
 import numpy as np

@@ -5,7 +5,7 @@ These are aliases: at run time they are plain numpy arrays and tuples, and nothi
 a shape, a unit or the number type (all arrays are typed as plain np.ndarray). The name, and the comment beside it, tell the reader. Checked with
 pyright (`uvx pyright`, settings in pyrightconfig.json).
 
-The three coordinate frames (docs/guide/2-the-rig.md), all in millimetres:
+The three coordinate frames (docs/components.md §2), all in millimetres:
   eye camera frame    where pye3d gives the eyeball and its direction
   rig frame           level; origin on the eye camera's tilt axis; x right, y down, z forward
   scene camera frame  where the tags are; the error is measured here
